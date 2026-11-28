@@ -1,0 +1,173 @@
+"""Domain models.
+
+Every model is a pydantic model so it can be serialised to JSON and exported as JSON Schema.
+Documents written to disk carry ``schema_version``; run-scoped objects carry ``tenant_id`` and
+``run_id`` so that a hosted, multi-tenant store can hold them without a schema change.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+SCHEMA_VERSION = "0.1.0"
+
+DEFAULT_TENANT = "local"
+
+
+def _relative_posix_path(value: str) -> str:
+    """Accept only a normalised POSIX path relative to the target root.
+
+    Absolute paths, drive letters, URI schemes (anything with ``:``), backslashes, empty, ``.`` and
+    ``..`` segments are rejected, so outputs stay portable and never leak local directories.
+    """
+    if not value or "\\" in value or ":" in value or value.startswith("/"):
+        raise ValueError(f"path must be a POSIX path relative to the target root: {value!r}")
+    if any(part in {"", ".", ".."} for part in value.split("/")):
+        raise ValueError(f"path must be normalised and stay inside the target root: {value!r}")
+    return value
+
+
+RelativePath = Annotated[str, AfterValidator(_relative_posix_path)]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Severity(StrEnum):
+    CRITICAL = "critical"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    INFO = "info"
+
+
+class FindingStatus(StrEnum):
+    """``confirmed`` requires evidence; anything without it is reported as ``needs_review``."""
+
+    CONFIRMED = "confirmed"
+    NEEDS_REVIEW = "needs_review"
+
+
+class CheckOutcome(StrEnum):
+    PASSED = "passed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+    ERROR = "error"
+
+
+class TargetKind(StrEnum):
+    APP = "app"
+    AI_SYSTEM = "ai_system"
+
+
+class Location(_Model):
+    path: RelativePath = Field(description="POSIX path relative to the target root.")
+    start_line: int | None = Field(default=None, ge=1)
+    end_line: int | None = Field(default=None, ge=1)
+
+
+class ToolInfo(_Model):
+    """The program that produced a finding: an external analyser or Assayly itself."""
+
+    name: str
+    version: str
+
+
+class Classification(_Model):
+    """A mapping to an external taxonomy, with the list version it refers to."""
+
+    taxonomy: str = Field(description="For example 'CWE', 'OWASP Top 10', 'OWASP LLM Top 10'.")
+    taxonomy_version: str
+    id: str
+
+
+class Evidence(_Model):
+    tenant_id: str
+    run_id: str
+    description: str
+    location: Location | None = None
+    snippet: str | None = None
+    artifact: str | None = Field(
+        default=None, description="Storage reference of a stored artefact, such as raw tool output."
+    )
+
+
+class ProofTest(_Model):
+    tenant_id: str
+    run_id: str
+    finding_id: str
+    framework: str
+    path: RelativePath
+    fails_before_fix: bool | None = None
+
+
+class Finding(_Model):
+    tenant_id: str
+    run_id: str
+    id: str = Field(description="Unique within a run.")
+    check_id: str
+    rule_id: str
+    title: str
+    message: str
+    severity: Severity
+    status: FindingStatus
+    tool: ToolInfo
+    locations: list[Location] = Field(default_factory=list)
+    evidence: list[Evidence] = Field(default_factory=list)
+    classifications: list[Classification] = Field(default_factory=list)
+    remediation: str | None = None
+
+    @model_validator(mode="after")
+    def _confirmed_needs_evidence(self) -> Finding:
+        if self.status is FindingStatus.CONFIRMED and not self.evidence:
+            raise ValueError("a confirmed finding must carry at least one evidence item")
+        return self
+
+
+class Project(_Model):
+    tenant_id: str
+    name: str
+
+
+class Target(_Model):
+    tenant_id: str
+    name: str
+    kind: TargetKind = TargetKind.APP
+
+
+class CheckResult(_Model):
+    check_id: str
+    outcome: CheckOutcome
+    message: str | None = None
+    finding_count: int = Field(default=0, ge=0)
+    tools: list[ToolInfo] = Field(default_factory=list)
+
+
+class AuditRun(_Model):
+    schema_version: str = SCHEMA_VERSION
+    tenant_id: str
+    run_id: str
+    project: Project
+    target: Target
+    assayly_version: str
+    started_at: datetime
+    finished_at: datetime
+    allow_network: bool
+    checks: list[CheckResult] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class Report(_Model):
+    """The document written as ``findings.json``."""
+
+    schema_version: str = SCHEMA_VERSION
+    tenant_id: str
+    run_id: str
+    run: AuditRun
+    findings: list[Finding] = Field(default_factory=list)
+    proof_tests: list[ProofTest] = Field(default_factory=list)

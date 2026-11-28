@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+
+import fake_checks
+from assayly.checks import Check
+from assayly.config import RunConfig
+from assayly.models import CheckOutcome, FindingStatus, Report
+from assayly.orchestrator import NO_CHECKS_NOTE, OUTPUT_IN_TARGET_NOTE, RunOutcome, run_audit
+from assayly.storage import LocalStorage
+from conftest import FakeRunner
+
+
+def _run(
+    config: RunConfig,
+    clock: Iterator[datetime],
+    *checks: Check,
+    runner: FakeRunner | None = None,
+) -> RunOutcome:
+    return run_audit(
+        config,
+        checks={check.id: check for check in checks},
+        runner=runner or FakeRunner(),
+        storage=LocalStorage(config.output_dir),
+        clock=lambda: next(clock),
+        run_id_factory=lambda: "run-1",
+    )
+
+
+def test_triggering_check_produces_confirmed_finding(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    outcome = _run(config, clock, fake_checks.MarkerCheck())
+
+    [finding] = outcome.report.findings
+    assert finding.status is FindingStatus.CONFIRMED
+    assert finding.locations[0].path == "src/app.txt"
+    assert (finding.tenant_id, finding.run_id) == ("t1", "run-1")
+    assert outcome.report.run.checks[0].outcome is CheckOutcome.FAILED
+    assert outcome.report.run.checks[0].finding_count == 1
+
+
+def test_clean_target_passes(config: RunConfig, clock: Iterator[datetime], target: Path) -> None:
+    (target / "src" / "app.txt").write_text("fine\n", encoding="utf-8")
+
+    outcome = _run(config, clock, fake_checks.MarkerCheck())
+
+    assert outcome.report.findings == []
+    assert outcome.report.run.checks[0].outcome is CheckOutcome.PASSED
+
+
+def test_finding_without_evidence_is_needs_review(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    outcome = _run(config, clock, fake_checks.HunchCheck())
+
+    assert outcome.report.findings[0].status is FindingStatus.NEEDS_REVIEW
+
+
+def test_missing_tool_skips_check_with_message(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    outcome = _run(config, clock, fake_checks.NeedsToolCheck())
+
+    [result] = outcome.report.run.checks
+    assert result.outcome is CheckOutcome.SKIPPED
+    assert "definitely-not-installed-tool" in (result.message or "")
+
+
+def test_installed_tool_version_is_recorded(config: RunConfig, clock: Iterator[datetime]) -> None:
+    runner = FakeRunner(installed={"definitely-not-installed-tool": "tool 1.2.3"})
+
+    outcome = _run(config, clock, fake_checks.NeedsToolCheck(), runner=runner)
+
+    [result] = outcome.report.run.checks
+    assert result.outcome is CheckOutcome.ERROR  # the synthetic check asserts when it runs
+    assert result.tools[0].version == "tool 1.2.3"
+
+
+def test_network_check_skipped_unless_opted_in(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    skipped = _run(config, clock, fake_checks.NetworkCheck())
+    allowed = _run(
+        config.model_copy(update={"allow_network": True}), clock, fake_checks.NetworkCheck()
+    )
+
+    assert skipped.report.run.checks[0].outcome is CheckOutcome.SKIPPED
+    assert allowed.report.run.checks[0].outcome is CheckOutcome.PASSED
+    assert allowed.report.run.allow_network is True
+
+
+def test_crash_and_self_skip_do_not_abort_the_run(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    outcome = _run(
+        config,
+        clock,
+        fake_checks.CrashingCheck(),
+        fake_checks.SkippingCheck(),
+        fake_checks.MarkerCheck(),
+    )
+
+    by_id = {r.check_id: r for r in outcome.report.run.checks}
+    assert by_id["test.crashing"].outcome is CheckOutcome.ERROR
+    assert "boom" in (by_id["test.crashing"].message or "")
+    assert by_id["test.skipping"].outcome is CheckOutcome.SKIPPED
+    assert by_id["test.skipping"].message == "nothing to analyse"
+    assert by_id["test.marker"].outcome is CheckOutcome.FAILED
+
+
+def test_enabled_and_disabled_checks_filter_selection(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    config = config.model_copy(
+        update={
+            "enabled_checks": ["test.marker", "test.hunch", "nope"],
+            "disabled_checks": ["test.hunch"],
+        }
+    )
+
+    outcome = _run(config, clock, fake_checks.MarkerCheck(), fake_checks.HunchCheck())
+
+    assert [r.check_id for r in outcome.report.run.checks] == ["test.marker"]
+    assert any("'nope'" in note for note in outcome.report.run.notes)
+
+
+def test_no_checks_is_never_reported_as_clean(config: RunConfig, clock: Iterator[datetime]) -> None:
+    outcome = _run(config, clock)
+
+    assert outcome.report.run.checks == []
+    assert NO_CHECKS_NOTE in outcome.report.run.notes
+
+
+def test_run_writes_json_and_sarif_artifacts(config: RunConfig, clock: Iterator[datetime]) -> None:
+    outcome = _run(config, clock, fake_checks.MarkerCheck())
+
+    run_dir = config.output_dir / "t1" / "run-1"
+    assert outcome.artifacts == ["findings.json", "findings.sarif"]
+    stored = Report.model_validate_json((run_dir / "findings.json").read_text(encoding="utf-8"))
+    assert stored == outcome.report
+    assert (
+        json.loads((run_dir / "findings.sarif").read_text(encoding="utf-8"))["version"] == "2.1.0"
+    )
+    assert stored.run.started_at < stored.run.finished_at
+
+
+def test_check_bypassing_evidence_rule_errors_without_aborting_the_run(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    outcome = _run(config, clock, fake_checks.EvidenceStrippingCheck(), fake_checks.MarkerCheck())
+
+    by_id = {r.check_id: r for r in outcome.report.run.checks}
+    assert by_id["test.evidence-stripping"].outcome is CheckOutcome.ERROR
+    assert by_id["test.marker"].outcome is CheckOutcome.FAILED
+    assert [f.check_id for f in outcome.report.findings] == ["test.marker"]
+
+
+def test_output_inside_target_is_noted(config: RunConfig, clock: Iterator[datetime]) -> None:
+    inside = config.model_copy(update={"output_dir": config.target / "runs"})
+
+    assert OUTPUT_IN_TARGET_NOTE in _run(inside, clock).report.run.notes
+    assert OUTPUT_IN_TARGET_NOTE not in _run(config, clock).report.run.notes
+
+
+def test_check_with_invalid_attributes_errors_when_passed_directly(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    outcome = _run(config, clock, fake_checks.BadToolsCheck())
+
+    [result] = outcome.report.run.checks
+    assert result.outcome is CheckOutcome.ERROR
+    assert "required_tools" in (result.message or "")

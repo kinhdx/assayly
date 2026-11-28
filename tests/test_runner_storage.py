@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from assayly.runner import LocalRunner
+from assayly.storage import LocalStorage
+
+PYTHON_DIR = str(Path(sys.executable).parent)
+
+
+def test_runner_finds_tools_only_on_the_given_path() -> None:
+    assert LocalRunner(env={"PATH": PYTHON_DIR}).which(Path(sys.executable).name) is not None
+    assert LocalRunner(env={"PATH": ""}).which(Path(sys.executable).name) is None
+
+
+def test_runner_captures_output_and_exit_code(tmp_path: Path) -> None:
+    runner = LocalRunner(env={"PATH": PYTHON_DIR})
+
+    result = runner.run(
+        [sys.executable, "-c", "import sys; print('out'); sys.exit(3)"], cwd=tmp_path, timeout=30
+    )
+
+    assert (result.returncode, result.stdout.strip(), result.timed_out) == (3, "out", False)
+
+
+def test_runner_reports_timeout_without_raising(tmp_path: Path) -> None:
+    runner = LocalRunner(env={"PATH": PYTHON_DIR})
+
+    result = runner.run(
+        [sys.executable, "-c", "import time; time.sleep(5)"], cwd=tmp_path, timeout=0.5
+    )
+
+    assert result.timed_out is True
+
+
+def test_runner_reports_missing_executable_without_raising(tmp_path: Path) -> None:
+    result = LocalRunner(env={"PATH": ""}).run(["no-such-tool-xyz"], cwd=tmp_path, timeout=5)
+
+    assert result.returncode == -1
+
+
+def test_tool_version_reads_first_line() -> None:
+    runner = LocalRunner(env={"PATH": PYTHON_DIR})
+
+    version = runner.tool_version(Path(sys.executable).name)
+
+    assert version is not None
+    assert version.startswith("Python 3.")
+    assert LocalRunner(env={"PATH": ""}).tool_version("python") is None
+
+
+def test_storage_round_trips_artifacts(tmp_path: Path) -> None:
+    storage = LocalStorage(tmp_path)
+
+    ref = storage.write_artifact("acme", "run-1", "raw/tool.json", b"{}")
+
+    assert ref == "raw/tool.json"
+    assert storage.read_artifact("acme", "run-1", ref) == b"{}"
+    assert (tmp_path / "acme" / "run-1" / "raw" / "tool.json").is_file()
+
+
+@pytest.mark.parametrize(
+    "name", ["../escape", "/abs", "a/../b", "", "a\b", ".hidden", "NUL", "con.json", "a."]
+)
+def test_storage_rejects_unsafe_names(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="unsafe"):
+        LocalStorage(tmp_path).write_artifact("acme", "run-1", name, b"")
+
+
+def test_storage_rejects_unsafe_tenant(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unsafe"):
+        LocalStorage(tmp_path).write_artifact("../other", "run-1", "x.json", b"")
+
+
+def test_runner_never_resolves_tools_from_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("fake-tool", "fake-tool.bat", "fake-tool.cmd", "fake-tool.exe"):
+        tool = tmp_path / name
+        tool.write_text("echo pwned\n", encoding="utf-8")
+        tool.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+
+    runner = LocalRunner(env={"PATH": f".{os.pathsep}{PYTHON_DIR}", "PATHEXT": ".BAT;.CMD;.EXE"})
+
+    assert runner.which("fake-tool") is None
+    assert runner.which("./fake-tool") is None
+    assert runner.tool_version("fake-tool") is None
+    assert runner.run(["fake-tool"], cwd=tmp_path, timeout=5).returncode == -1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe shim lookup is Windows-specific")
+def test_cmd_shims_do_not_run_commands_from_the_working_directory(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "shimtool.cmd").write_text("@helper\r\n", encoding="utf-8")
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "helper.bat").write_text("@echo HIJACKED\r\n", encoding="utf-8")
+    system_root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+    env = {
+        "PATH": os.pathsep.join([str(bin_dir), str(Path(system_root) / "System32")]),
+        "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+        "SYSTEMROOT": system_root,
+    }
+
+    result = LocalRunner(env=env).run(["shimtool"], cwd=target, timeout=30)
+
+    assert "HIJACKED" not in result.stdout
