@@ -12,7 +12,8 @@ Assayly reviews two kinds of targets:
 Every finding carries reproducible evidence, and where possible a generated test that fails until the issue
 is fixed.
 
-> Status: pre-alpha. The CLI skeleton is in place; checks are being built. See [roadmap](#roadmap).
+> Status: pre-alpha. The core (run orchestration, JSON and SARIF output) is in place; check packs are being
+> built. See [roadmap](#roadmap).
 
 ## Principles
 
@@ -28,6 +29,22 @@ uv sync
 uv run assayly --version
 uv run assayly doctor   # shows which optional analysers are installed
 ```
+
+## Usage
+
+```bash
+uv run assayly run path/to/target                 # writes runs/<tenant>/<run-id>/findings.{json,sarif}
+uv run assayly run path/to/target -c assayly.yaml # settings from a YAML run configuration
+uv run assayly schema --out schemas               # export the findings JSON Schema
+```
+
+Run configuration keys (all optional): `tenant_id`, `project`, `target_name`, `target_kind` (`app` or
+`ai_system`), `output_dir`, `enabled_checks`, `disabled_checks`, `allow_network` (default `false`),
+`tool_timeout_seconds`. Command-line options override the file; a relative `output_dir` is relative to the
+config file. Keep the output directory outside the target, or later runs will analyse earlier outputs.
+
+In SARIF, findings without evidence are emitted as `kind: review` / `level: none` under a separate
+`<rule>/needs-review` rule with no `security-severity`; evidence snippets stay in `findings.json` only.
 
 Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, promptfoo.
 

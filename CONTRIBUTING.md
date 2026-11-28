@@ -15,6 +15,48 @@ uv run mypy
 uv run pytest
 ```
 
+## Writing a check
+
+A check subclasses `assayly.checks.Check` and is registered as an entry point; the core needs no change.
+
+```python
+from assayly.checks import Check, CheckContext
+from assayly.models import Finding, Location, Severity, ToolInfo
+
+
+class DebugFlagCheck(Check):
+    id = "example.debug-flag"
+    title = "Debug mode enabled"
+    required_tools = ()  # external tools; missing ones make the check "skipped"
+    needs_network = False  # True means it runs only with allow_network
+
+    def run(self, ctx: CheckContext) -> list[Finding]:
+        ...  # read files under ctx.target, run tools with ctx.runner
+        loc = Location(path="settings.py", start_line=3)  # POSIX path relative to the target
+        return [
+            ctx.finding(
+                rule_id="debug-flag",
+                title=self.title,
+                message="DEBUG = True",
+                severity=Severity.MEDIUM,
+                tool=ToolInfo(name="assayly", version="0.1"),
+                locations=[loc],
+                evidence=[ctx.evidence("setting line", location=loc)],
+            )
+        ]
+```
+
+```toml
+[project.entry-points."assayly.checks"]
+debug-flag = "my_package.checks:DebugFlagCheck"
+```
+
+A finding without evidence is reported as `needs_review`, never as confirmed. Raise `CheckSkipped("reason")`
+when the check cannot apply. Checks must not read the environment or the current directory.
+
+After changing domain models, regenerate the schema with `uv run assayly schema --out schemas` and bump
+`SCHEMA_VERSION` in `src/assayly/models.py` when the change is not backward compatible.
+
 ## Conventions
 
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`).
