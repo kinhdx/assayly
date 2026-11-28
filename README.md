@@ -1,0 +1,53 @@
+# Assayly
+
+Evidence-first audits for AI systems and AI-built software.
+
+Assayly reviews two kinds of targets:
+
+- **AI systems**: agents, scheduled automations, RAG pipelines, MCP connectors. It looks at permissions and
+  blast radius, model choice and cost, overlapping automations, and gaps in evaluation.
+- **Software built with AI tools**: apps generated with coding agents or app builders. It looks for missing
+  security controls, authorization and data-access mistakes, leaked secrets, and non-existent dependencies.
+
+Every finding carries reproducible evidence, and where possible a generated test that fails until the issue
+is fixed.
+
+> Status: pre-alpha. The CLI skeleton is in place; checks are being built. See [roadmap](#roadmap).
+
+## Principles
+
+- **Local by default.** Nothing leaves your machine unless you pass an explicit opt-in flag.
+- **Evidence over opinion.** A finding without reproducible evidence is not reported as confirmed.
+- **Static first.** Dynamic tests run only against systems you own or are authorized in writing to test.
+- **Honest scope.** Assayly is not a penetration test, a certification, or a compliance opinion.
+
+## Install (development)
+
+```bash
+uv sync
+uv run assayly --version
+uv run assayly doctor   # shows which optional analysers are installed
+```
+
+Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, promptfoo.
+
+## Roadmap
+
+| Milestone | Scope |
+|---|---|
+| Core | Finding schema (JSON Schema, versioned), plugin checks, run orchestrator, JSON and SARIF output |
+| App pack | Missing authz and security controls, secrets, dependency existence, database row-level security |
+| AI-system pack | Connector permission matrix, toxic data flows, automation overlap and cost, evaluation gaps |
+| Proof tests | Generated failing tests per finding (pytest, Playwright) |
+| Reports | Scored rubric, prioritized fixes, risk register mapped to OWASP, evidence appendix |
+| Demo | Intentionally flawed sample app with a published audit and detection numbers |
+
+Architecture decisions live in [`docs/adr`](docs/adr).
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
