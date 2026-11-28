@@ -1,6 +1,13 @@
+import json
+from importlib.metadata import EntryPoint
+from pathlib import Path
+
+import pytest
 from typer.testing import CliRunner
 
+import assayly.checks as checks_module
 from assayly import __version__
+from assayly.checks import ENTRY_POINT_GROUP
 from assayly.cli import app
 
 runner = CliRunner()
@@ -22,3 +29,89 @@ def test_doctor_lists_every_external_tool() -> None:
 def test_no_arguments_shows_help() -> None:
     result = runner.invoke(app, [])
     assert "Usage" in result.output
+
+
+def _use_checks(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    eps = [EntryPoint(name=n, value=f"fake_checks:{n}", group=ENTRY_POINT_GROUP) for n in names]
+    real = checks_module.discover_checks
+    monkeypatch.setattr(checks_module, "discover_checks", lambda: real(eps))
+
+
+def test_run_writes_findings_and_sarif(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck")
+    out = tmp_path / "out"
+
+    result = runner.invoke(app, ["run", str(target), "--out", str(out), "--tenant", "acme"])
+
+    assert result.exit_code == 0, result.output
+    [run_dir] = list((out / "acme").iterdir())
+    report = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))
+    assert report["tenant_id"] == "acme"
+    assert len(report["findings"]) == 1
+    assert (run_dir / "findings.sarif").is_file()
+    assert "test.marker" in result.output
+    assert "failed" in result.output
+
+
+def test_run_reads_yaml_config(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck", "HunchCheck")
+    out = tmp_path / "out"
+    config = tmp_path / "assayly.yaml"
+    config.write_text("output_dir: out\ndisabled_checks: [test.hunch]\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["run", str(target), "--config", str(config)])
+
+    assert result.exit_code == 0, result.output
+    [run_dir] = list((out / "local").iterdir())  # output_dir is relative to the config file
+    report = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))
+    assert [c["check_id"] for c in report["run"]["checks"]] == ["test.marker"]
+
+
+def test_run_without_checks_says_so(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch)
+
+    result = runner.invoke(app, ["run", str(target), "--out", str(tmp_path / "out")])
+
+    assert result.exit_code == 0
+    assert "No checks ran" in result.output
+
+
+def test_run_rejects_invalid_config(target: Path, tmp_path: Path) -> None:
+    config = tmp_path / "bad.yaml"
+    config.write_text("unknown_key: 1\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["run", str(target), "--config", str(config)])
+
+    assert result.exit_code == 2
+    assert "error" in result.output
+
+
+def test_schema_command_writes_schema(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["schema", "--out", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert (tmp_path / "report.schema.json").is_file()
+
+
+@pytest.mark.parametrize("text", ["output_dir: 5\n", "output_dir: [a]\n", "target: elsewhere\n"])
+def test_run_reports_bad_config_values_cleanly(target: Path, tmp_path: Path, text: str) -> None:
+    config = tmp_path / "bad.yaml"
+    config.write_text(text, encoding="utf-8")
+
+    result = runner.invoke(app, ["run", str(target), "--config", str(config)])
+
+    assert result.exit_code == 2
+    assert "error" in result.output
+
+
+def test_run_rejects_unsafe_tenant_before_running_checks(target: Path, tmp_path: Path) -> None:
+    result = runner.invoke(app, ["run", str(target), "--out", str(tmp_path), "--tenant", "../x"])
+
+    assert result.exit_code == 2
+    assert "tenant_id" in result.output
