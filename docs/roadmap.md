@@ -1,0 +1,37 @@
+# Roadmap
+
+Product goal: audit (A) AI systems (agents, scheduled automations, RAG, MCP connectors) and (B) software built
+with AI tools, producing a scored written report in which every finding has reproducible evidence and, where
+possible, a generated test that fails until the issue is fixed. Used first for hands-on audit engagements;
+the same core must later serve teams (CLI, CI, SARIF) and a hosted multi-tenant service (see ADR 0001).
+
+## Acceptance criteria (v0.1)
+1. `assayly run <target>` writes JSON findings (versioned schema), SARIF, and a Markdown/HTML report.
+2. Checks are plugins behind one interface; adding a check needs no core change.
+3. The app pack finds the planted defects in the demo app; detection rate and false positives measured and published.
+4. The AI-system pack produces a connector permission matrix and an automation overlap/frequency/cost analysis
+   from local files only.
+5. High-severity findings in the demo come with a generated failing test that passes after the fix.
+6. Fully local by default; any third-party call needs an explicit opt-in flag per run.
+7. CI green (lint, types, tests, Docker); docs cover install, usage, writing a check, scope and limits.
+
+## Non-goals for v0.1
+Web UI, accounts, billing, hosted service, scanning third-party live systems, compliance or certification claims,
+competing with commercial SAST engines.
+
+## Phases
+| # | Phase | Outputs | Status |
+|---|---|---|---|
+| 0 | Bootstrap | package, CLI skeleton, lint/types/tests, CI, Docker, ADR 0001 | done |
+| 1 | Core | domain models (Project, Target, AuditRun, Finding, Evidence, ProofTest, Report) with `tenant_id`/`run_id`, JSON Schema export + version; `Check` plugin registry via entry points; `Runner` and `Storage` interfaces with local implementations; run config (YAML); orchestrator; JSON and SARIF writers; `assayly run` | next |
+| 2 | App pack | Semgrep wrapper + own rules (missing authz, client-side secrets, permissive CORS, missing CSRF/security headers/rate limiting); gitleaks; osv-scanner; dependency existence check (hallucinated packages); Supabase RLS static check from migrations | |
+| 3 | AI-system pack | MCP/connector config parse (no server execution) -> permission matrix + toxic flows (private data + outbound channel); scheduled automation inventory -> overlap, frequency, model tier, cost; eval-gap checklist; opt-in promptfoo prompt-injection pack against an authorized staging endpoint | |
+| 4 | Proof tests | per-finding test templates (pytest, Playwright); confirm they fail; re-run after fix | |
+| 5 | Reports | rubric 0-5 on 7 dimensions (security, permissions, cost, reliability, eval coverage, governance, maintainability); top-10 fixes by severity x effort; risk register mapped to OWASP LLM Top 10 2025 and OWASP Agentic Top 10 (pin versions); evidence appendix; 30/60/90 roadmap; HTML via templates | |
+| 6 | Demo + benchmark | intentionally flawed sample app (own code, documented planted defects), published audit, detection / false-positive / runtime numbers | |
+
+## Rules for findings
+- Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.
+- Map to CWE and OWASP IDs with the list version recorded.
+- Record tool name and version for every machine-produced finding.
+- Wording: never "pentest", "certified", "compliant" or "secure"; reports state scope and limits.

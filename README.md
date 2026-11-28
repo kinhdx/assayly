@@ -42,7 +42,7 @@ Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, 
 | Reports | Scored rubric, prioritized fixes, risk register mapped to OWASP, evidence appendix |
 | Demo | Intentionally flawed sample app with a published audit and detection numbers |
 
-Architecture decisions live in [`docs/adr`](docs/adr).
+Detailed phases: [`docs/roadmap.md`](docs/roadmap.md). Architecture decisions: [`docs/adr`](docs/adr).
 
 ## Contributing and security
 
