@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 SCHEMA_VERSION = "0.1.0"
 
@@ -31,7 +31,17 @@ def _relative_posix_path(value: str) -> str:
     return value
 
 
-RelativePath = Annotated[str, AfterValidator(_relative_posix_path)]
+# The same rule as ``_relative_posix_path``, for consumers that validate against the JSON Schema.
+RELATIVE_PATH_PATTERN = r"^(?!/)(?!.*[\\:])(?!(?:.*/)?\.{1,2}(?:/|$))(?!.*//)(?!.*/$).+$"
+
+# Suffix of the SARIF rule that holds findings needing review; reserved so it cannot collide.
+REVIEW_RULE_SUFFIX = "/needs-review"
+
+RelativePath = Annotated[
+    str,
+    AfterValidator(_relative_posix_path),
+    Field(json_schema_extra={"pattern": RELATIVE_PATH_PATTERN}),
+]
 
 
 class _Model(BaseModel):
@@ -107,6 +117,15 @@ class ProofTest(_Model):
 
 
 class Finding(_Model):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={
+            "if": {"properties": {"status": {"const": "confirmed"}}, "required": ["status"]},
+            "then": {"properties": {"evidence": {"minItems": 1}}, "required": ["evidence"]},
+        },
+    )
+
     tenant_id: str
     run_id: str
     id: str = Field(description="Unique within a run.")
@@ -121,6 +140,13 @@ class Finding(_Model):
     evidence: list[Evidence] = Field(default_factory=list)
     classifications: list[Classification] = Field(default_factory=list)
     remediation: str | None = None
+
+    @field_validator("rule_id")
+    @classmethod
+    def _rule_id_not_reserved(cls, value: str) -> str:
+        if value.endswith(REVIEW_RULE_SUFFIX):
+            raise ValueError(f"rule_id must not end with {REVIEW_RULE_SUFFIX!r}: {value!r}")
+        return value
 
     @model_validator(mode="after")
     def _confirmed_needs_evidence(self) -> Finding:

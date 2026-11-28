@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -75,7 +75,7 @@ def run_audit(
     results: list[CheckResult] = []
     findings: list[Finding] = []
     for check in selected:
-        result, produced = _run_check(check, config, runner, run_id)
+        result, produced = _run_check(check, config, runner, run_id, {f.id for f in findings})
         results.append(result)
         findings.extend(produced)
 
@@ -111,7 +111,9 @@ def _select(config: RunConfig, checks: Mapping[str, Check], notes: list[str]) ->
     return [check for check_id, check in sorted(checks.items()) if check_id in wanted - disabled]
 
 
-def _run_check(check: Check, config: RunConfig, runner: Runner, run_id: str) -> _Outcome:
+def _run_check(
+    check: Check, config: RunConfig, runner: Runner, run_id: str, taken_ids: Set[str]
+) -> _Outcome:
     def skipped(message: str, tools: list[ToolInfo] | None = None) -> _Outcome:
         result = CheckResult(
             check_id=check.id, outcome=CheckOutcome.SKIPPED, message=message, tools=tools or []
@@ -143,7 +145,7 @@ def _run_check(check: Check, config: RunConfig, runner: Runner, run_id: str) -> 
             tools=tools,
         )
         produced = list(check.run(ctx))
-        _validate(produced, check.id, config.tenant_id, run_id)
+        _validate(produced, check.id, config.tenant_id, run_id, taken_ids)
     except CheckSkipped as exc:
         return skipped(str(exc) or "Skipped by the check.", tool_list)
     except Exception as exc:  # one broken check must not abort the audit
@@ -159,9 +161,14 @@ def _run_check(check: Check, config: RunConfig, runner: Runner, run_id: str) -> 
     ), produced
 
 
-def _validate(findings: list[Finding], check_id: str, tenant_id: str, run_id: str) -> None:
-    """Re-check every finding: ``model_copy`` and in-place list edits bypass model validators."""
-    seen: set[str] = set()
+def _validate(
+    findings: list[Finding], check_id: str, tenant_id: str, run_id: str, taken_ids: Set[str]
+) -> None:
+    """Re-check every finding: ``model_copy`` and in-place list edits bypass model validators.
+
+    ``taken_ids`` holds the ids of findings already accepted from earlier checks in this run.
+    """
+    seen: set[str] = set(taken_ids)
     for index, finding in enumerate(findings):
         if not isinstance(finding, Finding):
             raise TypeError(f"check returned {type(finding).__name__}, expected Finding")

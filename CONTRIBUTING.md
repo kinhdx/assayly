@@ -31,7 +31,7 @@ class DebugFlagCheck(Check):
     needs_network = False  # True means it runs only with allow_network
 
     def run(self, ctx: CheckContext) -> list[Finding]:
-        ...  # read files under ctx.target, run tools with ctx.runner
+        ...  # read files under ctx.target, run tools with ctx.run([...])
         loc = Location(path="settings.py", start_line=3)  # POSIX path relative to the target
         return [
             ctx.finding(

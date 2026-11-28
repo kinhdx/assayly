@@ -16,6 +16,7 @@ class FakeRunner:
     """Runner double with a fixed set of installed tools."""
 
     installed: dict[str, str] = field(default_factory=dict)
+    calls: list[tuple[tuple[str, ...], Path, float]] = field(default_factory=list)
 
     def which(self, tool: str) -> str | None:
         return f"/usr/bin/{tool}" if tool in self.installed else None
@@ -23,6 +24,7 @@ class FakeRunner:
     def run(
         self, args: Sequence[str], *, cwd: Path, timeout: float, env: object = None
     ) -> ProcessResult:
+        self.calls.append((tuple(args), cwd, timeout))
         return ProcessResult(tuple(args), 0, "", "")
 
     def tool_version(

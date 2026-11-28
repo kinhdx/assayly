@@ -1,9 +1,19 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 from pydantic import ValidationError
 
-from assayly.models import Evidence, Finding, FindingStatus, Location, Severity, ToolInfo
+from assayly.models import (
+    RELATIVE_PATH_PATTERN,
+    Evidence,
+    Finding,
+    FindingStatus,
+    Location,
+    Severity,
+    ToolInfo,
+)
 
 TOOL = ToolInfo(name="semgrep", version="1.0.0")
 
@@ -70,3 +80,38 @@ def test_models_round_trip_through_json() -> None:
 def test_unknown_fields_are_rejected() -> None:
     with pytest.raises(ValidationError):
         ToolInfo.model_validate({"name": "x", "version": "1", "extra": True})
+
+
+GOOD_PATHS = ["a", "src/app.py", "a/b/c.txt", "...hidden", "a.b/c"]
+BAD_PATHS = [
+    "",
+    "/abs",
+    "C:/x",
+    "a\\b",
+    "file:///x",
+    ".",
+    "..",
+    "./a",
+    "a/../b",
+    "a/.",
+    "a//b",
+    "a/",
+]
+
+
+@pytest.mark.parametrize("path", GOOD_PATHS + BAD_PATHS)
+def test_schema_path_pattern_agrees_with_the_model(path: str) -> None:
+    accepted_by_model = True
+    try:
+        Location(path=path)
+    except ValidationError:
+        accepted_by_model = False
+
+    assert accepted_by_model is (path in GOOD_PATHS)
+    assert (re.search(RELATIVE_PATH_PATTERN, path) is not None) is accepted_by_model
+
+
+def test_review_rule_suffix_is_reserved() -> None:
+    with pytest.raises(ValidationError, match="must not end with"):
+        data = _finding(FindingStatus.NEEDS_REVIEW, []).model_dump()
+        Finding.model_validate({**data, "rule_id": "x/needs-review"})

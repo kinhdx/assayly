@@ -27,7 +27,7 @@ from assayly.models import (
     Severity,
     ToolInfo,
 )
-from assayly.runner import Runner
+from assayly.runner import ProcessResult, Runner
 
 ENTRY_POINT_GROUP = "assayly.checks"
 
@@ -53,6 +53,12 @@ class CheckContext:
     @property
     def target(self) -> Path:
         return self.config.target
+
+    def run(self, args: Sequence[str], *, env: Mapping[str, str] | None = None) -> ProcessResult:
+        """Run an external tool in the target directory with the configured tool timeout."""
+        return self.runner.run(
+            args, cwd=self.target, timeout=self.config.tool_timeout_seconds, env=env
+        )
 
     def tool(self, name: str) -> ToolInfo:
         """Version info of a required tool, resolved by the orchestrator before the check runs."""

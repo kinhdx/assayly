@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from assayly.runner import LocalRunner
-from assayly.storage import LocalStorage
+from assayly.runner import LocalRunner, unsafe_batch_args
+from assayly.storage import LocalStorage, is_safe_name
 
 PYTHON_DIR = str(Path(sys.executable).parent)
 
@@ -64,7 +64,7 @@ def test_storage_round_trips_artifacts(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["../escape", "/abs", "a/../b", "", "a\b", ".hidden", "NUL", "con.json", "a."]
+    "name", ["../escape", "/abs", "a/../b", "", r"a\b", ".hidden", "NUL", "con.json", "a."]
 )
 def test_storage_rejects_unsafe_names(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError, match="unsafe"):
@@ -111,3 +111,41 @@ def test_cmd_shims_do_not_run_commands_from_the_working_directory(tmp_path: Path
     result = LocalRunner(env=env).run(["shimtool"], cwd=target, timeout=30)
 
     assert "HIJACKED" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("executable", "args", "unsafe"),
+    [
+        ("tool.cmd", ["a&echo x"], True),
+        ("tool.BAT", ['say "hi"'], True),
+        ("tool.cmd", ["--config", "src/app.yaml"], False),
+        ("tool.exe", ["a&echo x"], False),
+    ],
+)
+def test_batch_files_never_receive_cmd_metacharacters(
+    executable: str, args: list[str], unsafe: bool
+) -> None:
+    assert unsafe_batch_args(executable, args) is unsafe
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe argument parsing is Windows-specific")
+def test_runner_refuses_metacharacters_for_batch_shims(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "shimtool.cmd").write_text("@echo %*\r\n", encoding="utf-8")
+    system_root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+    env = {
+        "PATH": os.pathsep.join([str(bin_dir), str(Path(system_root) / "System32")]),
+        "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+        "SYSTEMROOT": system_root,
+    }
+
+    result = LocalRunner(env=env).run(["shimtool", "x&echo HIJACKED"], cwd=tmp_path, timeout=30)
+
+    assert result.returncode == -1
+    assert "HIJACKED" not in result.stdout
+
+
+def test_storage_rejects_overlong_names(tmp_path: Path) -> None:
+    assert is_safe_name("a" * 64)
+    assert not is_safe_name("a" * 65)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Iterator
 from datetime import datetime
@@ -56,3 +57,27 @@ def test_write_schemas_uses_lf_and_trailing_newline(tmp_path: Path) -> None:
     data = path.read_bytes()
     assert data.endswith(b"}\n")
     assert b"\r\n" not in data
+
+
+def test_schema_rejects_confirmed_findings_without_evidence_and_bad_paths(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    report = run_audit(
+        config,
+        checks={"test.marker": fake_checks.MarkerCheck()},
+        runner=FakeRunner(),
+        storage=LocalStorage(config.output_dir),
+        reporters=[],
+        clock=lambda: next(clock),
+        run_id_factory=lambda: "run-1",
+    ).report.model_dump(mode="json")
+    validator = Draft202012Validator(report_schema())
+    assert list(validator.iter_errors(report)) == []
+
+    no_evidence = copy.deepcopy(report)
+    no_evidence["findings"][0]["evidence"] = []
+    assert list(validator.iter_errors(no_evidence))
+
+    bad_path = copy.deepcopy(report)
+    bad_path["findings"][0]["locations"][0]["path"] = "../outside.txt"
+    assert list(validator.iter_errors(bad_path))

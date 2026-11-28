@@ -12,7 +12,7 @@ from jsonschema import Draft4Validator
 import fake_checks
 from assayly.checks import Check
 from assayly.config import RunConfig
-from assayly.models import Report
+from assayly.models import Evidence, Finding, FindingStatus, Location, Report, Severity, ToolInfo
 from assayly.orchestrator import run_audit
 from assayly.reporters import SarifReporter
 from assayly.storage import LocalStorage
@@ -103,3 +103,42 @@ def test_cwe_tags_use_the_code_scanning_convention(item_id: str) -> None:
     from assayly.reporters import _tag
 
     assert _tag("CWE", item_id) == "external/cwe/cwe-79"
+
+
+def _confirmed(rule_id: str, severity: Severity, path: str | None = "src/app.txt") -> Finding:
+    location = Location(path=path) if path else None
+    return Finding(
+        tenant_id="t1",
+        run_id="run-1",
+        id=f"{rule_id}-{severity.value}",
+        check_id="test.x",
+        rule_id=rule_id,
+        title="t",
+        message="m",
+        severity=severity,
+        status=FindingStatus.CONFIRMED,
+        tool=ToolInfo(name="tool", version="1"),
+        evidence=[Evidence(tenant_id="t1", run_id="run-1", description="e", location=location)],
+    )
+
+
+def test_rule_security_severity_is_the_highest_of_its_results(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    base = _report(config, clock)
+    for order in ([Severity.LOW, Severity.CRITICAL], [Severity.CRITICAL, Severity.LOW]):
+        report = base.model_copy(update={"findings": [_confirmed("r", s) for s in order]})
+        [rule] = _sarif(report)["runs"][0]["tool"]["driver"]["rules"]
+        assert rule["properties"]["security-severity"] == "9.5"
+
+
+def test_results_fall_back_to_evidence_locations(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    report = _report(config, clock).model_copy(
+        update={"findings": [_confirmed("r", Severity.HIGH)]}
+    )
+
+    [result] = _sarif(report)["runs"][0]["results"]
+    uri = result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+    assert uri == "src/app.txt"

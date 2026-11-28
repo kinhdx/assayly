@@ -114,3 +114,23 @@ class BadToolsCheck(Check):
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         return []
+
+
+class FixedIdCheck(Check):
+    """Emits a finding with a hard-coded id, which collides when two instances run."""
+
+    title = "Fixed id"
+    description = "Emits a finding whose id ignores the check id."
+
+    def __init__(self, check_id: str) -> None:
+        self.id = check_id
+
+    def run(self, ctx: CheckContext) -> list[Finding]:
+        finding = ctx.finding(
+            rule_id="fixed",
+            title="Fixed",
+            message="m",
+            severity=Severity.LOW,
+            tool=ToolInfo(name="assayly", version="test"),
+        )
+        return [finding.model_copy(update={"id": "same-id"})]

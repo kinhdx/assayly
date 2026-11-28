@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import fake_checks
-from assayly.checks import Check
+from assayly.checks import Check, CheckContext
 from assayly.config import RunConfig
 from assayly.models import CheckOutcome, FindingStatus, Report
 from assayly.orchestrator import NO_CHECKS_NOTE, OUTPUT_IN_TARGET_NOTE, RunOutcome, run_audit
@@ -174,3 +174,31 @@ def test_check_with_invalid_attributes_errors_when_passed_directly(
     [result] = outcome.report.run.checks
     assert result.outcome is CheckOutcome.ERROR
     assert "required_tools" in (result.message or "")
+
+
+def test_finding_ids_must_be_unique_across_checks(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    first_check = fake_checks.FixedIdCheck("test.first")
+    outcome = _run(config, clock, first_check, fake_checks.FixedIdCheck("test.second"))
+
+    first, second = outcome.report.run.checks
+    assert first.outcome is CheckOutcome.FAILED
+    assert second.outcome is CheckOutcome.ERROR
+    assert "duplicate finding id" in (second.message or "")
+    assert [f.check_id for f in outcome.report.findings] == ["test.first"]
+
+
+def test_check_context_runs_tools_with_the_configured_timeout(config: RunConfig) -> None:
+    runner = FakeRunner()
+    ctx = CheckContext(
+        config=config.model_copy(update={"tool_timeout_seconds": 7.0}),
+        runner=runner,
+        tenant_id=config.tenant_id,
+        run_id="run-1",
+        check_id="test.x",
+    )
+
+    ctx.run(["tool", "--flag"])
+
+    assert runner.calls[-1] == (("tool", "--flag"), config.target, 7.0)

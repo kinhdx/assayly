@@ -209,6 +209,16 @@
     },
     "Finding": {
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "status": {
+            "const": "confirmed"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "properties": {
         "check_id": {
           "title": "Check Id",
@@ -294,6 +304,16 @@
         "status",
         "tool"
       ],
+      "then": {
+        "properties": {
+          "evidence": {
+            "minItems": 1
+          }
+        },
+        "required": [
+          "evidence"
+        ]
+      },
       "title": "Finding",
       "type": "object"
     },
@@ -324,6 +344,7 @@
         },
         "path": {
           "description": "POSIX path relative to the target root.",
+          "pattern": "^(?!/)(?!.*[\\\\:])(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$).+$",
           "title": "Path",
           "type": "string"
         },
@@ -390,6 +411,7 @@
           "type": "string"
         },
         "path": {
+          "pattern": "^(?!/)(?!.*[\\\\:])(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$).+$",
           "title": "Path",
           "type": "string"
         },

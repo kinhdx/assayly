@@ -115,3 +115,13 @@ def test_run_rejects_unsafe_tenant_before_running_checks(target: Path, tmp_path:
 
     assert result.exit_code == 2
     assert "tenant_id" in result.output
+
+
+def test_run_rejects_explicit_null_output_dir(target: Path, tmp_path: Path) -> None:
+    config = tmp_path / "assayly.yaml"
+    config.write_text("output_dir: null\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["run", str(target), "--config", str(config)])
+
+    assert result.exit_code == 2
+    assert "output_dir" in result.output

@@ -76,6 +76,10 @@ class LocalRunner:
         resolved = self.which(argv[0]) if argv else None
         if resolved is None:
             return ProcessResult(argv, -1, "", f"executable not found: {argv[:1]}")
+        if sys.platform == "win32" and unsafe_batch_args(resolved, argv[1:]):
+            return ProcessResult(
+                argv, -1, "", "refusing to pass cmd.exe metacharacters to a batch file"
+            )
         try:
             proc = subprocess.Popen(  # noqa: S603 - argv list, no shell
                 [resolved, *argv[1:]],
@@ -143,6 +147,18 @@ def find_executable(tool: str, env: Mapping[str, str]) -> str | None:
             if path.is_file() and (sys.platform == "win32" or os.access(path, os.X_OK)):
                 return str(path)
     return None
+
+
+# cmd.exe parses the command line of a .bat/.cmd file itself, and Python cannot quote arguments
+# safely for it; these characters could start a second command.
+_CMD_METACHARACTERS = frozenset('"%!^&|<>()\r\n')
+
+
+def unsafe_batch_args(executable: str, args: Sequence[str]) -> bool:
+    """True when ``executable`` is a batch file and an argument could be re-parsed by cmd.exe."""
+    if Path(executable).suffix.lower() not in {".bat", ".cmd"}:
+        return False
+    return any(_CMD_METACHARACTERS.intersection(arg) for arg in args)
 
 
 def _child_env(base: Mapping[str, str], extra: Mapping[str, str] | None) -> dict[str, str]:

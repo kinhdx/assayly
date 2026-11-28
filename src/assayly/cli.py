@@ -101,7 +101,7 @@ def run(
             file_values,
             {
                 "target": target.resolve(),
-                "output_dir": _output_dir(out, file_values.get("output_dir"), config),
+                "output_dir": _output_dir(out, file_values.get("output_dir", _MISSING), config),
                 "tenant_id": tenant,
                 "project": project,
                 "enabled_checks": check or None,
@@ -136,13 +136,16 @@ def run(
         typer.echo(f"wrote {run_dir / name}")
 
 
+_MISSING = object()
+
+
 def _output_dir(out: Path | None, from_file: object, config: Path | None) -> Path:
     """--out wins; a relative output_dir in the config file is relative to that file."""
     from assayly.config import ConfigError
 
     if out is not None:
         return out.resolve()
-    if from_file is None:
+    if from_file is _MISSING:
         return Path("runs").resolve()
     if not isinstance(from_file, str) or not from_file:
         raise ConfigError("output_dir in the config file must be a non-empty string")

@@ -17,4 +17,4 @@ targets/
 *.sarif
 
 # local planning notes, not part of the published repo
-plans/
+/plans/

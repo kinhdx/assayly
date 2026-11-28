@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import quote
 
-from assayly.models import Finding, FindingStatus, Report, Severity
+from assayly.models import REVIEW_RULE_SUFFIX, Finding, FindingStatus, Location, Report, Severity
 
 SARIF_VERSION = "2.1.0"
 SARIF_SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -70,7 +70,7 @@ def sarif_rule_id(finding: Finding) -> str:
     """Findings that need review get their own rule, so they never inherit a confirmed severity."""
     if finding.status is FindingStatus.CONFIRMED:
         return finding.rule_id
-    return f"{finding.rule_id}/needs-review"
+    return f"{finding.rule_id}{REVIEW_RULE_SUFFIX}"
 
 
 def _sarif_run(report: Report, tool: str, version: str, findings: list[Finding]) -> dict[str, Any]:
@@ -81,6 +81,12 @@ def _sarif_run(report: Report, tool: str, version: str, findings: list[Finding])
         if rule_id not in rule_index:
             rule_index[rule_id] = len(rules)
             rules.append(_sarif_rule(finding, rule_id))
+        elif finding.status is FindingStatus.CONFIRMED:
+            # A rule is ranked by its most severe confirmed result, independent of finding order.
+            properties = rules[rule_index[rule_id]]["properties"]
+            score = _SECURITY_SEVERITY[finding.severity]
+            if float(score) > float(properties["security-severity"]):
+                properties["security-severity"] = score
     driver: dict[str, Any] = {"name": tool, "version": version, "rules": rules}
     return {
         "tool": {"driver": driver},
@@ -128,7 +134,8 @@ def _sarif_result(finding: Finding, rule_index: int) -> dict[str, Any]:
         "level": _LEVELS[finding.severity] if confirmed else "none",
         "message": {"text": finding.message},
         "locations": [
-            _sarif_location(loc.path, loc.start_line, loc.end_line) for loc in finding.locations
+            _sarif_location(loc.path, loc.start_line, loc.end_line)
+            for loc in _result_locations(finding)
         ],
         "properties": {
             "assaylyId": finding.id,
@@ -144,6 +151,13 @@ def _sarif_result(finding: Finding, rule_index: int) -> dict[str, Any]:
             ],
         },
     }
+
+
+def _result_locations(finding: Finding) -> list[Location]:
+    """Finding locations, or the evidence locations when the finding names none itself."""
+    if finding.locations:
+        return finding.locations
+    return [e.location for e in finding.evidence if e.location is not None]
 
 
 def _sarif_location(path: str, start: int | None, end: int | None) -> dict[str, Any]:
