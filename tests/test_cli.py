@@ -125,3 +125,75 @@ def test_run_rejects_explicit_null_output_dir(target: Path, tmp_path: Path) -> N
 
     assert result.exit_code == 2
     assert "output_dir" in result.output
+
+
+@pytest.mark.parametrize(
+    ("checks", "threshold", "code"),
+    [
+        (["MarkerCheck"], "high", 1),  # confirmed high finding
+        (["MarkerCheck"], "HIGH", 1),  # case-insensitive
+        (["MarkerCheck"], "critical", 0),  # below the threshold
+        (["HunchCheck"], "info", 0),  # needs review never fails the run
+        (["CrashingCheck"], "critical", 1),  # an errored check may have missed findings
+        (["NeedsToolCheck"], "info", 0),  # skipped checks are reported, not failed
+    ],
+)
+def test_fail_on_sets_the_exit_code(
+    target: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    checks: list[str],
+    threshold: str,
+    code: int,
+) -> None:
+    _use_checks(monkeypatch, *checks)
+
+    result = runner.invoke(
+        app, ["run", str(target), "--out", str(tmp_path / "out"), "--fail-on", threshold]
+    )
+
+    assert result.exit_code == code, result.output
+    assert (tmp_path / "out").is_dir()  # outputs are written before the gate decides
+
+
+def test_without_fail_on_findings_do_not_change_the_exit_code(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck", "CrashingCheck")
+
+    result = runner.invoke(app, ["run", str(target), "--out", str(tmp_path / "out")])
+
+    assert result.exit_code == 0
+
+
+def test_doctor_lists_installed_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_checks(monkeypatch, "MarkerCheck", "NetworkCheck")
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert "test.marker" in result.stdout
+    assert "network opt-in" in result.stdout
+
+
+def test_fail_on_fails_when_a_requested_check_is_not_installed(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck")
+
+    args = ["run", str(target), "--out", str(tmp_path / "out"), "--check", "app.missing"]
+    result = runner.invoke(app, [*args, "--fail-on", "critical"])
+
+    assert result.exit_code == 1
+    assert "app.missing" in result.output
+
+
+def test_fail_on_fails_when_a_check_plugin_cannot_load(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "NotACheck")
+
+    result = runner.invoke(
+        app, ["run", str(target), "--out", str(tmp_path / "out"), "--fail-on", "critical"]
+    )
+
+    assert result.exit_code == 1

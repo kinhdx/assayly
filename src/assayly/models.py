@@ -55,6 +55,20 @@ class Severity(StrEnum):
     LOW = "low"
     INFO = "info"
 
+    @property
+    def rank(self) -> int:
+        """Ordering for thresholds: info is 0, critical is 4."""
+        return _SEVERITY_RANK[self]
+
+
+_SEVERITY_RANK = {
+    Severity.INFO: 0,
+    Severity.LOW: 1,
+    Severity.MEDIUM: 2,
+    Severity.HIGH: 3,
+    Severity.CRITICAL: 4,
+}
+
 
 class FindingStatus(StrEnum):
     """``confirmed`` requires evidence; anything without it is reported as ``needs_review``."""

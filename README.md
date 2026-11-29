@@ -48,6 +48,29 @@ In SARIF, findings without evidence are emitted as `kind: review` / `level: none
 
 Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, promptfoo.
 
+### CI gating
+
+`--fail-on <severity>` (`info`, `low`, `medium`, `high`, `critical`) makes `assayly run` exit with code 1
+when a confirmed finding has that severity or higher, or when a check errors, fails to load or was
+requested with `--check` but is not installed (any of these may have missed findings). Findings that need review and skipped checks never fail the run. Exit code 2 means
+an invalid configuration; no audit runs then. Otherwise output files are written before the gate decides.
+
+### Built-in app pack
+
+| Check | What it reports | Needs |
+|---|---|---|
+| `app.gitleaks` | Hard-coded secrets in the target's files (not git history); values are redacted | gitleaks |
+| `app.osv` | Dependencies with known vulnerabilities, from lockfiles and manifests | osv-scanner, network opt-in |
+| `app.deps-exist` | npm/PyPI dependencies that do not exist in the public registry | network opt-in |
+| `app.supabase-rls` | Public tables in `supabase/migrations` without row level security; always-true policies (review) | nothing |
+
+The target is untrusted and cannot hide findings: its `.gitleaks.toml`, `gitleaks:allow` comments,
+`osv-scanner.toml` and `.gitignore` are not honoured, and each `.gitleaksignore` entry (which gitleaks
+always applies) is reported for review. Symlinks and junctions are not followed out of the target. `app.osv` and `app.deps-exist` send package
+names and versions to OSV/deps.dev and npm/PyPI, so they only run when network access is opted in
+(`--allow-network` or `allow_network: true` in the run configuration). A dependency
+missing from the registry is confirmed only when no private registry or npm scope could explain it.
+
 ## Roadmap
 
 | Milestone | Scope |

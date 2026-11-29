@@ -5,12 +5,14 @@ CI action or worker can call the same functions without going through a shell.
 """
 
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from assayly import __version__
+from assayly.models import Report, Severity
 
 app = typer.Typer(
     name="assayly",
@@ -52,6 +54,16 @@ def doctor() -> None:
         )
         typer.echo(f"{tool:12} {status}")
 
+    from assayly.checks import discover_checks
+
+    discovery = discover_checks()
+    typer.echo("checks:")
+    for check_id, check in discovery.checks.items():
+        needs = [*check.required_tools, *(["network opt-in"] if check.needs_network else [])]
+        typer.echo(f"  {check_id:20} {', '.join(needs) or 'no external tools'}")
+    for error in discovery.errors:
+        typer.echo(f"note: {error}")
+
 
 @app.command()
 def run(
@@ -82,6 +94,15 @@ def run(
         typer.Option(
             "--allow-network/--no-network",
             help="Opt in to checks that send data to third-party services. Off by default.",
+        ),
+    ] = None,
+    fail_on: Annotated[
+        Severity | None,
+        typer.Option(
+            "--fail-on",
+            help="Exit with code 1 if a confirmed finding has this severity or higher, or a check "
+            "errors. Findings that need review never fail the run.",
+            case_sensitive=False,
         ),
     ] = None,
 ) -> None:
@@ -134,6 +155,40 @@ def run(
     typer.echo(f"findings: {len(report.findings)}")
     for name in outcome.artifacts:
         typer.echo(f"wrote {run_dir / name}")
+    if fail_on is not None:
+        missing = sorted(set(run_config.enabled_checks or ()) - set(discovery.checks))
+        problems = [*discovery.errors, *(f"requested check {c} is not installed" for c in missing)]
+        reasons = gate_failures(report, fail_on, problems)
+        for reason in reasons:
+            typer.echo(f"fail: {reason}", err=True)
+        if reasons:
+            raise typer.Exit(1)
+
+
+def gate_failures(report: Report, threshold: Severity, problems: Sequence[str] = ()) -> list[str]:
+    """Why a run fails ``--fail-on``: confirmed findings at or above the threshold, check errors.
+
+    A check that errored, failed to load, or was requested but is not installed may have missed
+    findings (``problems`` carries the last two), so a gate that ignored it would pass blind.
+    Skipped checks (tool missing, network not allowed) are reported in the run but do not fail it.
+    """
+    from assayly.models import CheckOutcome, FindingStatus
+
+    blocking = [
+        f
+        for f in report.findings
+        if f.status is FindingStatus.CONFIRMED and f.severity.rank >= threshold.rank
+    ]
+    reasons = []
+    if blocking:
+        reasons.append(
+            f"{len(blocking)} confirmed finding(s) at severity {threshold.value} or above"
+        )
+    reasons.extend(
+        f"check {c.check_id} errored" for c in report.run.checks if c.outcome is CheckOutcome.ERROR
+    )
+    reasons.extend(problems)
+    return reasons
 
 
 _MISSING = object()

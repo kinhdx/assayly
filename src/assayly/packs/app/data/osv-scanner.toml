@@ -1,0 +1,2 @@
+# Passed to osv-scanner with --config so that an osv-scanner.toml shipped by the audited target
+# cannot ignore vulnerabilities or packages. Intentionally empty.

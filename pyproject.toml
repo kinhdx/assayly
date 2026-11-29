@@ -27,6 +27,12 @@ dependencies = [
 [project.scripts]
 assayly = "assayly.cli:app"
 
+[project.entry-points."assayly.checks"]
+"app.gitleaks" = "assayly.packs.app.gitleaks:GitleaksCheck"
+"app.osv" = "assayly.packs.app.osv:OsvScannerCheck"
+"app.deps-exist" = "assayly.packs.app.deps:DependencyExistenceCheck"
+"app.supabase-rls" = "assayly.packs.app.supabase_rls:SupabaseRlsCheck"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
@@ -65,3 +71,4 @@ packages = ["assayly"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --cov=assayly --cov-report=term-missing"
+markers = ["tools: runs a real external analyser; skipped when it is not installed"]

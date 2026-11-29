@@ -1,0 +1,161 @@
+"""Helpers shared by the app-pack checks: running tools strictly and mapping their paths."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
+from importlib.resources import as_file, files
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from assayly.checks import CheckContext
+from assayly.models import Classification, Location
+from assayly.runner import ProcessResult
+
+CWE_VERSION = "5.0"
+
+# Directories that hold installed or generated code rather than the target's own source.
+VENDORED_DIRS = frozenset(
+    {".git", "node_modules", ".venv", "venv", "site-packages", "dist", "build", ".next"}
+)
+
+
+class ToolError(RuntimeError):
+    """A tool failed, timed out or printed output that cannot be trusted as a result."""
+
+
+def cwe(number: int) -> Classification:
+    return Classification(taxonomy="CWE", taxonomy_version=CWE_VERSION, id=f"CWE-{number}")
+
+
+def run_tool(ctx: CheckContext, args: Sequence[str], *, ok_codes: Collection[int]) -> ProcessResult:
+    """Run a tool and raise unless it finished with an exit code that means "scan completed".
+
+    A failed scan must surface as a check error: reporting zero findings would be a false pass.
+    """
+    # PWD set to the target: Go tools derive absolute paths from it, and a stale value inherited
+    # from the caller's shell (or a symlinked cwd) would make every path look outside the target.
+    result = ctx.run(args, env={"PWD": str(ctx.target)})
+    if result.timed_out:
+        raise ToolError(f"{args[0]} timed out after {ctx.config.tool_timeout_seconds:g}s")
+    if result.returncode not in ok_codes:
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        last = detail[-1][:300] if detail else "no output"
+        raise ToolError(f"{args[0]} exited with code {result.returncode}: {last}")
+    return result
+
+
+def load_json(text: str, tool: str) -> Any:
+    if not text.strip():
+        raise ToolError(f"{tool} printed no JSON output")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ToolError(f"{tool} printed invalid JSON: {exc}") from exc
+
+
+def relative_path(target: Path, raw: str) -> str | None:
+    """Map a path printed by a tool to a POSIX path relative to ``target``, or None if outside it.
+
+    Tools print paths relative to their working directory (the target) or absolute, with either
+    slash style; the comparison is case-insensitive on Windows.
+    """
+    if not raw:
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        path = target / path
+    full = os.path.normpath(path)
+    base = os.path.normpath(target)
+    if os.path.normcase(full) == os.path.normcase(base):
+        return None
+    prefix = os.path.normcase(base).rstrip(os.sep) + os.sep
+    if not os.path.normcase(full).startswith(prefix):
+        return None
+    return Path(full[len(prefix) :]).as_posix()
+
+
+def location(
+    target: Path, raw: str, start_line: object = None, end_line: object = None
+) -> Location | None:
+    """A validated location inside ``target``, or None when the path cannot be used.
+
+    Line numbers come from tool output, so anything but a positive int is dropped.
+    """
+    rel = relative_path(target, raw)
+    # The lexical check is not enough: a symlinked directory component can still lead outside.
+    if rel is None or not _resolves_inside(target, rel):
+        return None
+    start = _line(start_line)
+    end = _line(end_line)
+    end = end if start is not None and end is not None and end >= start else start
+    try:
+        return Location(path=rel, start_line=start, end_line=end)
+    except ValidationError:
+        return None
+
+
+def _resolves_inside(target: Path, rel: str) -> bool:
+    real = os.path.normcase(os.path.realpath(target / rel))
+    base = os.path.normcase(os.path.realpath(target))
+    return real.startswith(base.rstrip(os.sep) + os.sep)
+
+
+def _line(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def iter_files(target: Path, names: Collection[str] = (), pattern: str = "*") -> Iterator[Path]:
+    """Files under ``target`` matching ``pattern`` (and ``names`` if given), skipping vendored dirs.
+
+    Symlinks and Windows junctions are not followed (``os.walk`` treats junctions as plain
+    directories), so a target cannot point the scan at files outside itself.
+    """
+    real_target = os.path.realpath(target)
+    for root, dirs, filenames in os.walk(target, followlinks=False):
+        dirs[:] = sorted(
+            d
+            for d in dirs
+            if d not in VENDORED_DIRS and _stays_inside(os.path.join(root, d), real_target)
+        )
+        for name in sorted(filenames):
+            path = Path(root) / name
+            if names and name not in names:
+                continue
+            if path.match(pattern) and _stays_inside(str(path), real_target):
+                yield path
+
+
+def _is_reparse_point(path: str) -> bool:
+    """Windows junctions and other reparse points, which ``os.path.islink`` does not report.
+
+    Pruning them also prevents loops through a junction that points back into the target.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        attributes = os.lstat(path).st_file_attributes
+    except OSError:
+        return True
+    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _stays_inside(path: str, real_target: str) -> bool:
+    if os.path.islink(path) or _is_reparse_point(path):
+        return False
+    real = os.path.normcase(os.path.realpath(path))
+    base = os.path.normcase(real_target)
+    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)
+
+
+@contextmanager
+def data_file(name: str) -> Iterator[Path]:
+    """A file shipped in this pack's ``data`` directory, as a real path for the duration."""
+    with as_file(files("assayly.packs.app") / "data" / name) as path:
+        yield Path(path)

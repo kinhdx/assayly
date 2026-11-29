@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from assayly.checks import Check
 from assayly.config import RunConfig
-from assayly.runner import ProcessResult
+from assayly.models import Report
+from assayly.orchestrator import run_audit
+from assayly.runner import ProcessResult, find_executable
+from assayly.storage import LocalStorage
 
 
 @dataclass
@@ -17,6 +23,8 @@ class FakeRunner:
 
     installed: dict[str, str] = field(default_factory=dict)
     calls: list[tuple[tuple[str, ...], Path, float]] = field(default_factory=list)
+    outputs: dict[str, ProcessResult] = field(default_factory=dict)
+    """Canned result per executable name; tools without one exit 0 with no output."""
 
     def which(self, tool: str) -> str | None:
         return f"/usr/bin/{tool}" if tool in self.installed else None
@@ -25,7 +33,7 @@ class FakeRunner:
         self, args: Sequence[str], *, cwd: Path, timeout: float, env: object = None
     ) -> ProcessResult:
         self.calls.append((tuple(args), cwd, timeout))
-        return ProcessResult(tuple(args), 0, "", "")
+        return self.outputs.get(args[0], ProcessResult(tuple(args), 0, "", ""))
 
     def tool_version(
         self, tool: str, args: Sequence[str] = ("--version",), *, cwd: Path | None = None
@@ -51,3 +59,29 @@ def config(target: Path, tmp_path: Path) -> RunConfig:
 def clock() -> Iterator[datetime]:
     start = datetime(2026, 1, 1, tzinfo=UTC)
     return (start + timedelta(seconds=i) for i in range(1000))
+
+
+def run_checks(
+    config: RunConfig, clock: Iterator[datetime], runner: FakeRunner | Any, *checks: Check
+) -> Report:
+    """Run checks through the real orchestrator, which re-validates findings; writes no files."""
+    return run_audit(
+        config,
+        checks={c.id: c for c in checks},
+        runner=runner,
+        storage=LocalStorage(config.output_dir),
+        reporters=[],
+        clock=lambda: next(clock),
+        run_id_factory=lambda: "run-1",
+    ).report
+
+
+def tool_path(name: str) -> str | None:
+    """A real analyser from PATH for integration tests (tests may read the environment)."""
+    return find_executable(name, dict(os.environ))
+
+
+def needs_tool(name: str) -> pytest.MarkDecorator:
+    """Skip a real-tool test when the tool is missing, unless ASSAYLY_REQUIRE_TOOLS is set (CI)."""
+    missing = tool_path(name) is None and not os.environ.get("ASSAYLY_REQUIRE_TOOLS")
+    return pytest.mark.skipif(missing, reason=f"{name} is not installed")

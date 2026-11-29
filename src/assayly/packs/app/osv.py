@@ -1,0 +1,178 @@
+"""Dependencies with known vulnerabilities, found by osv-scanner in the target's lockfiles."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any, ClassVar
+
+from assayly.checks import Check, CheckContext
+from assayly.models import Finding, Location, Severity, ToolInfo
+from assayly.packs.app._tools import ToolError, cwe, data_file, load_json, location, run_tool
+
+# 0: no vulnerabilities, 1: vulnerabilities found. 127 (general error) and 128 (nothing to scan,
+# avoided with --allow-no-lockfiles) are failures.
+_OK_CODES = {0, 1}
+
+
+def severity_from_cvss(score: str | None) -> Severity | None:
+    """Map a CVSS base score to a severity using the CVSS v3 qualitative bands."""
+    try:
+        value = float(score) if score else None
+    except ValueError:
+        return None
+    if value is None or not 0.0 <= value <= 10.0:  # also rejects nan
+        return None
+    if value >= 9.0:
+        return Severity.CRITICAL
+    if value >= 7.0:
+        return Severity.HIGH
+    if value >= 4.0:
+        return Severity.MEDIUM
+    return Severity.LOW if value > 0 else Severity.INFO
+
+
+class OsvScannerCheck(Check):
+    id = "app.osv"
+    title = "Vulnerable dependencies"
+    description = (
+        "Runs osv-scanner over the target's lockfiles and manifests. Sends package names and "
+        "versions to the OSV and deps.dev services, so it needs allow_network."
+    )
+    required_tools: ClassVar[tuple[str, ...]] = ("osv-scanner",)
+    needs_network: ClassVar[bool] = True
+
+    def run(self, ctx: CheckContext) -> list[Finding]:
+        with data_file("osv-scanner.toml") as config:
+            result = run_tool(
+                ctx,
+                [
+                    "osv-scanner",
+                    "scan",
+                    "source",
+                    "--recursive",
+                    "--allow-no-lockfiles",
+                    # The target's .gitignore must not hide lockfiles from the audit; installed
+                    # dependency trees are excluded: their lockfiles are the source of truth.
+                    "--no-ignore",
+                    "--x-exclude",
+                    "node_modules",
+                    "--x-exclude",
+                    ".venv",
+                    "--x-exclude",
+                    "venv",
+                    "--format",
+                    "json",
+                    "--verbosity",
+                    "error",
+                    "--config",
+                    str(config),
+                    "--no-call-analysis=all",
+                    ".",
+                ],
+                ok_codes=_OK_CODES,
+            )
+        report = load_json(result.stdout, "osv-scanner")
+        if not isinstance(report, dict) or not isinstance(report.get("results"), list):
+            raise ToolError("osv-scanner report has no results list")
+        tool = ctx.tool("osv-scanner")
+        findings = [
+            self._finding(ctx, tool, where, package, group, vulns)
+            for where, package, group, vulns in _matches(ctx.target, report["results"])
+        ]
+        if result.returncode == 1 and not findings:
+            raise ToolError("osv-scanner reported vulnerabilities but none could be parsed")
+        return findings
+
+    @staticmethod
+    def _finding(
+        ctx: CheckContext,
+        tool: ToolInfo,
+        where: Location,
+        package: dict[str, Any],
+        group: dict[str, Any],
+        vulns: list[dict[str, Any]],
+    ) -> Finding:
+        name, version = str(package.get("name")), str(package.get("version"))
+        ecosystem = str(package.get("ecosystem") or "unknown")
+        ids = [str(i) for i in group.get("ids") or []]
+        aliases = [str(a) for a in group.get("aliases") or [] if str(a) not in ids]
+        cvss = group.get("max_severity")
+        severity = severity_from_cvss(str(cvss) if cvss is not None else None)
+        score_note = f"CVSS {cvss}" if severity else "no CVSS score published; rated medium"
+        fixed = _fixed_versions(vulns, ids, name)
+        known_as = f" (also {', '.join(aliases)})" if aliases else ""
+        summary = next(
+            (str(v["summary"]) for v in vulns if v.get("id") in ids and v.get("summary")), ""
+        )
+        return ctx.finding(
+            rule_id="vulnerable-dependency",
+            title=f"Vulnerable dependency {name} {version}",
+            message=(
+                f"{name} {version} ({ecosystem}) is affected by {ids[0]}{known_as}, "
+                f"{score_note}." + (f" {summary}" if summary else "")
+            ),
+            severity=severity or Severity.MEDIUM,
+            tool=tool,
+            locations=[where],
+            evidence=[
+                ctx.evidence(
+                    f"osv-scanner matched {name}@{version} in {where.path} to {', '.join(ids)}",
+                    location=where,
+                )
+            ],
+            classifications=[cwe(1395)],
+            remediation=(
+                f"Upgrade {name} to a release that fixes {ids[0]}; the advisory lists fixes in "
+                f"{', '.join(fixed)}. Check the affected ranges for the release line you use."
+                if fixed
+                else f"No fixed version of {name} is published; replace it or mitigate."
+            ),
+        )
+
+
+def _matches(
+    target: Path, results: list[Any]
+) -> Iterator[tuple[Location, dict[str, Any], dict[str, Any], list[dict[str, Any]]]]:
+    for result in results:
+        source = result.get("source") if isinstance(result, dict) else None
+        raw = str(source.get("path") or "") if isinstance(source, dict) else ""
+        for entry in result.get("packages") or []:
+            package = entry.get("package") or {}
+            vulns = [v for v in entry.get("vulnerabilities") or [] if isinstance(v, dict)]
+            for group in entry.get("groups") or []:
+                if not group.get("ids"):
+                    continue
+                where = location(target, raw)
+                if where is None:
+                    raise ToolError(f"osv-scanner reported a source outside the target: {raw!r}")
+                line = _line_of(target / where.path, str(package.get("name", "")))
+                yield (
+                    where.model_copy(update={"start_line": line, "end_line": line}),
+                    package,
+                    group,
+                    vulns,
+                )
+
+
+def _line_of(path: Path, name: str) -> int | None:
+    """First line of the lockfile that mentions the package, to point the reader at it."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    needle = name.lower()
+    return next((n for n, text in enumerate(lines, 1) if needle and needle in text.lower()), None)
+
+
+def _fixed_versions(vulns: list[dict[str, Any]], ids: list[str], name: str) -> list[str]:
+    fixed: set[str] = set()
+    for vuln in vulns:
+        if vuln.get("id") not in ids:
+            continue
+        for affected in vuln.get("affected") or []:
+            if str((affected.get("package") or {}).get("name", "")).lower() != name.lower():
+                continue
+            for rng in affected.get("ranges") or []:
+                fixed.update(str(e["fixed"]) for e in rng.get("events") or [] if "fixed" in e)
+    return sorted(fixed)

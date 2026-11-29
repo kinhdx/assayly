@@ -15,6 +15,11 @@ uv run mypy
 uv run pytest
 ```
 
+Tests marked `tools` run the real analysers (gitleaks, osv-scanner) and are skipped when they are not on
+`PATH`; CI installs pinned versions and runs them. Wrap tools so that a failed, timed-out or unparseable
+scan raises (the check then reports an error) instead of returning no findings, and never copy secret
+values into findings: fixture secrets are generated at test time, never committed.
+
 ## Writing a check
 
 A check subclasses `assayly.checks.Check` and is registered as an entry point; the core needs no change.

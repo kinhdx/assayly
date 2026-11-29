@@ -1,0 +1,4 @@
+# Passed to gitleaks with --config so that a .gitleaks.toml shipped by the audited target cannot
+# disable rules or allowlist its own secrets. Uses the gitleaks default rule set unchanged.
+[extend]
+useDefault = true
