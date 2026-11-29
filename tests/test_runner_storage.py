@@ -149,3 +149,17 @@ def test_runner_refuses_metacharacters_for_batch_shims(tmp_path: Path) -> None:
 def test_storage_rejects_overlong_names(tmp_path: Path) -> None:
     assert is_safe_name("a" * 64)
     assert not is_safe_name("a" * 65)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_artifacts_are_private_to_the_owner(tmp_path: Path) -> None:
+    storage = LocalStorage(tmp_path / "runs")
+    old_umask = os.umask(0o022)
+    try:
+        storage.write_artifact("t1", "run-1", "sub/findings.json", b"{}")
+    finally:
+        os.umask(old_umask)
+
+    run_dir = storage.run_dir("t1", "run-1")
+    for path in (run_dir.parent, run_dir, run_dir / "sub", run_dir / "sub" / "findings.json"):
+        assert path.stat().st_mode & 0o077 == 0, path
