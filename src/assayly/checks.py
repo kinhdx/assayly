@@ -23,6 +23,7 @@ from assayly.models import (
     Evidence,
     Finding,
     FindingStatus,
+    Inventory,
     Location,
     Severity,
     ToolInfo,
@@ -48,6 +49,7 @@ class CheckContext:
     run_id: str
     check_id: str
     tools: Mapping[str, ToolInfo] = field(default_factory=dict)
+    inventories: list[Inventory] = field(default_factory=list)
     _counter: int = 0
 
     @property
@@ -80,6 +82,10 @@ class CheckContext:
             snippet=snippet,
             artifact=artifact,
         )
+
+    def add_inventory(self, inventory: Inventory) -> None:
+        """Attach a structured inventory to the report (kept only if the check succeeds)."""
+        self.inventories.append(inventory)
 
     def finding(
         self,

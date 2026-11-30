@@ -38,7 +38,14 @@ def test_written_findings_document_validates_against_schema(
 ) -> None:
     run_audit(
         config,
-        checks={c.id: c for c in (fake_checks.MarkerCheck(), fake_checks.HunchCheck())},
+        checks={
+            c.id: c
+            for c in (
+                fake_checks.MarkerCheck(),
+                fake_checks.HunchCheck(),
+                fake_checks.InventoryCheck(),
+            )
+        },
         runner=FakeRunner(),
         storage=LocalStorage(config.output_dir),
         clock=lambda: next(clock),
@@ -49,6 +56,7 @@ def test_written_findings_document_validates_against_schema(
     errors = list(Draft202012Validator(report_schema()).iter_errors(document))
     assert errors == []
     assert document["schema_version"] == SCHEMA_VERSION
+    assert document["inventories"][0]["connectors"][0]["capabilities"] == ["reads_private"]
 
 
 def test_write_schemas_uses_lf_and_trailing_newline(tmp_path: Path) -> None:

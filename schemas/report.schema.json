@@ -38,7 +38,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.1.0",
+          "default": "0.2.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -67,6 +67,18 @@
       ],
       "title": "AuditRun",
       "type": "object"
+    },
+    "Capability": {
+      "description": "What a connector can do, as far as a static reading can tell.",
+      "enum": [
+        "reads_private",
+        "reads_untrusted",
+        "sends_outbound",
+        "writes",
+        "executes"
+      ],
+      "title": "Capability",
+      "type": "string"
     },
     "CheckOutcome": {
       "enum": [
@@ -145,6 +157,187 @@
         "id"
       ],
       "title": "Classification",
+      "type": "object"
+    },
+    "Connector": {
+      "additionalProperties": false,
+      "description": "One MCP server entry of a client configuration file. Secret values are never stored:\nenvironment variables and headers are recorded by name only.",
+      "properties": {
+        "capabilities": {
+          "description": "From the catalog; empty when the server is unknown.",
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "catalog_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Matching entry of the shipped catalog; None when unknown.",
+          "title": "Catalog Id"
+        },
+        "client": {
+          "description": "The client whose configuration declares it, e.g. 'cursor'.",
+          "title": "Client",
+          "type": "string"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Executable name, without arguments.",
+          "title": "Command"
+        },
+        "config": {
+          "$ref": "#/$defs/Location"
+        },
+        "disabled": {
+          "default": false,
+          "title": "Disabled",
+          "type": "boolean"
+        },
+        "env_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Env Keys",
+          "type": "array"
+        },
+        "header_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Header Keys",
+          "type": "array"
+        },
+        "limited": {
+          "default": false,
+          "description": "Tool allow/deny lists or a read-only mode are configured, so not every catalog capability may apply.",
+          "title": "Limited",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Package spec run by npx/uvx/etc.",
+          "title": "Package"
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the package spec fixes an exact version.",
+          "title": "Pinned"
+        },
+        "transport": {
+          "enum": [
+            "stdio",
+            "http",
+            "sse",
+            "ws",
+            "unknown"
+          ],
+          "title": "Transport",
+          "type": "string"
+        },
+        "url_host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Host of a remote server's URL.",
+          "title": "Url Host"
+        }
+      },
+      "required": [
+        "client",
+        "name",
+        "config",
+        "transport"
+      ],
+      "title": "Connector",
+      "type": "object"
+    },
+    "ConnectorInventory": {
+      "additionalProperties": false,
+      "description": "The connector permission matrix: every configured MCP server and its capabilities.",
+      "properties": {
+        "catalog_version": {
+          "description": "Version (date) of the capability catalog used.",
+          "title": "Catalog Version",
+          "type": "string"
+        },
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "connectors": {
+          "items": {
+            "$ref": "#/$defs/Connector"
+          },
+          "title": "Connectors",
+          "type": "array"
+        },
+        "kind": {
+          "const": "connectors",
+          "default": "connectors",
+          "title": "Kind",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "tenant_id",
+        "run_id",
+        "check_id",
+        "catalog_version",
+        "connectors"
+      ],
+      "title": "ConnectorInventory",
       "type": "object"
     },
     "Evidence": {
@@ -497,7 +690,7 @@
       "type": "object"
     }
   },
-  "$id": "https://assayly.dev/schemas/0.1.0/report.schema.json",
+  "$id": "https://assayly.dev/schemas/0.2.0/report.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "The document written as ``findings.json``.",
@@ -507,6 +700,14 @@
         "$ref": "#/$defs/Finding"
       },
       "title": "Findings",
+      "type": "array"
+    },
+    "inventories": {
+      "description": "Structured inventories produced by checks.",
+      "items": {
+        "$ref": "#/$defs/ConnectorInventory"
+      },
+      "title": "Inventories",
       "type": "array"
     },
     "proof_tests": {
@@ -524,7 +725,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.1.0",
+      "default": "0.2.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -540,5 +741,5 @@
   ],
   "title": "Report",
   "type": "object",
-  "x-assayly-schema-version": "0.1.0"
+  "x-assayly-schema-version": "0.2.0"
 }

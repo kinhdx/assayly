@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 
 DEFAULT_TENANT = "local"
 
@@ -169,6 +169,73 @@ class Finding(_Model):
         return self
 
 
+class Capability(StrEnum):
+    """What a connector can do, as far as a static reading can tell."""
+
+    READS_PRIVATE = "reads_private"
+    """Reads data that is not public: repositories, files, databases, mail, workspace pages."""
+    READS_UNTRUSTED = "reads_untrusted"
+    """Ingests content that outsiders can author: web pages, issues, messages, documents."""
+    SENDS_OUTBOUND = "sends_outbound"
+    """Can move data out of the system: HTTP requests, messages, comments, issues, emails."""
+    WRITES = "writes"
+    """Changes state in the connected system."""
+    EXECUTES = "executes"
+    """Runs commands or code."""
+
+
+Transport = Literal["stdio", "http", "sse", "ws", "unknown"]
+
+
+class Connector(_Model):
+    """One MCP server entry of a client configuration file. Secret values are never stored:
+    environment variables and headers are recorded by name only."""
+
+    client: str = Field(description="The client whose configuration declares it, e.g. 'cursor'.")
+    name: str
+    config: Location
+    transport: Transport
+    command: str | None = Field(default=None, description="Executable name, without arguments.")
+    package: str | None = Field(default=None, description="Package spec run by npx/uvx/etc.")
+    pinned: bool | None = Field(
+        default=None, description="Whether the package spec fixes an exact version."
+    )
+    url_host: str | None = Field(default=None, description="Host of a remote server's URL.")
+    env_keys: list[str] = Field(default_factory=list)
+    header_keys: list[str] = Field(default_factory=list)
+    disabled: bool = False
+    limited: bool = Field(
+        default=False,
+        description="Tool allow/deny lists or a read-only mode are configured, so not every "
+        "catalog capability may apply.",
+    )
+    catalog_id: str | None = Field(
+        default=None, description="Matching entry of the shipped catalog; None when unknown."
+    )
+    capabilities: list[Capability] = Field(
+        default_factory=list, description="From the catalog; empty when the server is unknown."
+    )
+
+
+class ConnectorInventory(_Model):
+    """The connector permission matrix: every configured MCP server and its capabilities."""
+
+    # `kind` is always written, so consumers can rely on it to tell inventory kinds apart.
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, json_schema_serialization_defaults_required=True
+    )
+
+    kind: Literal["connectors"] = "connectors"
+    tenant_id: str
+    run_id: str
+    check_id: str
+    catalog_version: str = Field(description="Version (date) of the capability catalog used.")
+    connectors: list[Connector] = Field(default_factory=list)
+
+
+Inventory = ConnectorInventory
+
+
 class Project(_Model):
     tenant_id: str
     name: str
@@ -210,4 +277,7 @@ class Report(_Model):
     run_id: str
     run: AuditRun
     findings: list[Finding] = Field(default_factory=list)
+    inventories: list[Inventory] = Field(
+        default_factory=list, description="Structured inventories produced by checks."
+    )
     proof_tests: list[ProofTest] = Field(default_factory=list)

@@ -75,6 +75,15 @@ names and versions to OSV/deps.dev and npm/PyPI, so they only run when network a
 (`--allow-network` or `allow_network: true` in the run configuration). A dependency
 missing from the registry is confirmed only when no private registry or npm scope could explain it.
 
+### Built-in AI-system pack
+
+| Check | What it reports | Needs |
+|---|---|---|
+| `ai.mcp-config` | Inventory of MCP servers in project-level client configs with their capabilities (permission matrix); toxic flows (private data + untrusted input + outbound channel), unpinned or archived packages, literal credentials, plain-HTTP servers, confirmations skipped | nothing |
+
+Files read, the capability catalog, findings and limits: [docs/ai-system-pack.md](docs/ai-system-pack.md).
+No MCP server is started and no variable is resolved.
+
 ## Roadmap
 
 | Milestone | Scope |

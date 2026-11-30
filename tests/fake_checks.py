@@ -3,7 +3,16 @@
 from __future__ import annotations
 
 from assayly.checks import Check, CheckContext, CheckSkipped
-from assayly.models import Classification, Finding, Location, Severity, ToolInfo
+from assayly.models import (
+    Capability,
+    Classification,
+    Connector,
+    ConnectorInventory,
+    Finding,
+    Location,
+    Severity,
+    ToolInfo,
+)
 
 TOOL = ToolInfo(name="assayly", version="test")
 
@@ -134,3 +143,58 @@ class FixedIdCheck(Check):
             tool=ToolInfo(name="assayly", version="test"),
         )
         return [finding.model_copy(update={"id": "same-id"})]
+
+
+def _inventory(ctx: CheckContext, run_id: str | None = None) -> ConnectorInventory:
+    return ConnectorInventory(
+        tenant_id=ctx.tenant_id,
+        run_id=run_id or ctx.run_id,
+        check_id=ctx.check_id,
+        catalog_version="test",
+        connectors=[
+            Connector(
+                client="test-client",
+                name="files",
+                config=Location(path="mcp.json", start_line=1),
+                transport="stdio",
+                command="npx",
+                package="files-server@1.0.0",
+                pinned=True,
+                env_keys=["TOKEN"],
+                capabilities=[Capability.READS_PRIVATE],
+            )
+        ],
+    )
+
+
+class InventoryCheck(Check):
+    """Adds a connector inventory and no findings."""
+
+    id = "test.inventory"
+    title = "Inventory"
+
+    def run(self, ctx: CheckContext) -> list[Finding]:
+        ctx.add_inventory(_inventory(ctx))
+        return []
+
+
+class InventoryThenCrashCheck(Check):
+    """Adds an inventory, then fails: the inventory must not reach the report."""
+
+    id = "test.inventory-crash"
+    title = "Inventory then crash"
+
+    def run(self, ctx: CheckContext) -> list[Finding]:
+        ctx.add_inventory(_inventory(ctx))
+        raise RuntimeError("boom")
+
+
+class ForeignInventoryCheck(Check):
+    """Adds an inventory that claims another run."""
+
+    id = "test.inventory-foreign"
+    title = "Foreign inventory"
+
+    def run(self, ctx: CheckContext) -> list[Finding]:
+        ctx.add_inventory(_inventory(ctx, run_id="other-run"))
+        return []

@@ -37,3 +37,9 @@ versioning: [SemVer](https://semver.org/).
   Dotenv templates (`.env.example` and similar) are reported for review, not as exposures. An Origin header
   echoed by hand next to Allow-Credentials is reported for review. Known limits
   are listed in `docs/app-semgrep-rules.md`.
+- `findings.json` schema 0.2.0: `inventories`, structured lists produced by checks (additive change).
+- AI-system pack: `ai.mcp-config` reads project-level MCP client configurations (Claude Code, Cursor,
+  VS Code, Gemini CLI, Codex CLI, Windsurf, Continue) without starting servers, writes a connector
+  inventory with capabilities from a dated catalog, and reports toxic flows, unpinned or archived
+  packages, literal credentials (values never stored), plain-HTTP servers, Gemini `trust`, header
+  helper commands and code-executing servers. See `docs/ai-system-pack.md`.

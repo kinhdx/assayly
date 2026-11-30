@@ -202,3 +202,26 @@ def test_check_context_runs_tools_with_the_configured_timeout(config: RunConfig)
     ctx.run(["tool", "--flag"])
 
     assert runner.calls[-1] == (("tool", "--flag"), config.target, 7.0)
+
+
+def test_inventories_reach_the_report_only_from_successful_checks(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    outcome = _run(
+        config,
+        clock,
+        fake_checks.InventoryCheck(),
+        fake_checks.InventoryThenCrashCheck(),
+        fake_checks.ForeignInventoryCheck(),
+    )
+
+    [inventory] = outcome.report.inventories
+    assert inventory.check_id == "test.inventory"
+    assert inventory.connectors[0].env_keys == ["TOKEN"]
+    results = {r.check_id: r for r in outcome.report.run.checks}
+    assert results["test.inventory"].outcome is CheckOutcome.PASSED
+    assert results["test.inventory-crash"].outcome is CheckOutcome.ERROR
+    assert results["test.inventory-foreign"].outcome is CheckOutcome.ERROR
+    assert "another run" in (results["test.inventory-foreign"].message or "")
+    written = json.loads((config.output_dir / "t1" / "run-1" / "findings.json").read_text("utf-8"))
+    assert written["inventories"][0]["kind"] == "connectors"

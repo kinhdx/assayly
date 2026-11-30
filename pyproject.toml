@@ -33,6 +33,7 @@ assayly = "assayly.cli:app"
 "app.semgrep" = "assayly.packs.app.semgrep:SemgrepCheck"
 "app.deps-exist" = "assayly.packs.app.deps:DependencyExistenceCheck"
 "app.supabase-rls" = "assayly.packs.app.supabase_rls:SupabaseRlsCheck"
+"ai.mcp-config" = "assayly.packs.ai.mcp_config:McpConfigCheck"
 
 [dependency-groups]
 dev = [

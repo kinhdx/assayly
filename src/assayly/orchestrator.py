@@ -15,6 +15,7 @@ from assayly.models import (
     CheckOutcome,
     CheckResult,
     Finding,
+    Inventory,
     Project,
     Report,
     Target,
@@ -30,7 +31,7 @@ OUTPUT_IN_TARGET_NOTE = (
 )
 
 Clock = Callable[[], datetime]
-_Outcome = tuple[CheckResult, list[Finding]]
+_Outcome = tuple[CheckResult, list[Finding], list[Inventory]]
 RunIdFactory = Callable[[], str]
 
 
@@ -74,10 +75,14 @@ def run_audit(
 
     results: list[CheckResult] = []
     findings: list[Finding] = []
+    inventories: list[Inventory] = []
     for check in selected:
-        result, produced = _run_check(check, config, runner, run_id, {f.id for f in findings})
+        result, produced, listed = _run_check(
+            check, config, runner, run_id, {f.id for f in findings}
+        )
         results.append(result)
         findings.extend(produced)
+        inventories.extend(listed)
 
     run = AuditRun(
         tenant_id=config.tenant_id,
@@ -95,7 +100,13 @@ def run_audit(
         checks=results,
         notes=run_notes,
     )
-    report = Report(tenant_id=config.tenant_id, run_id=run_id, run=run, findings=findings)
+    report = Report(
+        tenant_id=config.tenant_id,
+        run_id=run_id,
+        run=run,
+        findings=findings,
+        inventories=inventories,
+    )
     artifacts = [
         storage.write_artifact(config.tenant_id, run_id, reporter.filename, reporter.render(report))
         for reporter in (default_reporters() if reporters is None else reporters)
@@ -118,7 +129,7 @@ def _run_check(
         result = CheckResult(
             check_id=check.id, outcome=CheckOutcome.SKIPPED, message=message, tools=tools or []
         )
-        return result, []
+        return result, [], []
 
     if check.needs_network and not config.allow_network:
         return skipped("Needs network access; enable allow_network to run it.")
@@ -146,19 +157,47 @@ def _run_check(
         )
         produced = list(check.run(ctx))
         _validate(produced, check.id, config.tenant_id, run_id, taken_ids)
+        listed = _validate_inventories(ctx.inventories, check.id, config.tenant_id, run_id)
     except CheckSkipped as exc:
         return skipped(str(exc) or "Skipped by the check.", tool_list)
     except Exception as exc:  # one broken check must not abort the audit
-        return CheckResult(
-            check_id=check.id,
-            outcome=CheckOutcome.ERROR,
-            message=f"{type(exc).__name__}: {exc}",
-            tools=tool_list,
-        ), []
+        return (
+            CheckResult(
+                check_id=check.id,
+                outcome=CheckOutcome.ERROR,
+                message=f"{type(exc).__name__}: {exc}",
+                tools=tool_list,
+            ),
+            [],
+            [],
+        )
     outcome = CheckOutcome.FAILED if produced else CheckOutcome.PASSED
-    return CheckResult(
-        check_id=check.id, outcome=outcome, finding_count=len(produced), tools=tool_list
-    ), produced
+    return (
+        CheckResult(
+            check_id=check.id, outcome=outcome, finding_count=len(produced), tools=tool_list
+        ),
+        produced,
+        listed,
+    )
+
+
+def _validate_inventories(
+    inventories: list[Inventory], check_id: str, tenant_id: str, run_id: str
+) -> list[Inventory]:
+    """Re-validate inventories (in-place edits bypass validators) and check their ownership."""
+    validated: list[Inventory] = []
+    for inventory in inventories:
+        if not isinstance(inventory, Inventory):
+            raise TypeError(f"check added {type(inventory).__name__}, expected an inventory")
+        inventory = type(inventory).model_validate(inventory.model_dump())
+        if (inventory.check_id, inventory.tenant_id, inventory.run_id) != (
+            check_id,
+            tenant_id,
+            run_id,
+        ):
+            raise ValueError(f"an inventory of kind {inventory.kind!r} belongs to another run")
+        validated.append(inventory)
+    return validated
 
 
 def _validate(
