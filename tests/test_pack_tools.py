@@ -119,3 +119,20 @@ def test_iter_files_does_not_loop_through_junctions_inside_the_target(tmp_path: 
     found = [p.relative_to(target).as_posix() for p in iter_files(target, {"package.json"})]
 
     assert found == ["a/package.json"]
+
+
+def test_rules_dir_extracts_rules_from_a_zipped_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import zipfile
+
+    import assayly.packs.app._tools as tools
+
+    archive = tmp_path / "pack.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("rules/one.yaml", "rules: []\n")
+    monkeypatch.setattr(tools, "files", lambda _package: zipfile.Path(archive))
+
+    with tools.rules_dir() as rules:
+        assert (rules / "one.yaml").read_text(encoding="utf-8") == "rules: []\n"
+    assert not rules.exists()

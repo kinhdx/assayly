@@ -1,0 +1,290 @@
+# Cross-origin resource sharing that admits any origin (JavaScript and TypeScript).
+rules:
+  - id: js-cors-wildcard-origin
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: CORS allows requests from any origin.
+    metadata:
+      assayly:
+        id: cors-wildcard-origin
+        title: CORS allows any origin
+        severity: medium
+        status: confirmed
+      cwe: [CWE-942]
+      owasp: ["A05:2021"]
+      remediation: List the trusted origins explicitly instead of "*".
+    # The npm cors package sends a literal "*" even with credentials: true, which browsers refuse
+    # for credentialed requests, so that combination stays in this rule rather than the next one.
+    patterns:
+      - pattern-either:
+          - pattern: cors()
+          # Options without an origin keep the package default, which is "*".
+          - patterns:
+              - pattern: 'cors({...})'
+              - pattern-not: 'cors({..., origin: $ORIGIN, ...})'
+              # $ORIGIN above does not bind a function value; a callback decides per request.
+              - pattern-not: 'cors({..., origin: function (...) {...}, ...})'
+              - pattern-not: 'cors({..., origin: (...) => $RESULT, ...})'
+              - pattern-not: 'cors({..., origin: (...) => {...}, ...})'
+              - pattern-not: 'cors({..., origin: async (...) => $RESULT, ...})'
+              - pattern-not: 'cors({..., origin(...) {...}, ...})'
+          - pattern: 'cors({..., origin: "*", ...})'
+          # origin: true, and a callback that always allows or echoes the origin, reflect it.
+          - pattern: 'cors({..., origin: true, ...})'
+          - pattern: 'cors({..., origin: ($O, $CB) => $CB(null, true), ...})'
+          - pattern: 'cors({..., origin: ($O, $CB) => { $CB(null, true); }, ...})'
+          - pattern: 'cors({..., origin: function ($O, $CB) { $CB(null, true); }, ...})'
+          - pattern: 'cors({..., origin: ($O, $CB) => $CB(null, $O), ...})'
+          - pattern: 'cors({..., origin: ($O, $CB) => { $CB(null, $O); }, ...})'
+          - pattern: 'cors({..., origin: function ($O, $CB) { $CB(null, $O); }, ...})'
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern: $RES.$SET($NAME, "*")
+                      - metavariable-regex:
+                          metavariable: $SET
+                          regex: ^(setHeader|header|set|append)$
+                      # A Headers or Map object may be request headers or plain data; only
+                      # response objects count.
+                      - pattern-not-inside: |
+                          $RES = new Headers(...);
+                          ...
+                      - pattern-not-inside: |
+                          $RES = new Map(...);
+                          ...
+                      - pattern-not-inside: |
+                          $RES = new URLSearchParams(...);
+                          ...
+                  - pattern: '$RES.set({..., $NAME: "*", ...})'
+                  - pattern: '$RES.writeHead($STATUS, {..., $NAME: "*", ...})'
+                  - pattern: 'new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...})'
+                  - pattern: 'new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...})'
+                  - pattern: '{key: $NAME, value: "*"}'
+              # Header names are case-insensitive.
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: (?i)^["'`]?access-control-allow-origin["'`]?$
+      # A spread may supply or override any option, so the effective origin is unresolved.
+      - pattern-not: 'cors({..., ...$SPREAD, ...})'
+      - pattern-not: '{..., key: $NAME, ..., ...$SPREAD, ...}'
+      # The same header replaced or removed later on the same response: the wildcard may never
+      # be sent. Only methods that replace or remove it count (reading it does not).
+      - pattern-not-inside: |
+          $RES.$SET($NAME, "*");
+          ...
+          $RES.setHeader($NAME, ...);
+      - pattern-not-inside: |
+          $RES.$SET($NAME, "*");
+          ...
+          $RES.header($NAME, ...);
+      - pattern-not-inside: |
+          $RES.$SET($NAME, "*");
+          ...
+          $RES.set($NAME, ...);
+      - pattern-not-inside: |
+          $RES.$SET($NAME, "*");
+          ...
+          $RES.removeHeader($NAME, ...);
+      # (An object key and a string argument do not unify, so the later header is named.)
+      - pattern-not-inside: |
+          $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new Response($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          const $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("Access-Control-Allow-Origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.set("access-control-allow-origin", ...);
+      - pattern-not-inside: |
+          let $RESPONSE = new NextResponse($BODY, {..., headers: {..., $NAME: "*", ...}, ...});
+          ...
+          $RESPONSE.headers.delete("access-control-allow-origin", ...);
+      # A spread in the headers object, or in response options that may replace headers.
+      - pattern-not: '$RES.set({..., ...$SPREAD, ...})'
+      - pattern-not: '$RES.writeHead($STATUS, {..., ...$SPREAD, ...})'
+      - pattern-not: 'new Response($BODY, {..., ...$SPREAD, ...})'
+      - pattern-not: 'new Response($BODY, {..., headers: {..., ...$SPREAD, ...}, ...})'
+      - pattern-not: 'new NextResponse($BODY, {..., ...$SPREAD, ...})'
+      - pattern-not: 'new NextResponse($BODY, {..., headers: {..., ...$SPREAD, ...}, ...})'
+      # Reflection with credentials is the next rule.
+      - pattern-not: 'cors({..., origin: true, ..., credentials: true, ...})'
+      - pattern-not: 'cors({..., origin: ($O, $CB) => $CB(null, true), ..., credentials: true, ...})'
+      - pattern-not: 'cors({..., origin: ($O, $CB) => { $CB(null, true); }, ..., credentials: true, ...})'
+      - pattern-not: 'cors({..., origin: function ($O, $CB) { $CB(null, true); }, ..., credentials: true, ...})'
+      - pattern-not: 'cors({..., origin: ($O, $CB) => $CB(null, $O), ..., credentials: true, ...})'
+      - pattern-not: 'cors({..., origin: ($O, $CB) => { $CB(null, $O); }, ..., credentials: true, ...})'
+      - pattern-not: 'cors({..., origin: function ($O, $CB) { $CB(null, $O); }, ..., credentials: true, ...})'
+
+  - id: js-cors-credentials-any-origin
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: CORS reflects any origin and allows credentials.
+    metadata:
+      assayly:
+        id: cors-credentials-any-origin
+        title: CORS allows credentialed requests from any origin
+        severity: high
+        status: confirmed
+      cwe: [CWE-942]
+      owasp: ["A05:2021"]
+      remediation: >-
+        With credentials enabled, allow only an explicit list of trusted origins; never reflect
+        the request origin.
+    # Object patterns match keys in any order, so one pattern covers both orders.
+    match:
+      all:
+        - any:
+            - 'cors({..., origin: true, ..., credentials: true, ...})'
+            - 'cors({..., origin: ($O, $CB) => $CB(null, true), ..., credentials: true, ...})'
+            - 'cors({..., origin: ($O, $CB) => { $CB(null, true); }, ..., credentials: true, ...})'
+            - 'cors({..., origin: function ($O, $CB) { $CB(null, true); }, ..., credentials: true, ...})'
+            - 'cors({..., origin: ($O, $CB) => $CB(null, $O), ..., credentials: true, ...})'
+            - 'cors({..., origin: ($O, $CB) => { $CB(null, $O); }, ..., credentials: true, ...})'
+            - 'cors({..., origin: function ($O, $CB) { $CB(null, $O); }, ..., credentials: true, ...})'
+        # A spread may override origin or credentials, so the effective options are unresolved.
+        - not: 'cors({..., ...$SPREAD, ...})'
+
+  # Setting the headers by hand: whether the echoed origin was checked against an allowlist first
+  # cannot be decided by pattern matching (an allowlist and a blocklist look the same), so every
+  # echo next to Allow-Credentials: true is reported for review.
+  - id: js-cors-reflected-origin-credentials
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      The request Origin header is echoed in Access-Control-Allow-Origin next to
+      Access-Control-Allow-Credentials: true; check that it is compared with an allowlist first.
+    metadata:
+      assayly:
+        id: cors-credentials-any-origin
+        title: CORS may allow credentialed requests from any origin
+        severity: high
+        status: needs_review
+      cwe: [CWE-942]
+      owasp: ["A05:2021"]
+      remediation: >-
+        Echo the Origin header only after checking it against an explicit list of trusted
+        origins, and add Vary: Origin; otherwise any site can make credentialed requests.
+    match:
+      all:
+        - any:
+            - all:
+                - inside: |
+                    $RES.$SET1($CREDENTIALS_HEADER, $TRUE);
+                    ...
+                - $RES.$SET2($ORIGIN_HEADER, $ECHO)
+            - all:
+                - inside: |
+                    $RES.$SET1($ORIGIN_HEADER, $ECHO);
+                    ...
+                - $RES.$SET2($CREDENTIALS_HEADER, $TRUE)
+            # Both headers in one object (key order does not matter).
+            - all:
+                - '$RES.set({..., $ORIGIN_HEADER: $ECHO, ..., $CREDENTIALS_HEADER: $TRUE, ...})'
+                - inside: $RES.$SET1(...)
+                - inside: $RES.$SET2(...)
+      where:
+        - metavariable: $SET1
+          regex: ^(setHeader|header|set|append)$
+        - metavariable: $SET2
+          regex: ^(setHeader|header|set|append)$
+        # Header names are case-insensitive.
+        - metavariable: $CREDENTIALS_HEADER
+          regex: (?i)^["'`]?access-control-allow-credentials["'`]?$
+        - metavariable: $ORIGIN_HEADER
+          regex: (?i)^["'`]?access-control-allow-origin["'`]?$
+        - metavariable: $TRUE
+          any: ['"true"', "true"]
+        # The request header, or a variable whose name says it holds the origin.
+        - metavariable: $ECHO
+          any:
+            - $REQ.headers.origin
+            - $REQ.headers["origin"]
+            - $REQ.get("origin")
+            - $REQ.header("origin")
+            - all: [$ECHO_NAME]
+              where:
+                - metavariable: $ECHO_NAME
+                  regex: (?i)^\w*origin$

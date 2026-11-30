@@ -6,6 +6,7 @@ import json
 import os
 import stat
 import sys
+import tempfile
 from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from importlib.resources import as_file, files
@@ -159,3 +160,36 @@ def data_file(name: str) -> Iterator[Path]:
     """A file shipped in this pack's ``data`` directory, as a real path for the duration."""
     with as_file(files("assayly.packs.app") / "data" / name) as path:
         yield Path(path)
+
+
+@contextmanager
+def rules_dir() -> Iterator[Path]:
+    """The Semgrep rules shipped with this pack, as a real directory for the duration."""
+    resource = files("assayly.packs.app") / "rules"
+    if isinstance(resource, Path):  # a normal (unzipped) installation
+        yield resource
+        return
+    # A zipped package: copy the rule files out (as_file handles directories only from 3.12).
+    with tempfile.TemporaryDirectory(prefix="assayly-rules-") as tmp:
+        for entry in resource.iterdir():
+            if entry.is_file():
+                (Path(tmp) / entry.name).write_bytes(entry.read_bytes())
+        yield Path(tmp)
+
+
+def links_inside(target: Path) -> list[str]:
+    """Target-relative POSIX paths of symlinks and junctions, which tools must not follow."""
+    found: list[str] = []
+    for root, dirs, filenames in os.walk(target, followlinks=False):
+        for name in [*dirs, *filenames]:
+            path = os.path.join(root, name)
+            if os.path.islink(path) or _is_reparse_point(path):
+                found.append(Path(path).relative_to(target).as_posix())
+        dirs[:] = [
+            d
+            for d in dirs
+            if d not in VENDORED_DIRS
+            and not os.path.islink(os.path.join(root, d))
+            and not _is_reparse_point(os.path.join(root, d))
+        ]
+    return sorted(found)

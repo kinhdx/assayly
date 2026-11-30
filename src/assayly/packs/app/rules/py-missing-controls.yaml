@@ -1,0 +1,256 @@
+# Security controls that appear to be missing (FastAPI and Flask). Findings need review: the
+# control may live in another file, a proxy or the hosting platform. Routes count only on objects
+# created by FastAPI(), APIRouter(), Flask() or Blueprint() in the same file.
+rules:
+  - id: py-missing-csrf-protection
+    languages: [python]
+    severity: INFO
+    message: This Flask form route accepts POST requests without CSRF protection in this file.
+    metadata:
+      assayly:
+        id: missing-csrf-protection
+        title: CSRF protection may be missing
+        severity: medium
+        status: needs_review
+      cwe: [CWE-352]
+      owasp: ["A01:2021"]
+      remediation: Enable Flask-WTF CSRFProtect (or an equivalent token check) for form posts.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @$APP.route($PATH, ..., methods=[..., "POST", ...], ...)
+              def $FUNC(...): ...
+          - pattern: |
+              @$APP.route($PATH, ..., methods=[..., "POST", ...], ...)
+              async def $FUNC(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              def $FUNC(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              async def $FUNC(...): ...
+      - pattern-inside: |
+          $APP = $FACTORY(...)
+          ...
+      - metavariable-regex:
+          metavariable: $FACTORY
+          regex: ^(Flask|Blueprint)$
+      # CSRFProtect initialised for this route's own app before the route.
+      - pattern-not-inside: |
+          CSRFProtect($APP)
+          ...
+      - pattern-not-inside: |
+          $CSRF = CSRFProtect($APP)
+          ...
+      - pattern-not-inside: |
+          $CSRF = CSRFProtect()
+          ...
+          $CSRF.init_app($APP)
+          ...
+      # CSRF-exempted routes are the next rule, which no app-wide setting can suppress.
+      - pattern-not-regex: (?im)^[ \t]*@\w*csrf\w*\.exempt\b
+
+  - id: py-csrf-disabled
+    languages: [python]
+    severity: INFO
+    message: CSRF protection is switched off in the Flask configuration.
+    metadata:
+      assayly:
+        id: missing-csrf-protection
+        title: CSRF protection is disabled
+        severity: medium
+        status: needs_review
+      cwe: [CWE-352]
+      owasp: ["A01:2021"]
+      remediation: Remove WTF_CSRF_ENABLED = False outside tests, or confirm no form posts rely on cookies.
+    pattern-either:
+      - pattern: $APP.config["WTF_CSRF_ENABLED"] = False
+      - pattern: $APP.config.update(..., WTF_CSRF_ENABLED=False, ...)
+
+  - id: py-csrf-exempt-route
+    languages: [python]
+    severity: INFO
+    message: This Flask POST route is explicitly exempted from CSRF protection.
+    metadata:
+      assayly:
+        id: missing-csrf-protection
+        title: CSRF protection is disabled for a route
+        severity: medium
+        status: needs_review
+      cwe: [CWE-352]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Remove the exemption, or confirm the route accepts no cookie-authenticated browser requests
+        (for example a token-authenticated webhook).
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @$APP.route($PATH, ..., methods=[..., "POST", ...], ...)
+              @$CSRF.exempt
+              def $FUNC(...): ...
+          - pattern: |
+              @$APP.route($PATH, ..., methods=[..., "POST", ...], ...)
+              @$CSRF.exempt
+              async def $FUNC(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              @$CSRF.exempt
+              def $FUNC(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              @$CSRF.exempt
+              async def $FUNC(...): ...
+      # Only exemptions granted by a CSRFProtect instance (not, say, a rate limiter).
+      - pattern-inside: |
+          $CSRF = CSRFProtect(...)
+          ...
+      - pattern-inside: |
+          $APP = $FACTORY(...)
+          ...
+      - metavariable-regex:
+          metavariable: $FACTORY
+          regex: ^(Flask|Blueprint)$
+
+  - id: py-missing-rate-limit
+    languages: [python]
+    severity: INFO
+    message: An authentication route has no rate limiting in this file.
+    metadata:
+      assayly:
+        id: missing-rate-limit
+        title: Rate limiting may be missing on an authentication route
+        severity: medium
+        status: needs_review
+      cwe: [CWE-307]
+      owasp: ["A07:2021"]
+      remediation: Limit attempts per client and account on login, sign-up and reset routes.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @$APP.post($PATH, ...)
+              def $FUNC(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              async def $FUNC(...): ...
+          - pattern: |
+              @$APP.route($PATH, ..., methods=[..., "POST", ...], ...)
+              def $FUNC(...): ...
+      - pattern-inside: |
+          $APP = $FACTORY(...)
+          ...
+      - metavariable-regex:
+          metavariable: $FACTORY
+          regex: ^(FastAPI|APIRouter|Flask|Blueprint)$
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i).*(login|sign-?in|sign-?up|register|password|reset|otp|verify|token|auth(?!ors?\b))
+      # A limit decorator on this route (decorators are part of the matched range).
+      - pattern-not-regex: (?im)^[ \t]*@(\w*limit\w*(\.\w+)*\(|\w*throttl)
+      # Non-empty default limits of a Flask-Limiter attached to this route's own app.
+      - pattern-not-inside: |
+          $LIMITER = Limiter(..., app=$APP, ..., default_limits=[$LIMIT, ...], ...)
+          ...
+      - pattern-not-inside: |
+          $LIMITER = Limiter(..., default_limits=[$LIMIT, ...], ..., app=$APP, ...)
+          ...
+      - pattern-not-inside: |
+          $LIMITER = Limiter(..., default_limits=[$LIMIT, ...], ...)
+          ...
+          $LIMITER.init_app($APP)
+          ...
+
+  - id: py-rate-limit-exempt-route
+    languages: [python]
+    severity: INFO
+    message: An authentication route is exempted from the application's default rate limits.
+    metadata:
+      assayly:
+        id: missing-rate-limit
+        title: Rate limiting is disabled for an authentication route
+        severity: medium
+        status: needs_review
+      cwe: [CWE-307]
+      owasp: ["A07:2021"]
+      remediation: Remove the exemption, or give the route its own limit decorator.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @$APP.route($PATH, ...)
+              @$LIMITER.exempt
+              def $FUNC(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              @$LIMITER.exempt
+              def $FUNC(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              @$LIMITER.exempt
+              async def $FUNC(...): ...
+      - pattern-inside: |
+          $LIMITER = Limiter(..., default_limits=[$LIMIT, ...], ...)
+          ...
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i).*(login|sign-?in|sign-?up|register|password|reset|otp|verify|token|auth(?!ors?\b))
+      # The route's own limit decorator still covers it.
+      - pattern-not-regex: (?im)^[ \t]*@\w*\.limit\(
+
+  - id: py-missing-authorization
+    languages: [python]
+    severity: INFO
+    message: A state-changing route has no visible authentication dependency or decorator.
+    metadata:
+      assayly:
+        id: missing-authorization
+        title: Authorization check may be missing
+        severity: high
+        status: needs_review
+      cwe: [CWE-862]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Require an authenticated user (for example a Depends() on the current user, or
+        @login_required) and check that they may change this record.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: |
+                      @$APP.$METHOD($PATH, ...)
+                      def $FUNC(...): ...
+                  - pattern: |
+                      @$APP.$METHOD($PATH, ...)
+                      async def $FUNC(...): ...
+              - metavariable-regex:
+                  metavariable: $METHOD
+                  regex: ^(post|put|patch|delete)$
+          - patterns:
+              - pattern: |
+                  @$APP.route($PATH, ..., methods=[..., $VERB, ...], ...)
+                  def $FUNC(...): ...
+              - metavariable-regex:
+                  metavariable: $VERB
+                  regex: ^["'](POST|PUT|PATCH|DELETE)["']$
+      - pattern-either:
+          - pattern-inside: |
+              $APP = $FACTORY()
+              ...
+          # Authenticating dependencies declared on this route's own app or router cover it.
+          - patterns:
+              - pattern-inside: |
+                  $APP = $FACTORY($...ARGS)
+                  ...
+              - metavariable-regex:
+                  metavariable: $...ARGS
+                  regex: (?is)^(?!.*dependencies\s*=\s*\[[^\]]*(user|auth|token|login|verify|admin|permission|role|api_?key)).*
+      - metavariable-regex:
+          metavariable: $FACTORY
+          regex: ^(FastAPI|APIRouter|Flask|Blueprint)$
+      # An authenticating dependency, parameter or decorator within this route (decorators and
+      # dependencies=[...] are part of the matched range).
+      # Only code counts: an auth decorator starting its line (also an extension's, such as
+      # @auth.login_required), or Depends()/Security()/current_user access, a current_user
+      # parameter or an annotated auth dependency (CurrentUser, UserDep) on a line that does not
+      # start with a string quote (docstrings), outside single-line string literals and before any
+      # '#'. (Lines inside a multi-line docstring are not told apart from code.)
+      - pattern-not-regex: >-
+          (?im)^(?:[ \t]*@(?:\w+\.)*\w*(login|auth|jwt|permission|roles?|admin)\w*_required\b|(?![ \t]*[rbuf]*["'])(?:[^\n#"']|[rbuf]*"(?:[^"\\\n]|\\.)*"|[rbuf]*'(?:[^'\\\n]|\\.)*')*?(Depends\(\s*\w*(user|auth|token|login|verify|admin|permission|role|api_?key)|Security\(|\bcurrent_user[.:]|:\s*(?:CurrentUser|\w*(?:User|Auth|Token)Dep)\b))

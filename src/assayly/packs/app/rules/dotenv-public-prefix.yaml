@@ -1,0 +1,94 @@
+# Credentials assigned to public-prefixed variables in dotenv files. Snippets are never stored.
+# Empty values (nothing, only blanks or only a comment, quoted or not) are templates, not
+# exposures. Quoted values may span several lines (for example PEM private keys). Template files
+# (.env.example and variants such as .env.local.example or example.env) are not loaded by the
+# frameworks, so a name there is reported for review rather than as an exposure.
+# Covered by tests/test_pack_semgrep.py, which writes its dotenv fixtures at test time.
+rules:
+  - id: dotenv-client-exposed-secret
+    languages: [generic]
+    severity: ERROR
+    message: A credential-like environment variable has a public prefix and will be shipped to browsers.
+    paths:
+      include: [".env", ".env.*", "*.env"]
+      exclude:
+        [".env.example", ".env.sample", ".env.template", ".env.dist", ".env.*.example",
+          ".env.*.sample", ".env.*.template", ".env.*.dist", ".env.example.*", ".env.sample.*",
+          ".env.template.*", ".env.dist.*", "example.env", "sample.env", "template.env",
+          "*.example.env", "*.sample.env", "*.template.env"]
+    metadata:
+      assayly:
+        id: client-exposed-secret
+        title: Credential exposed to client code
+        severity: high
+        status: confirmed
+        redact: true
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Rename the variable without the public prefix, read it only on the server, and rotate the
+        value because it may already have been shipped to browsers.
+    patterns:
+      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD)[ \t]*=(?=[ \t]*(?:"[^"]*[^"\s][^"]*"|'[^']*[^'\s][^']*'|`[^`]*[^`\s][^`]*`|[^\s#"'`]))
+      # A line inside another variable's quoted multi-line value is not an assignment. (The match
+      # ends at '=' and only looks ahead at the value, so it never overlaps its own value.)
+      - pattern-not-regex: (?m)^[ \t]*(?:export[ \t]+)?\w+[ \t]*=[ \t]*(?:"\K[^"]*\n[^"]*"|'\K[^']*\n[^']*'|`\K[^`]*\n[^`]*`)
+
+  - id: dotenv-template-public-secret
+    languages: [generic]
+    severity: WARNING
+    message: A dotenv template declares a credential-like variable with a public prefix.
+    paths:
+      include:
+        [".env.example", ".env.sample", ".env.template", ".env.dist", ".env.*.example",
+          ".env.*.sample", ".env.*.template", ".env.*.dist", ".env.example.*", ".env.sample.*",
+          ".env.template.*", ".env.dist.*", "example.env", "sample.env", "template.env",
+          "*.example.env", "*.sample.env", "*.template.env"]
+    metadata:
+      assayly:
+        id: client-exposed-secret
+        title: Credential name with a public prefix in a dotenv template
+        severity: high
+        status: needs_review
+        redact: true
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        A template is not loaded itself, but whoever copies it will ship this value to browsers.
+        Rename the variable without the public prefix and read it only on the server; check that
+        the deployed environment does not set it.
+    patterns:
+      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD)[ \t]*=
+      # A line inside another variable's quoted multi-line value is not an assignment. (The match
+      # ends at '=' and only looks ahead at the value, so it never overlaps its own value.)
+      - pattern-not-regex: (?m)^[ \t]*(?:export[ \t]+)?\w+[ \t]*=[ \t]*(?:"\K[^"]*\n[^"]*"|'\K[^']*\n[^']*'|`\K[^`]*\n[^`]*`)
+
+  - id: dotenv-client-exposed-token
+    languages: [generic]
+    severity: WARNING
+    message: An API key or token with a public prefix will be shipped to browsers.
+    paths:
+      include: [".env", ".env.*", "*.env"]
+      exclude:
+        [".env.example", ".env.sample", ".env.template", ".env.dist", ".env.*.example",
+          ".env.*.sample", ".env.*.template", ".env.*.dist", ".env.example.*", ".env.sample.*",
+          ".env.template.*", ".env.dist.*", "example.env", "sample.env", "template.env",
+          "*.example.env", "*.sample.env", "*.template.env"]
+    metadata:
+      assayly:
+        id: client-exposed-token
+        title: Possible credential exposed to client code
+        severity: medium
+        status: needs_review
+        redact: true
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Many keys with a public prefix are meant to be public (analytics, maps, Firebase web keys).
+        Confirm this one is restricted to client use; otherwise move it to server code and rotate it.
+    # A *_SECRET_ACCESS_KEY is a secret (first rule), not a token.
+    patterns:
+      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?!\w*_SECRET_ACCESS_KEY\b)(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN|TOKEN|ACCESS_KEY)[ \t]*=(?=[ \t]*(?:"[^"]*[^"\s][^"]*"|'[^']*[^'\s][^']*'|`[^`]*[^`\s][^`]*`|[^\s#"'`]))
+      # A line inside another variable's quoted multi-line value is not an assignment. (The match
+      # ends at '=' and only looks ahead at the value, so it never overlaps its own value.)
+      - pattern-not-regex: (?m)^[ \t]*(?:export[ \t]+)?\w+[ \t]*=[ \t]*(?:"\K[^"]*\n[^"]*"|'\K[^']*\n[^']*'|`\K[^`]*\n[^`]*`)

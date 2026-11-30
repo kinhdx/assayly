@@ -1,0 +1,102 @@
+# app.semgrep rules: what they decide and their known limits
+
+assayly's own Semgrep rules live in `src/assayly/packs/app/rules/`. A rule with status `confirmed` only
+reports what the file shows for certain; when the outcome depends on something the file does not show,
+the rule stays silent or a `needs_review` rule reports it instead. This page lists the cases that are
+deliberately left to review, and the gaps that pattern matching cannot close.
+
+## Permissive CORS (confirmed)
+
+**Flask-CORS** settings are resolved per resource with the library's precedence: resource options, then
+`CORS()` / `init_app()` keyword arguments, then `app.config["CORS_*"]`, then the defaults (any origin, no
+credentials). The app may be bound as `CORS(app)`, `CORS(app=app)`, `flask_cors.CORS(app)` or
+`ext.init_app(app)` for an extension created as `CORS()`.
+
+Settings inherited from `app.config` (or the defaults) are trusted only when:
+
+- the app is created with `Flask(...)` in the same scope as the call: in the same function, or both at
+  module level (a module-level app used inside a function, or a call inside a function or lambda nested
+  in the factory, is not trusted, since configuration may follow its definition);
+- each `CORS_*` key is written at most once before the call, with a literal value;
+- nothing before the call changes the configuration in a way the rules cannot read: a loader
+  (`from_object`, `from_pyfile`, `from_json`, ...), `setdefault`, a non-literal `update()` argument, a `**`
+  expansion, `|=`, `+=`, `del`, replacing `app.config`, passing it to another call, an alias, a computed
+  key, or any `if` / `try` / `with` / `for` block that touches `app.config` (including a block that also
+  contains the call, or creates the app);
+- no call before `CORS()`, directly or inside such a block, hands the app to a helper that may configure
+  it, positionally or by keyword (`configure(app)`, `settings.apply(app=app)`, `FlaskDynaconf(app)`).
+  Known extensions such as `SQLAlchemy(app)`, `Migrate(app)`, `LoginManager(app)` and any
+  `ext.init_app(app)` do not count; an app passed inside a list or another object is not followed.
+
+Otherwise a `needs_review` rule reports the call: `py-cors-config-rewritten` when an inherited key is
+written more than once or with a computed value, `py-cors-config-unresolved` for everything else above,
+and also for calls with `**kwargs`, `@cross_origin()` without explicit origins and credentials, and
+extensions whose options are split between the constructor and `init_app()`. Both use the assayly id
+`cors-config-rewritten`.
+
+A resource entry with an explicit wildcard (`resources={"/x/*": {"origins": "*"}}`, or an entry without
+origins under `origins="*"`) admits any origin whatever the credentials, so it is still reported as a
+wildcard (`py-cors-wildcard-entry`, same assayly id) when the inherited credentials cannot be read; the review rule then covers
+the credentials. With `send_wildcard=True` it is left to review (flask-cors refuses that option when the
+inherited credentials are enabled).
+
+Known limits:
+
+- A local function that writes `app.config` through a closure, without receiving the app, and is
+  called before `CORS(app)` is not followed.
+- Duplicate keys in one dict literal, and an app variable rebound after its configuration, are not modelled.
+- Spellings such as `re.compile(".*")`, `dict(origins="*")` for a resource entry, and a `**` expansion
+  before an explicit key are not resolved.
+- **Starlette / FastAPI**: `allow_origins` containing `"*"` (string, list or tuple) and
+  `allow_origin_regex=".*"` are reported; other catch-all regexes (`".+"`, `"https?://.*"`) and positional
+  arguments are not. Credentials that are not the literal `True` count as disabled.
+- Very large Flask modules (around 150 KB and more in one file) and files with hundreds of app
+  factories can exceed Semgrep's per-rule timeout (30 s per rule and file in assayly). A timeout (or any analysis failure other than a
+  file Semgrep cannot parse) makes the `app.semgrep` check an error naming the file, so `--fail-on`
+  fails the run instead of passing an incomplete scan.
+- A credentialed scope is not confirmed after a visible `CORS_SEND_WILDCARD` write (flask-cors may
+  refuse to start); a `CORS_SEND_WILDCARD` set outside the file is not seen.
+- `CORS_SUPPORTS_CREDENTIALS` is read only as the literal `True`, `False` or `None`; other truthy
+  literals (`"False"`, `[False]`, `1`) are not read, so no finding is confirmed for them.
+
+**npm `cors` and manual headers**: an `origin` callback is reported only when it always allows or echoes
+the origin; an allowlist callback is not. An `Origin` header echoed by hand next to
+`Access-Control-Allow-Credentials: true` is always reported for review
+(`js-cors-reflected-origin-credentials`), never confirmed: whether the origin was checked against an
+allowlist first cannot be decided by pattern matching, since an allowlist and a blocklist look the same.
+Header names match in any case. For the wildcard rule, headers set on a `new Headers()`, `Map` or `URLSearchParams` object are not reported
+(they may be request headers), so a route handler that builds its response headers that way is missed.
+For the confirmed rules, options passed in a variable are not followed. The review rule matches an
+echoed value read from the header or held in a name ending in `origin` (which may also be an
+allowlisted value from configuration).
+
+## Credentials exposed to client code (confirmed)
+
+- `next.config` `env` entries count only on the exported configuration object (`module.exports = {...}`,
+  `export default`, one or two nested wrapper calls with the configuration as their first argument,
+  a function returning the object, or a `const`, `let` or `var` exported later). Other wrapper
+  arguments are the wrapper's own options, so a wrapper that takes the configuration later (such as
+  `withPlugins([...], config)`) is not followed. Any spread in the configuration or in `env` makes the entries
+  unresolved, because Semgrep object patterns do not see key order. `env` set by assignment,
+  `publicRuntimeConfig` and indirect values are not followed.
+- Dotenv templates (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`, and variants such as
+  `.env.local.example`, `.env.example.local` or `example.env`) are not loaded by the frameworks, so
+  public-prefixed credential names there are reported for review, not as exposures.
+
+## Missing controls (needs_review)
+
+These rules flag what a file does not show; the control may live elsewhere.
+
+- `js-missing-authorization` reads the handler body token by token, so comments and string or template
+  literals do not count. It does not tell regular-expression literals from division, and it cannot see
+  named handlers defined elsewhere. Handler bodies are scanned up to about 60 KB of ordinary code; bodies
+  with hundreds of `${...}` template substitutions are skipped beyond about 20 KB. For router routes,
+  authentication middleware counts when registered with a bare `.use()` on the same app or router above
+  the route, and only under a name that says it enforces authentication (`requireAuth`,
+  `isAuthenticated`, `passport.authenticate(...)`, `expressjwt(...)`; not `optionalAuth`, an
+  `anonymous` strategy, `credentialsRequired: false` or `authRouter`).
+- Route forms not modelled: chained `app.route(path).post(...)`, Koa single-argument handlers,
+  `fastify.route({...})`, Next.js server actions and `pages/api` default exports, and handlers wrapped in
+  a non-auth helper.
+- Rate limiting and CSRF protection are judged by middleware names and order in the file; path-mounted
+  limiters, limiters held in variables, and per-route CSRF middleware are not followed.

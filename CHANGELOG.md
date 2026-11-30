@@ -25,3 +25,15 @@ versioning: [SemVer](https://semver.org/).
   `app.supabase-rls` (Supabase public tables without row level security, always-true policies for review).
   Tool configuration shipped by the audited target cannot hide findings, a failed scan is reported as a
   check error, never as a pass, and claims the static reading cannot back are reported for review.
+- `app.semgrep` with assayly's own Semgrep rules for JavaScript/TypeScript (Express, Next.js) and Python
+  (FastAPI, Flask): client-exposed credentials and permissive CORS are confirmed findings; missing
+  authorization, CSRF protection, security headers and rate limiting are reported for review. The
+  target's `nosemgrep` comments, `.semgrepignore`, `.gitignore` and Semgrep's 1 MB file limit cannot hide
+  matches; snippets hold only the matched code (none for credential rules); matches in test code and
+  files Semgrep cannot parse are reported for review instead of being confirmed or silently passed;
+  a per-file timeout or other analysis failure makes the check an error.
+  Flask-CORS settings inherited from `app.config` are confirmed only when the file shows the app being
+  created and every configuration write before the call; otherwise the call is reported for review.
+  Dotenv templates (`.env.example` and similar) are reported for review, not as exposures. An Origin header
+  echoed by hand next to Allow-Credentials is reported for review. Known limits
+  are listed in `docs/app-semgrep-rules.md`.

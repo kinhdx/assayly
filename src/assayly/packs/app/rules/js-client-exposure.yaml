@@ -1,0 +1,1092 @@
+# Credentials that end up in the browser bundle (JavaScript and TypeScript).
+#
+# Frameworks inline environment variables with a public prefix (NEXT_PUBLIC_, VITE_, REACT_APP_,
+# EXPO_PUBLIC_, NUXT_PUBLIC_, GATSBY_) into client code, so a name that ends in a credential word is
+# shipped to every visitor. Only the final name segment counts, so flags such as
+# NEXT_PUBLIC_ENABLE_PASSWORD_LOGIN do not match. Snippets are never stored for these rules.
+rules:
+  - id: js-client-exposed-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A credential-like environment variable with a public prefix is inlined into client code.
+    metadata:
+      assayly:
+        id: client-exposed-secret
+        title: Credential exposed to client code
+        severity: high
+        status: confirmed
+        redact: true
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Rename the variable without the public prefix, read it only on the server, and rotate the
+        value because it has already been shipped to browsers.
+    patterns:
+      - pattern-either:
+          - pattern: process.env.$NAME
+          - pattern: process.env?.$NAME
+          - pattern: import.meta.env.$NAME
+          - pattern: process.env["$NAME"]
+          - pattern: import.meta.env["$NAME"]
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(\w+_)?(SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD)$
+
+  - id: js-client-destructured-secret
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A credential-like public variable is destructured from the environment.
+    metadata:
+      assayly:
+        id: client-exposed-secret
+        title: Credential may be exposed to client code
+        severity: high
+        status: needs_review
+        redact: true
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Next.js does not inline destructured process.env values, but other bundlers may. Confirm
+        whether the value reaches the browser; either way, keep credentials out of public-prefixed
+        variables and read them only on the server.
+    patterns:
+      - pattern-either:
+          - pattern: 'const {..., $NAME, ...} = $ENV'
+          - pattern: 'const {..., $NAME: $ALIAS, ...} = $ENV'
+          - pattern: 'const {..., $NAME = $DEFAULT, ...} = $ENV'
+          - pattern: 'let {..., $NAME, ...} = $ENV'
+          - pattern: 'var {..., $NAME, ...} = $ENV'
+      - metavariable-pattern:
+          metavariable: $ENV
+          pattern-either:
+            - pattern: process.env
+            - pattern: import.meta.env
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(\w+_)?(SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD)$
+
+  - id: js-client-exposed-token
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: An API key or token with a public prefix is inlined into client code.
+    metadata:
+      assayly:
+        id: client-exposed-token
+        title: Possible credential exposed to client code
+        severity: medium
+        status: needs_review
+        redact: true
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Many keys with a public prefix are meant to be public (analytics, maps, Firebase web keys).
+        Confirm this one is restricted to client use; otherwise move it to server code and rotate it.
+    patterns:
+      - pattern-either:
+          - pattern: process.env.$NAME
+          - pattern: process.env?.$NAME
+          - pattern: import.meta.env.$NAME
+          - pattern: process.env["$NAME"]
+          - pattern: import.meta.env["$NAME"]
+      - metavariable-regex:
+          metavariable: $NAME
+          # A *_SECRET_ACCESS_KEY is a secret (previous rule), not a token.
+          regex: ^(?!\w*_SECRET_ACCESS_KEY$)(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(\w+_)?(API_KEY|ACCESS_TOKEN|AUTH_TOKEN|TOKEN|ACCESS_KEY)$
+
+  - id: js-next-config-env-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: next.config exposes a credential-like variable to client code through `env`.
+    paths:
+      include: ["next.config.*"]
+    metadata:
+      assayly:
+        id: client-exposed-secret
+        title: Credential exposed to client code
+        severity: high
+        status: confirmed
+        redact: true
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Remove the variable from the `env` key of next.config (it is inlined into every bundle),
+        read it only in server code, and rotate the value.
+    # Only the exported configuration object counts: other objects with an `env` key (a shared
+    # base object, serverRuntimeConfig, a webpack plugin's options) are not inlined by Next.js.
+    # A wrapper counts only with the configuration as its first argument: its other arguments
+    # are the wrapper's own options (a wrapper taking the configuration later is not followed).
+    match:
+      all:
+        - any:
+            - 'module.exports = {..., env: {..., $KEY: $VALUE, ...}, ...}'
+            - 'export default {..., env: {..., $KEY: $VALUE, ...}, ...}'
+            - 'module.exports = $WRAP({..., env: {..., $KEY: $VALUE, ...}, ...}, ...)'
+            - 'export default $WRAP({..., env: {..., $KEY: $VALUE, ...}, ...}, ...)'
+            - 'module.exports = $WRAP($INNER({..., env: {..., $KEY: $VALUE, ...}, ...}, ...), ...)'
+            - 'export default $WRAP($INNER({..., env: {..., $KEY: $VALUE, ...}, ...}, ...), ...)'
+            - 'module.exports = (...) => ({..., env: {..., $KEY: $VALUE, ...}, ...})'
+            - 'module.exports = async (...) => ({..., env: {..., $KEY: $VALUE, ...}, ...})'
+            - |
+                module.exports = (...) => {
+                  ...
+                  return {..., env: {..., $KEY: $VALUE, ...}, ...};
+                }
+            - |
+                module.exports = async (...) => {
+                  ...
+                  return {..., env: {..., $KEY: $VALUE, ...}, ...};
+                }
+            - |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $CONFIG;
+            - |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $CONFIG;
+            - |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $WRAP($CONFIG, ...);
+            - |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $WRAP($CONFIG, ...);
+            - |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $WRAP($INNER($CONFIG, ...), ...);
+            - |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $WRAP($INNER($CONFIG, ...), ...);
+            - |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $CONFIG;
+            - |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $CONFIG;
+            - |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $WRAP($CONFIG, ...);
+            - |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $WRAP($CONFIG, ...);
+            - |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $WRAP($INNER($CONFIG, ...), ...);
+            - |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $WRAP($INNER($CONFIG, ...), ...);
+            - |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $CONFIG;
+            - |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $CONFIG;
+            - |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $WRAP($CONFIG, ...);
+            - |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $WRAP($CONFIG, ...);
+            - |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                module.exports = $WRAP($INNER($CONFIG, ...), ...);
+            - |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                export default $WRAP($INNER($CONFIG, ...), ...);
+        # An empty value exposes nothing (a template placeholder).
+        - not:
+            any:
+                - 'module.exports = {..., env: {..., $KEY: "", ...}, ...}'
+                - 'export default {..., env: {..., $KEY: "", ...}, ...}'
+                - 'module.exports = $WRAP({..., env: {..., $KEY: "", ...}, ...}, ...)'
+                - 'export default $WRAP({..., env: {..., $KEY: "", ...}, ...}, ...)'
+                - 'module.exports = $WRAP($INNER({..., env: {..., $KEY: "", ...}, ...}, ...), ...)'
+                - 'export default $WRAP($INNER({..., env: {..., $KEY: "", ...}, ...}, ...), ...)'
+                - 'module.exports = (...) => ({..., env: {..., $KEY: "", ...}, ...})'
+                - 'module.exports = async (...) => ({..., env: {..., $KEY: "", ...}, ...})'
+                - |
+                    module.exports = (...) => {
+                      ...
+                      return {..., env: {..., $KEY: "", ...}, ...};
+                    }
+                - |
+                    module.exports = async (...) => {
+                      ...
+                      return {..., env: {..., $KEY: "", ...}, ...};
+                    }
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: "", ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+        - not:
+            any:
+                - 'module.exports = {..., env: {..., $KEY: ``, ...}, ...}'
+                - 'export default {..., env: {..., $KEY: ``, ...}, ...}'
+                - 'module.exports = $WRAP({..., env: {..., $KEY: ``, ...}, ...}, ...)'
+                - 'export default $WRAP({..., env: {..., $KEY: ``, ...}, ...}, ...)'
+                - 'module.exports = $WRAP($INNER({..., env: {..., $KEY: ``, ...}, ...}, ...), ...)'
+                - 'export default $WRAP($INNER({..., env: {..., $KEY: ``, ...}, ...}, ...), ...)'
+                - 'module.exports = (...) => ({..., env: {..., $KEY: ``, ...}, ...})'
+                - 'module.exports = async (...) => ({..., env: {..., $KEY: ``, ...}, ...})'
+                - |
+                    module.exports = (...) => {
+                      ...
+                      return {..., env: {..., $KEY: ``, ...}, ...};
+                    }
+                - |
+                    module.exports = async (...) => {
+                      ...
+                      return {..., env: {..., $KEY: ``, ...}, ...};
+                    }
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: ``, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+        - not:
+            any:
+                - 'module.exports = {..., env: {..., $KEY: undefined, ...}, ...}'
+                - 'export default {..., env: {..., $KEY: undefined, ...}, ...}'
+                - 'module.exports = $WRAP({..., env: {..., $KEY: undefined, ...}, ...}, ...)'
+                - 'export default $WRAP({..., env: {..., $KEY: undefined, ...}, ...}, ...)'
+                - 'module.exports = $WRAP($INNER({..., env: {..., $KEY: undefined, ...}, ...}, ...), ...)'
+                - 'export default $WRAP($INNER({..., env: {..., $KEY: undefined, ...}, ...}, ...), ...)'
+                - 'module.exports = (...) => ({..., env: {..., $KEY: undefined, ...}, ...})'
+                - 'module.exports = async (...) => ({..., env: {..., $KEY: undefined, ...}, ...})'
+                - |
+                    module.exports = (...) => {
+                      ...
+                      return {..., env: {..., $KEY: undefined, ...}, ...};
+                    }
+                - |
+                    module.exports = async (...) => {
+                      ...
+                      return {..., env: {..., $KEY: undefined, ...}, ...};
+                    }
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: undefined, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+        - not:
+            any:
+                - 'module.exports = {..., env: {..., $KEY: null, ...}, ...}'
+                - 'export default {..., env: {..., $KEY: null, ...}, ...}'
+                - 'module.exports = $WRAP({..., env: {..., $KEY: null, ...}, ...}, ...)'
+                - 'export default $WRAP({..., env: {..., $KEY: null, ...}, ...}, ...)'
+                - 'module.exports = $WRAP($INNER({..., env: {..., $KEY: null, ...}, ...}, ...), ...)'
+                - 'export default $WRAP($INNER({..., env: {..., $KEY: null, ...}, ...}, ...), ...)'
+                - 'module.exports = (...) => ({..., env: {..., $KEY: null, ...}, ...})'
+                - 'module.exports = async (...) => ({..., env: {..., $KEY: null, ...}, ...})'
+                - |
+                    module.exports = (...) => {
+                      ...
+                      return {..., env: {..., $KEY: null, ...}, ...};
+                    }
+                - |
+                    module.exports = async (...) => {
+                      ...
+                      return {..., env: {..., $KEY: null, ...}, ...};
+                    }
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: null, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+        - not:
+            any:
+                - 'module.exports = {..., env: {..., $KEY: void 0, ...}, ...}'
+                - 'export default {..., env: {..., $KEY: void 0, ...}, ...}'
+                - 'module.exports = $WRAP({..., env: {..., $KEY: void 0, ...}, ...}, ...)'
+                - 'export default $WRAP({..., env: {..., $KEY: void 0, ...}, ...}, ...)'
+                - 'module.exports = $WRAP($INNER({..., env: {..., $KEY: void 0, ...}, ...}, ...), ...)'
+                - 'export default $WRAP($INNER({..., env: {..., $KEY: void 0, ...}, ...}, ...), ...)'
+                - 'module.exports = (...) => ({..., env: {..., $KEY: void 0, ...}, ...})'
+                - 'module.exports = async (...) => ({..., env: {..., $KEY: void 0, ...}, ...})'
+                - |
+                    module.exports = (...) => {
+                      ...
+                      return {..., env: {..., $KEY: void 0, ...}, ...};
+                    }
+                - |
+                    module.exports = async (...) => {
+                      ...
+                      return {..., env: {..., $KEY: void 0, ...}, ...};
+                    }
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    const $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., $KEY: void 0, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+        - not:
+            any:
+                - 'module.exports = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...}'
+                - 'export default {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...}'
+                - 'module.exports = $WRAP({..., env: $ENV, ..., ...$CONFIG_SPREAD, ...}, ...)'
+                - 'export default $WRAP({..., env: $ENV, ..., ...$CONFIG_SPREAD, ...}, ...)'
+                - 'module.exports = $WRAP($INNER({..., env: $ENV, ..., ...$CONFIG_SPREAD, ...}, ...), ...)'
+                - 'export default $WRAP($INNER({..., env: $ENV, ..., ...$CONFIG_SPREAD, ...}, ...), ...)'
+                - 'module.exports = (...) => ({..., env: $ENV, ..., ...$CONFIG_SPREAD, ...})'
+                - 'module.exports = async (...) => ({..., env: $ENV, ..., ...$CONFIG_SPREAD, ...})'
+                - |
+                    module.exports = (...) => {
+                      ...
+                      return {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    }
+                - |
+                    module.exports = async (...) => {
+                      ...
+                      return {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    }
+                - |
+                    const $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    const $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    const $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    const $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    let $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    let $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    var $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    var $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: $ENV, ..., ...$CONFIG_SPREAD, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+        - not:
+            any:
+                - 'module.exports = {..., env: {..., ...$ENV_SPREAD, ...}, ...}'
+                - 'export default {..., env: {..., ...$ENV_SPREAD, ...}, ...}'
+                - 'module.exports = $WRAP({..., env: {..., ...$ENV_SPREAD, ...}, ...}, ...)'
+                - 'export default $WRAP({..., env: {..., ...$ENV_SPREAD, ...}, ...}, ...)'
+                - 'module.exports = $WRAP($INNER({..., env: {..., ...$ENV_SPREAD, ...}, ...}, ...), ...)'
+                - 'export default $WRAP($INNER({..., env: {..., ...$ENV_SPREAD, ...}, ...}, ...), ...)'
+                - 'module.exports = (...) => ({..., env: {..., ...$ENV_SPREAD, ...}, ...})'
+                - 'module.exports = async (...) => ({..., env: {..., ...$ENV_SPREAD, ...}, ...})'
+                - |
+                    module.exports = (...) => {
+                      ...
+                      return {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    }
+                - |
+                    module.exports = async (...) => {
+                      ...
+                      return {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    }
+                - |
+                    const $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    const $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    const $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    const $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    let $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    let $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    let $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $CONFIG;
+                - |
+                    var $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $WRAP($CONFIG, ...);
+                - |
+                    var $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    module.exports = $WRAP($INNER($CONFIG, ...), ...);
+                - |
+                    var $CONFIG = {..., env: {..., ...$ENV_SPREAD, ...}, ...};
+                    ...
+                    export default $WRAP($INNER($CONFIG, ...), ...);
+        # The variable, or its env, reassigned before the export.
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG = $REASSIGNED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env = $REASSIGNED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG = $REASSIGNED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env = $REASSIGNED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG = $REASSIGNED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env = $REASSIGNED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG = $REASSIGNED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env = $REASSIGNED;
+                ...
+                export default $CONFIG;
+        # The matched entry itself changed or deleted before the export.
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env.$KEY = $MUTATED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env["$KEY"] = $MUTATED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                delete $CONFIG.env.$KEY;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env.$KEY = $MUTATED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env["$KEY"] = $MUTATED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                delete $CONFIG.env.$KEY;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env.$KEY = $MUTATED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env["$KEY"] = $MUTATED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                delete $CONFIG.env.$KEY;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env.$KEY = $MUTATED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env["$KEY"] = $MUTATED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                let $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                delete $CONFIG.env.$KEY;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env.$KEY = $MUTATED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env["$KEY"] = $MUTATED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                delete $CONFIG.env.$KEY;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env.$KEY = $MUTATED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env["$KEY"] = $MUTATED;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                var $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                delete $CONFIG.env.$KEY;
+                ...
+                export default $CONFIG;
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env = $REASSIGNED;
+                ...
+                module.exports = $CONFIG;
+        - not:
+            |
+                const $CONFIG = {..., env: {..., $KEY: $VALUE, ...}, ...};
+                ...
+                $CONFIG.env = $REASSIGNED;
+                ...
+                export default $CONFIG;
+      where:
+        - metavariable: $KEY
+          regex: ^\w*(SECRET|SECRET_KEY|SECRET_ACCESS_KEY|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD)$
+        - focus: $KEY
+
+  - id: js-service-role-key-in-client-code
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A Supabase service role key is referenced in a client component.
+    metadata:
+      assayly:
+        id: service-role-key-in-client-code
+        title: Supabase service role key referenced in client code
+        severity: medium
+        status: needs_review
+      cwe: [CWE-200]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Use the service role key only in server code; client code must use the anon key with row
+        level security. Next.js and Vite leave unprefixed variables undefined in the browser, so
+        this is exposed only if the bundler is configured to inline it.
+    # Only a directive statement counts: without this option "use client" would also match the
+    # string inside any expression statement (a call argument, an assignment).
+    options:
+      implicit_deep_exprstmt: false
+    patterns:
+      - pattern-inside: |
+          "use client";
+          ...
+      - pattern-not-inside: |
+          $VAR = "use client";
+          ...
+      - pattern-either:
+          - pattern: process.env.$NAME
+          - pattern: import.meta.env.$NAME
+      - metavariable-regex:
+          metavariable: $NAME
+          # Public-prefixed names are already confirmed by js-client-exposed-secret.
+          regex: (?i)^(?!(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_).*service_?role

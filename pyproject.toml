@@ -30,6 +30,7 @@ assayly = "assayly.cli:app"
 [project.entry-points."assayly.checks"]
 "app.gitleaks" = "assayly.packs.app.gitleaks:GitleaksCheck"
 "app.osv" = "assayly.packs.app.osv:OsvScannerCheck"
+"app.semgrep" = "assayly.packs.app.semgrep:SemgrepCheck"
 "app.deps-exist" = "assayly.packs.app.deps:DependencyExistenceCheck"
 "app.supabase-rls" = "assayly.packs.app.supabase_rls:SupabaseRlsCheck"
 
@@ -55,6 +56,8 @@ packages = ["src/assayly"]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
+# Semgrep rule fixtures are deliberately incomplete, insecure snippets.
+extend-exclude = ["tests/semgrep"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]

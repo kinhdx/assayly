@@ -59,13 +59,17 @@ an invalid configuration; no audit runs then. Otherwise output files are written
 
 | Check | What it reports | Needs |
 |---|---|---|
+| `app.semgrep` | Own rules: credentials exposed to client code, permissive CORS (confirmed); missing authorization, CSRF protection, security headers, rate limiting (review) | Semgrep |
 | `app.gitleaks` | Hard-coded secrets in the target's files (not git history); values are redacted | gitleaks |
 | `app.osv` | Dependencies with known vulnerabilities, from lockfiles and manifests | osv-scanner, network opt-in |
 | `app.deps-exist` | npm/PyPI dependencies that do not exist in the public registry | network opt-in |
 | `app.supabase-rls` | Public tables in `supabase/migrations` without row level security; always-true policies (review) | nothing |
 
+What the Semgrep rules confirm, what they leave for review, and their known limits:
+[docs/app-semgrep-rules.md](docs/app-semgrep-rules.md).
+
 The target is untrusted and cannot hide findings: its `.gitleaks.toml`, `gitleaks:allow` comments,
-`osv-scanner.toml` and `.gitignore` are not honoured, and each `.gitleaksignore` entry (which gitleaks
+`osv-scanner.toml`, `nosemgrep` comments, `.semgrepignore` and `.gitignore` are not honoured, and each `.gitleaksignore` entry (which gitleaks
 always applies) is reported for review. Symlinks and junctions are not followed out of the target. `app.osv` and `app.deps-exist` send package
 names and versions to OSV/deps.dev and npm/PyPI, so they only run when network access is opted in
 (`--allow-network` or `allow_network: true` in the run configuration). A dependency

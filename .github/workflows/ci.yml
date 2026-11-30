@@ -41,6 +41,7 @@ jobs:
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
       OSV_SCANNER_VERSION: 2.7.1
       OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+      SEMGREP_VERSION: 1.187.0
       ASSAYLY_REQUIRE_TOOLS: "1"
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +58,9 @@ jobs:
           echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum -c -
           install -m 0755 osv-scanner "$HOME/.local/bin/osv-scanner"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: gitleaks version && osv-scanner --version
+      - name: Install pinned Semgrep
+        run: uv tool install "semgrep==${SEMGREP_VERSION}"
+      - run: gitleaks version && osv-scanner --version && semgrep --version
       - run: uv sync --locked
+      # Includes `semgrep --test` over tests/semgrep, so every rule annotation is checked.
       - run: uv run pytest -m tools --no-cov -rs

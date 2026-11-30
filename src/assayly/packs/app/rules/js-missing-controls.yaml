@@ -1,0 +1,235 @@
+# Security controls that appear to be missing (JavaScript and TypeScript).
+#
+# Absence cannot be proven by pattern matching: the control may live in another file, a proxy or
+# the hosting platform. These rules therefore only produce findings that need review.
+#
+# - Authorization is judged per handler: the handler body must write data and show no auth check,
+#   unless authentication middleware is registered with .use() on the same app or router above it.
+# - Rate limiting is judged per route, plus limiters registered with .use() on the same app or
+#   router above the route.
+rules:
+  - id: js-missing-security-headers
+    languages: [javascript, typescript]
+    severity: INFO
+    message: This Express app does not set security headers in this file.
+    metadata:
+      assayly:
+        id: missing-security-headers
+        title: Security headers may be missing
+        severity: low
+        status: needs_review
+      cwe: [CWE-693]
+      owasp: ["A05:2021"]
+      remediation: Add helmet (or equivalent headers such as Content-Security-Policy) to the app.
+    pattern-either:
+      # No helmet installed on this same app (an import alone sets no headers).
+      - patterns:
+          - pattern: $APP = express()
+          - pattern-not-inside: |
+              $APP = express();
+              ...
+              $APP.use(helmet(...), ...);
+          - pattern-not-inside: |
+              $APP = express();
+              ...
+              $APP.use($FIRST(...), ..., helmet(...), ...);
+          - pattern-not-inside: |
+              $APP = express();
+              ...
+              $APP.use(helmet.$MIDDLEWARE(...), ...);
+          - pattern-not-inside: |
+              $APP = express();
+              ...
+              $APP.use($FIRST(...), ..., helmet.$MIDDLEWARE(...), ...);
+      # helmet installed only after a route, which then responds without it.
+      - patterns:
+          - pattern: $APP = express()
+          - pattern-either:
+              - pattern-inside: |
+                  $APP = express();
+                  ...
+                  $APP.$VERB($PATH, ...);
+                  ...
+                  $APP.use(helmet(...), ...);
+              - pattern-inside: |
+                  $APP = express();
+                  ...
+                  $APP.$VERB($PATH, ...);
+                  ...
+                  $APP.use($FIRST(...), ..., helmet(...), ...);
+              - pattern-inside: |
+                  $APP = express();
+                  ...
+                  $APP.$VERB($PATH, ...);
+                  ...
+                  $APP.use(helmet.$MIDDLEWARE(...), ...);
+              - pattern-inside: |
+                  $APP = express();
+                  ...
+                  $APP.$VERB($PATH, ...);
+                  ...
+                  $APP.use($FIRST(...), ..., helmet.$MIDDLEWARE(...), ...);
+          - metavariable-regex:
+              metavariable: $VERB
+              regex: ^(get|post|put|patch|delete|all)$
+
+  - id: js-missing-csrf-protection
+    languages: [javascript, typescript]
+    severity: INFO
+    message: Cookie-based sessions are used without CSRF protection in this file.
+    metadata:
+      assayly:
+        id: missing-csrf-protection
+        title: CSRF protection may be missing
+        severity: medium
+        status: needs_review
+      cwe: [CWE-352]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Add CSRF tokens (for example csrf-csrf) for state-changing routes, or use SameSite=Strict
+        cookies with an origin check.
+    patterns:
+      - pattern: $APP.use($SESSION(...))
+      - metavariable-regex:
+          metavariable: $SESSION
+          regex: ^(session|cookieSession)$
+      # CSRF middleware installed on the same app: anywhere before the session middleware, or
+      # directly after it (a route registered in between would not be protected).
+      - pattern-not-inside: |
+          $APP.use($SESSION(...));
+          $APP.use(csrf(...));
+      - pattern-not-inside: |
+          $APP.use(csrf(...));
+          ...
+          $APP.use($SESSION(...));
+      - pattern-not-inside: |
+          $APP.use($SESSION(...));
+          $APP.use(csurf(...));
+      - pattern-not-inside: |
+          $APP.use(csurf(...));
+          ...
+          $APP.use($SESSION(...));
+      - pattern-not-inside: |
+          $APP.use($SESSION(...));
+          $APP.use(lusca.csrf(...));
+      - pattern-not-inside: |
+          $APP.use(lusca.csrf(...));
+          ...
+          $APP.use($SESSION(...));
+      - pattern-not-inside: |
+          $APP.use($SESSION(...));
+          $APP.use(doubleCsrfProtection);
+      - pattern-not-inside: |
+          $APP.use(doubleCsrfProtection);
+          ...
+          $APP.use($SESSION(...));
+      - pattern-not-inside: |
+          $APP.use($SESSION(...));
+          $APP.use(csrfProtection);
+      - pattern-not-inside: |
+          $APP.use(csrfProtection);
+          ...
+          $APP.use($SESSION(...));
+      - pattern-not-inside: |
+          $APP.use($SESSION(...));
+          $APP.use(csrfSynchronisedProtection);
+      - pattern-not-inside: |
+          $APP.use(csrfSynchronisedProtection);
+          ...
+          $APP.use($SESSION(...));
+
+  - id: js-missing-rate-limit
+    languages: [javascript, typescript]
+    severity: INFO
+    message: An authentication route has no rate limiting in this file.
+    metadata:
+      assayly:
+        id: missing-rate-limit
+        title: Rate limiting may be missing on an authentication route
+        severity: medium
+        status: needs_review
+      cwe: [CWE-307]
+      owasp: ["A07:2021"]
+      remediation: Limit attempts per client and account on login, sign-up and reset routes.
+    patterns:
+      - pattern-either:
+          # Only a handler: no middleware at all.
+          - pattern: $APP.post($PATH, $HANDLER)
+          # Middleware before the final handler; a limiter among them covers this route. Only the
+          # middleware expressions are inspected, never the handler body.
+          - patterns:
+              - pattern: $APP.post($PATH, $...MIDDLEWARE, $HANDLER)
+              - metavariable-regex:
+                  metavariable: $...MIDDLEWARE
+                  # Rate-limiting middleware by name; a body-size option such as
+                  # express.json({ limit: "1mb" }) is not one.
+                  regex: (?is)^(?!.*(limiter|rate_?limit|throttl|slow_?down)).*
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i).*(login|sign-?in|sign-?up|register|password|reset|otp|verify|token|auth(?!ors?\b))
+      # A limiter registered on this same app or router above the route covers it (a limiter
+      # mounted on one path does not cover others, so path mounts are not exempt).
+      - pattern-not-inside: |
+          $APP.use(rateLimit(...));
+          ...
+      - pattern-not-inside: |
+          $APP.use(slowDown(...));
+          ...
+      - pattern-not-inside: |
+          $LIMITER = rateLimit(...);
+          ...
+          $APP.use($LIMITER);
+          ...
+
+  - id: js-missing-authorization
+    languages: [javascript, typescript]
+    severity: INFO
+    message: A state-changing handler writes data without a visible authentication check.
+    metadata:
+      assayly:
+        id: missing-authorization
+        title: Authorization check may be missing
+        severity: high
+        status: needs_review
+      cwe: [CWE-862]
+      owasp: ["A01:2021"]
+      remediation: >-
+        Authenticate the caller and check that they may change this record before writing (and
+        rely on row level security as a second layer).
+    match:
+      all:
+        # Handlers registered without middleware: route handlers with exactly the handler function.
+        - any:
+            - export async function $METHOD(...) { $...BODY }
+            - export function $METHOD(...) { $...BODY }
+            - export const $METHOD = async (...) => { $...BODY }
+            - all:
+                - any:
+                    - $ROUTER.$METHOD($PATH, async ($REQ, $RES) => { $...BODY })
+                    - $ROUTER.$METHOD($PATH, ($REQ, $RES) => { $...BODY })
+                    - $ROUTER.$METHOD($PATH, async ($REQ, $RES, $NEXT) => { $...BODY })
+                    - $ROUTER.$METHOD($PATH, async function ($REQ, $RES) { $...BODY })
+                # Authentication middleware registered on the same app or router above the
+                # route covers it. Only a bare .use(): middleware mounted on a path covers that
+                # path alone.
+                - not:
+                    inside:
+                      all:
+                        - |
+                          $ROUTER.use($AUTH);
+                          ...
+                      where:
+                        - metavariable: $AUTH
+                          # Middleware whose name says it enforces authentication (requireAuth,
+                          # isAuthenticated, passport.authenticate(...), expressjwt(...)); not
+                          # optionalAuth, authLimiter, an anonymous strategy or an auth router.
+                          regex: (?is)^(?!.*(?:optional|anonymous|logger|credentialsRequired\s*:\s*false))(?:[\w$]+\.)*(?:(?:require|ensure|verify|check|validate|is)_?(?:auth\w*|logged_?in|login|user|token|jwt|session)|authenticate\w*|authorize\w*|auth(?:middleware|guard|required)?|jwt(?:auth|check|middleware)?|expressjwt|withauth)(?:\(.*\))?$
+      where:
+        - metavariable: $METHOD
+          regex: (?i)^(post|put|patch|delete)$
+        # The body writes data and shows no authentication check in code: comments and string or
+        # template literals do not count, ${...} substitutions do.
+        - metavariable: $...BODY
+          # generated by scripts/generate_js_auth_regex.py
+          regex: >-
+            (?s)(?(DEFINE)(?<braces>\{(?:(?:[^{}`"'/]|/(?![/*])|//[^\n]*(?![^\n])|/\*(?:(?!\*/).)*\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?&tpl))|(?&braces))*\})(?<tpl>`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*`))\A(?!(?:(?!(?:`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{(?:(?:[^{}`"'/]|/(?![/*])|//[^\n]*(?![^\n])|/\*(?:(?!\*/).)*\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?&tpl))|(?&braces)|\{|`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{)*?)?(?:\b(req|request|ctx)\.(user|auth|state\.user)\b|session\??\.user|\bget\w*ServerSession\(|\bauth\(\)|\bgetUser\(|\bcurrentUser\b|\brequireAuth\b|\brequireUser\b|\bverifyToken\(|\bjwt\.verify\(|\bgetSession\(|\bgetAuth\(|\bclerkClient\.|\.isAuthenticated\(|\bgetToken\(|\bvalidateRequest\())(?:\w++|[^"'`/\w]|/(?![/*])|//[^\n]*(?![^\n])|/\*(?:(?!\*/).)*\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?&tpl)))*+(?:`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{(?:(?:[^{}`"'/]|/(?![/*])|//[^\n]*(?![^\n])|/\*(?:(?!\*/).)*\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?&tpl))|(?&braces)|\{|`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{)*?)?(\b(req|request|ctx)\.(user|auth|state\.user)\b|session\??\.user|\bget\w*ServerSession\(|\bauth\(\)|\bgetUser\(|\bcurrentUser\b|\brequireAuth\b|\brequireUser\b|\bverifyToken\(|\bjwt\.verify\(|\bgetSession\(|\bgetAuth\(|\bclerkClient\.|\.isAuthenticated\(|\bgetToken\(|\bvalidateRequest\())(?:(?!(?:`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{(?:(?:[^{}`"'/]|/(?![/*])|//[^\n]*(?![^\n])|/\*(?:(?!\*/).)*\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?&tpl))|(?&braces)|\{|`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{)*?)?(?:\.from\([^)]*\)\s*\.(insert|update|upsert|delete)\(|\bprisma\.\w+\.(create|update|upsert|delete)\w*\(|\b[A-Z]\w*\.(create|insertMany|insertOne|updateOne|updateMany|deleteOne|deleteMany|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|destroy)\(|\bdb\.(insert|update|delete)\())(?:\w++|[^"'`/\w]|/(?![/*])|//[^\n]*(?![^\n])|/\*(?:(?!\*/).)*\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?&tpl)))*+(?:`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{(?:(?:[^{}`"'/]|/(?![/*])|//[^\n]*(?![^\n])|/\*(?:(?!\*/).)*\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?&tpl))|(?&braces)|\{|`(?:[^`\\$]|\\.|\$(?!\{)|\$(?&braces))*\$\{)*?)?(\.from\([^)]*\)\s*\.(insert|update|upsert|delete)\(|\bprisma\.\w+\.(create|update|upsert|delete)\w*\(|\b[A-Z]\w*\.(create|insertMany|insertOne|updateOne|updateMany|deleteOne|deleteMany|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|destroy)\(|\bdb\.(insert|update|delete)\()
