@@ -1,0 +1,74 @@
+# LLM API model ids with list prices (USD per 1M tokens, standard tier, shortest context tier),
+# used to label automations and estimate their cost. Prices change often: the version is the date
+# the pages were read, and every cost in a report is labelled an estimate.
+#
+# Sources read 2026-12-01:
+#   https://platform.claude.com/docs/en/about-claude/pricing
+#   https://developers.openai.com/api/docs/pricing
+#   https://aistudio.google.com/docs/pricing (ai.google.dev pricing redirects there)
+#
+# Tiers are this project's grouping by capability and price, not vendor terms. Ids of older Claude
+# models follow the documented naming pattern; the pricing page lists them by display name.
+# Matching ignores case and accepts a dated snapshot suffix (``-2025-08-07`` or ``-20250807``).
+version: "2026-12-01"
+models:
+  # Anthropic
+  - {id: claude-fable-5-2, tier: frontier, input: 8, output: 40}
+  - {id: claude-fable-5-1, tier: frontier, input: 10, output: 50}
+  - {id: claude-fable-5, tier: frontier, input: 10, output: 50}
+  - {id: claude-opus-5-5, tier: frontier, input: 4, output: 20}
+  - {id: claude-opus-5, tier: frontier, input: 5, output: 25}
+  - {id: claude-opus-4-8, tier: frontier, input: 5, output: 25}
+  - {id: claude-opus-4-7, tier: frontier, input: 5, output: 25}
+  - {id: claude-opus-4-6, tier: frontier, input: 5, output: 25}
+  - {id: claude-opus-4-5, tier: frontier, input: 5, output: 25}
+  - {id: claude-sonnet-5-5, tier: mid, input: 2, output: 10}
+  - {id: claude-sonnet-5, tier: mid, input: 2, output: 10}
+  - {id: claude-sonnet-4-6, tier: mid, input: 3, output: 15}
+  - {id: claude-haiku-5-5, tier: small, input: 0.10, output: 0.50}  # prompts up to 100k tokens
+  - {id: claude-haiku-4-5, tier: small, input: 1, output: 5}
+  # OpenAI
+  - {id: gpt-6.2-astra, tier: frontier, input: 8, output: 40}
+  - {id: gpt-6-astra, tier: frontier, input: 10, output: 50}
+  - {id: gpt-6.2-sol, tier: mid, input: 2, output: 10}
+  - {id: gpt-6.1-sol, tier: mid, input: 2, output: 10}
+  - {id: gpt-6-sol, tier: mid, input: 2, output: 10}
+  - {id: gpt-6.1-terra, tier: mid, input: 1, output: 5}
+  - {id: gpt-6-luna, tier: small, input: 0.10, output: 0.50}
+  - {id: gpt-5.6-sol, tier: mid, input: 4, output: 20}
+  - {id: gpt-5.6-terra, tier: mid, input: 2, output: 12}
+  - {id: gpt-5.6-luna, tier: small, input: 0.20, output: 1.20}
+  - {id: gpt-5.5-pro, tier: frontier, input: 30, output: 180}
+  - {id: gpt-5.5, tier: frontier, input: 5, output: 30}
+  - {id: gpt-5.4-pro, tier: frontier, input: 30, output: 180}
+  - {id: gpt-5.4-mini, tier: small, input: 0.75, output: 4.50}
+  - {id: gpt-5.4-nano, tier: small, input: 0.20, output: 1.25}
+  - {id: gpt-5.4, tier: mid, input: 2.50, output: 15}
+  - {id: gpt-5.2-pro, tier: frontier, input: 21, output: 168}
+  - {id: gpt-5.2, tier: mid, input: 1.75, output: 14}
+  - {id: gpt-5.1, tier: mid, input: 1.25, output: 10}
+  - {id: gpt-5-pro, tier: frontier, input: 15, output: 120}
+  - {id: gpt-5-mini, tier: small, input: 0.25, output: 2}
+  - {id: gpt-5-nano, tier: small, input: 0.05, output: 0.40}
+  - {id: gpt-5, tier: mid, input: 1.25, output: 10}
+  - {id: o3-pro, tier: frontier, input: 20, output: 80}
+  - {id: o3, tier: frontier, input: 2, output: 8}
+  - {id: gpt-4.1-mini, tier: small, input: 0.40, output: 1.60}
+  - {id: gpt-4.1, tier: mid, input: 2, output: 8}
+  - {id: gpt-4o-mini, tier: small, input: 0.15, output: 0.60}
+  - {id: gpt-4o, tier: mid, input: 2.50, output: 10}
+  # Google Gemini
+  - {id: gemini-4-carbon, tier: frontier, input: 4, output: 20}  # doubled on 2026-12-01
+  - {id: gemini-4-argon, tier: frontier, input: 4, output: 20}  # doubled on 2026-12-01
+  - {id: gemini-4-neon, tier: mid, input: 3, output: 15}
+  - {id: gemini-4-hydrogen, tier: mid, input: 1.50, output: 7.50}
+  - {id: gemini-3.8-flash, tier: mid, input: 0.75, output: 3.75}
+  - {id: gemini-3.6-flash, tier: mid, input: 0.75, output: 3.75}
+  - {id: gemini-3.5-flash-lite, tier: small, input: 0.30, output: 2.50}
+  - {id: gemini-3.1-flash-lite, tier: small, input: 0.25, output: 1.50}
+  - {id: gemini-3.1-pro-preview, tier: frontier, input: 2, output: 12}
+  - {id: gemini-3-flash-preview, tier: mid, input: 0.50, output: 3}
+  # Deprecated: since 2026-12-01 Google serves these ids with newer models, priced as those.
+  - {id: gemini-2.5-pro, tier: mid, input: 0.75, output: 3.75}  # served by gemini-3.8-flash
+  - {id: gemini-2.5-flash-lite, tier: small, input: 0.10, output: 0.40}
+  - {id: gemini-2.5-flash, tier: small, input: 0.30, output: 2.50}  # served by gemini-3.5-flash-lite

@@ -11,6 +11,7 @@ from assayly import __version__
 from assayly.checks import Check, CheckContext, CheckSkipped, check_attribute_problem
 from assayly.config import RunConfig
 from assayly.models import (
+    INVENTORY_TYPES,
     AuditRun,
     CheckOutcome,
     CheckResult,
@@ -187,7 +188,7 @@ def _validate_inventories(
     """Re-validate inventories (in-place edits bypass validators) and check their ownership."""
     validated: list[Inventory] = []
     for inventory in inventories:
-        if not isinstance(inventory, Inventory):
+        if not isinstance(inventory, INVENTORY_TYPES):
             raise TypeError(f"check added {type(inventory).__name__}, expected an inventory")
         inventory = type(inventory).model_validate(inventory.model_dump())
         if (inventory.check_id, inventory.tenant_id, inventory.run_id) != (

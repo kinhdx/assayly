@@ -43,3 +43,9 @@ versioning: [SemVer](https://semver.org/).
   inventory with capabilities from a dated catalog, and reports toxic flows, unpinned or archived
   packages, literal credentials (values never stored), plain-HTTP servers, Gemini `trust`, header
   helper commands and code-executing servers. See `docs/ai-system-pack.md`.
+- AI-system pack: `ai.automations` lists scheduled jobs (GitHub Actions, Vercel, Cloudflare Workers,
+  Kubernetes CronJobs, crontab files) in an inventory of kind `automations` with runs per day, the
+  models found in the job and the local files it calls, their tier and an estimated daily cost from a
+  dated price table. It flags overlapping jobs, schedules under five minutes, frontier models run hourly
+  or more often, and LLM jobs without an identifiable model (all for review). New run configuration key
+  `automation_token_estimates` sets the tokens per run used for the estimate.

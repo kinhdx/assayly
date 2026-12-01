@@ -233,7 +233,77 @@ class ConnectorInventory(_Model):
     connectors: list[Connector] = Field(default_factory=list)
 
 
-Inventory = ConnectorInventory
+AutomationSource = Literal[
+    "github-actions", "vercel", "cloudflare-workers", "kubernetes", "crontab"
+]
+ModelTier = Literal["frontier", "mid", "small"]
+
+
+class TokenEstimate(_Model):
+    """Tokens one run of an automation is assumed to use, summed over all its model calls."""
+
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+
+
+class Automation(_Model):
+    """One scheduled job declared in the target, with what a static reading can tell about it."""
+
+    id: str = Field(description="'<config path>#<name>'; keys `automation_token_estimates`.")
+    source: AutomationSource
+    name: str
+    config: Location
+    schedules: list[str] = Field(description="Schedule expressions as written.")
+    timezone: str | None = Field(default=None, description="Declared time zone, if any.")
+    suspended: bool = Field(
+        default=False,
+        description="Declared but not scheduled (Kubernetes `spec.suspend`); no frequency or cost.",
+    )
+    runs_per_day: float | None = Field(
+        default=None,
+        ge=0,
+        description="Average over a reference year; None when no schedule could be read.",
+    )
+    min_interval_minutes: int | None = Field(
+        default=None, ge=0, description="Shortest gap between two runs; None for one run or none."
+    )
+    runs: str | None = Field(
+        default=None, description="What the job runs (path, image or command name), no arguments."
+    )
+    uses_llm: bool = Field(description="The job or the files it calls reference an LLM API.")
+    models: list[str] = Field(
+        default_factory=list, description="Model ids found, as listed in the price table."
+    )
+    model_tier: ModelTier | None = Field(
+        default=None, description="Highest tier among the models found."
+    )
+    token_estimate: TokenEstimate | None = None
+    token_estimate_source: Literal["config", "default"] | None = None
+    estimated_cost_usd_per_day: float | None = Field(
+        default=None,
+        ge=0,
+        description="Estimate: runs per day x tokens per run x list price of the most expensive "
+        "model found. None when no model was identified.",
+    )
+
+
+class AutomationInventory(_Model):
+    """Scheduled automations and their estimated model cost."""
+
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, json_schema_serialization_defaults_required=True
+    )
+
+    kind: Literal["automations"] = "automations"
+    tenant_id: str
+    run_id: str
+    check_id: str
+    pricing_version: str = Field(description="Date the model price table was read.")
+    automations: list[Automation] = Field(default_factory=list)
+
+
+Inventory = Annotated[ConnectorInventory | AutomationInventory, Field(discriminator="kind")]
+INVENTORY_TYPES = (ConnectorInventory, AutomationInventory)
 
 
 class Project(_Model):

@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from assayly.models import DEFAULT_TENANT, TargetKind
+from assayly.models import DEFAULT_TENANT, TargetKind, TokenEstimate
 from assayly.storage import is_safe_name
 
 
@@ -39,6 +39,11 @@ class RunConfig(BaseModel):
         default=False, description="Opt-in for checks that send data to third-party services."
     )
     tool_timeout_seconds: float = Field(default=600.0, gt=0)
+    automation_token_estimates: dict[str, TokenEstimate] = Field(
+        default_factory=dict,
+        description="Tokens per run for the automation cost estimate, keyed by automation id "
+        "('<config path>#<name>'), with 'default' for all others.",
+    )
 
     @field_validator("tenant_id")
     @classmethod

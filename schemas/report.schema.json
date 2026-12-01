@@ -68,6 +68,231 @@
       "title": "AuditRun",
       "type": "object"
     },
+    "Automation": {
+      "additionalProperties": false,
+      "description": "One scheduled job declared in the target, with what a static reading can tell about it.",
+      "properties": {
+        "config": {
+          "$ref": "#/$defs/Location"
+        },
+        "estimated_cost_usd_per_day": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Estimate: runs per day x tokens per run x list price of the most expensive model found. None when no model was identified.",
+          "title": "Estimated Cost Usd Per Day"
+        },
+        "id": {
+          "description": "'<config path>#<name>'; keys `automation_token_estimates`.",
+          "title": "Id",
+          "type": "string"
+        },
+        "min_interval_minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shortest gap between two runs; None for one run or none.",
+          "title": "Min Interval Minutes"
+        },
+        "model_tier": {
+          "anyOf": [
+            {
+              "enum": [
+                "frontier",
+                "mid",
+                "small"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Highest tier among the models found.",
+          "title": "Model Tier"
+        },
+        "models": {
+          "description": "Model ids found, as listed in the price table.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "runs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the job runs (path, image or command name), no arguments.",
+          "title": "Runs"
+        },
+        "runs_per_day": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Average over a reference year; None when no schedule could be read.",
+          "title": "Runs Per Day"
+        },
+        "schedules": {
+          "description": "Schedule expressions as written.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Schedules",
+          "type": "array"
+        },
+        "source": {
+          "enum": [
+            "github-actions",
+            "vercel",
+            "cloudflare-workers",
+            "kubernetes",
+            "crontab"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "suspended": {
+          "default": false,
+          "description": "Declared but not scheduled (Kubernetes `spec.suspend`); no frequency or cost.",
+          "title": "Suspended",
+          "type": "boolean"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Declared time zone, if any.",
+          "title": "Timezone"
+        },
+        "token_estimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenEstimate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "token_estimate_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "config",
+                "default"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token Estimate Source"
+        },
+        "uses_llm": {
+          "description": "The job or the files it calls reference an LLM API.",
+          "title": "Uses Llm",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "name",
+        "config",
+        "schedules",
+        "uses_llm"
+      ],
+      "title": "Automation",
+      "type": "object"
+    },
+    "AutomationInventory": {
+      "additionalProperties": false,
+      "description": "Scheduled automations and their estimated model cost.",
+      "properties": {
+        "automations": {
+          "items": {
+            "$ref": "#/$defs/Automation"
+          },
+          "title": "Automations",
+          "type": "array"
+        },
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "automations",
+          "default": "automations",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pricing_version": {
+          "description": "Date the model price table was read.",
+          "title": "Pricing Version",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "tenant_id",
+        "run_id",
+        "check_id",
+        "pricing_version",
+        "automations"
+      ],
+      "title": "AutomationInventory",
+      "type": "object"
+    },
     "Capability": {
       "description": "What a connector can do, as far as a static reading can tell.",
       "enum": [
@@ -669,6 +894,28 @@
       "title": "TargetKind",
       "type": "string"
     },
+    "TokenEstimate": {
+      "additionalProperties": false,
+      "description": "Tokens one run of an automation is assumed to use, summed over all its model calls.",
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input_tokens",
+        "output_tokens"
+      ],
+      "title": "TokenEstimate",
+      "type": "object"
+    },
     "ToolInfo": {
       "additionalProperties": false,
       "description": "The program that produced a finding: an external analyser or Assayly itself.",
@@ -705,7 +952,21 @@
     "inventories": {
       "description": "Structured inventories produced by checks.",
       "items": {
-        "$ref": "#/$defs/ConnectorInventory"
+        "discriminator": {
+          "mapping": {
+            "automations": "#/$defs/AutomationInventory",
+            "connectors": "#/$defs/ConnectorInventory"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/ConnectorInventory"
+          },
+          {
+            "$ref": "#/$defs/AutomationInventory"
+          }
+        ]
       },
       "title": "Inventories",
       "type": "array"
