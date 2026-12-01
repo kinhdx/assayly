@@ -76,3 +76,17 @@ def test_non_utf8_file_raises_config_error(tmp_path: Path) -> None:
 def test_unsafe_tenant_ids_are_rejected(tmp_path: Path, tenant: str) -> None:
     with pytest.raises(ConfigError, match="tenant_id"):
         build_config({}, {"target": tmp_path, "output_dir": tmp_path, "tenant_id": tenant})
+
+
+def test_yaml_errors_never_show_the_offending_line(tmp_path: Path) -> None:
+    secret = "yaml-" + "secret-" + "6620"
+    path = tmp_path / "assayly.yaml"
+    path.write_text(f"promptfoo:\n  headers: {{Authorization: Bearer {secret}\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError) as caught:
+        load_config_file(path)
+
+    assert secret not in str(caught.value)
+    assert "line" in str(caught.value)
+    assert caught.value.__cause__ is None  # a chained parser error would print the line
+    assert caught.value.__suppress_context__

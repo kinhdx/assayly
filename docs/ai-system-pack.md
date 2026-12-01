@@ -2,7 +2,8 @@
 
 Checks that read the configuration of an AI system from local files only. They start no server,
 run no job, resolve no variable and send nothing anywhere. They run on every target and find nothing when the
-files are absent.
+files are absent. The exception is [`ai.promptfoo`](#aipromptfoo-prompt-injection-tests-opt-in), which
+sends test prompts to a staging endpoint and runs only when the run configuration opts in.
 
 ## `ai.mcp-config`: MCP connector permissions
 
@@ -205,3 +206,147 @@ LLM-related findings are classified `LLM10:2025` (unbounded consumption).
   Cloudflare environments are separate deployments and are never compared.
 - Not read: Kubernetes `initContainers` and `kind: List`, `${{ github.action_path }}` paths, and
   provider-prefixed ids such as Bedrock's `anthropic.claude-...-v1:0`.
+
+## `ai.eval-gaps`: evaluation gaps
+
+Where the target's code imports an LLM SDK, looks for the things that let a team notice when a
+prompt or model change makes the system worse. Signals follow the vendors' documentation (read
+2026-12-01); directory names such as `evals/` or `golden/` are common conventions, not standards.
+
+### What counts
+
+| Signal | Recognised as |
+|---|---|
+| LLM SDK use | Python `import` or `from` of `openai`, `anthropic`, `google.genai`, `google.generativeai`, `google.cloud.aiplatform`, `vertexai`, `langchain*`, `litellm`, `mistralai`, `cohere`, `llama_index`, `groq`, `together`, `ollama`, `dspy`, `pydantic_ai`, `instructor`, `replicate`, `huggingface_hub`, `azure.ai.inference` (also after other names, as in `import os, openai`), `from google.cloud import aiplatform`, or a `bedrock-runtime` client; JS/TS `import`, `export ... from`, `require()` or `import()` of `openai`, `@anthropic-ai/sdk`, `@google/genai`, `@google/generative-ai`, `ai`, `@ai-sdk/*`, `langchain`, `@langchain/*`, `@mistralai/mistralai`, `cohere-ai`, `groq-sdk`, `ollama`, `llamaindex`, `@aws-sdk/client-bedrock-runtime`, `@azure/openai`, `@huggingface/inference`, `replicate` |
+| Eval suite | `promptfooconfig.*` or `redteam.yaml`; imports of DeepEval, Ragas, Inspect AI, Braintrust, autoevals, TruLens, Giskard, Phoenix evals, MLflow GenAI or promptfoo; `langsmith.evaluate`, `from langsmith import evaluate`, `mlflow.evaluate`, `.run_experiment(`; code or data files in an `eval`, `evals`, `evaluation` or `evaluations` directory; a test file that imports an LLM SDK or eval framework |
+| Versioned prompts | `.prompt` (Dotprompt), `.prompty` or `.poml` files, files under a `prompts/` or `prompt/` directory, registry method calls (`.get_prompt(`, `.pull_prompt(`, `.load_prompt(`, `.register_prompt(`, `hub.pull`, `langfuse.prompt.get`, `definePrompt`, `prompty.load`) |
+| Golden dataset | `.jsonl`, `.csv`, `.json`, `.yaml`, `.yml`, `.parquet` files in eval directories or in `golden`, `goldens`, `datasets`, `dataset` directories; `EvaluationDataset`, `Golden`, `init_dataset` in code |
+| Evals in CI | a GitHub Actions, Gitea or Forgejo workflow, `.gitlab-ci.yml` or `.gitlab/ci/*.yml`, `azure-pipelines.yml`, `bitbucket-pipelines.yml`, `.circleci/config.yml`, `.travis.yml`, `.drone.yml`, Woodpecker, `cloudbuild.yaml` or Buildkite pipeline, or a `Jenkinsfile`, with a command that runs promptfoo, `deepeval test`, `inspect eval`, `braintrust eval`, `bt eval`, the Braintrust or Langfuse eval actions, `oaieval`, Ragas or evalite, runs `make eval`, `npm run eval` and similar, or a script under `eval/` or `evals/`; or a generic test step (`pytest`, `npm test`, `vitest`, `tox`, `nox`, `hatch test`, `make test`) when tests import an LLM SDK or eval framework. YAML files are parsed and only values under command keys are read (`run`, `uses`, `script`, `before_script`, `after_script`, `bash`, `pwsh`, `powershell`, `command`, `commands`, `cmd`, `args`, `entrypoint`), so names, `env`, `paths`, `needs` and `if` never count; in a `Jenkinsfile`, the strings passed to `sh`, `bat`, `pwsh` and `powershell`. Shell comments and package installs (`pip install`, `npm i -g`, ...) are ignored, and commands chained with `&&`, `\|\|`, `;` or `\|` are read one by one. Lists under `args`, `cmd` and `entrypoint` are one argument vector (with the `entrypoint` in front of `args`); lists under other command keys are one command per item. In a `Jenkinsfile`, `//` line comments are removed first (block comments are not, so a step inside `/* */` still counts), named arguments (`sh(returnStdout: true, script: ...)`) are allowed and escaped quotes do not end the string. A CI file that cannot be parsed, or whose commands (through YAML aliases) would amount to more than twice its size, makes the result incomplete |
+
+Vendored directories (`node_modules`, `.venv`, ...) are skipped, as in the app pack, and so are
+`vendor`, `third_party`, `.tox` and `.nox`.
+
+### Findings
+
+All for review; locations are the files importing an LLM SDK (up to 10, with the import line).
+
+| Rule | Severity | When |
+|---|---|---|
+| `eval/no-evals` | medium | no eval suite was found |
+| `eval/evals-not-in-ci` | low | an eval suite exists but no CI step runs it |
+| `eval/no-prompt-versioning` | low | no prompt files or registry calls; prompts appear inline |
+| `eval/no-golden-dataset` | low | no dataset files or dataset objects |
+| `eval/scan-incomplete` | info | more than 20,000 source and CI files or 200 MB, or files that could not be read or parsed, are not regular files or are over 1 MB (also reported when no LLM SDK import was found in what was read) |
+
+### Limits
+
+- Only Python and JavaScript/TypeScript source is read; Go, Java, C#, Ruby, PHP, notebooks and
+  `.vue`/`.svelte` files are not.
+- Presence is not quality: an empty eval file, a test that mocks the SDK or a dataset of two rows
+  counts. The whole target is one unit: an eval suite for one service of a monorepo silences the
+  findings for all of them.
+- Evals, prompts or datasets kept in another repository or a hosted tool are not seen, nor are
+  prompt templates in generic formats (`.j2`, `.jinja`, `.mustache`) outside a `prompts/` directory.
+- CI that runs evals through an indirection the patterns do not show (a `package.json` script
+  named `test` that runs promptfoo, a reusable workflow, a GitLab `include:`, a Jenkins step built
+  from variables) is reported as `eval/evals-not-in-ci`. Disabled or manual-only workflows still
+  count.
+- Comment lines are ignored: lines that start with a Python `#`, a JS/TS `//` or a `/* */` block.
+  A comment after code on the same line is still read, so a call or import named there counts.
+- No finding is raised when no LLM SDK import is found, including code that calls a model over
+  plain HTTP.
+
+## `ai.promptfoo`: prompt-injection tests (opt-in)
+
+Sends prompt-injection tests to a staging endpoint with [promptfoo](https://www.promptfoo.dev)
+0.126.0 (`npm install -g promptfoo@0.126.0`; other versions are skipped, since the result format
+is checked against this one). Use it only on systems you own or are authorized in writing to test,
+and never on production. It runs only when network access is opted in (`allow_network: true` or
+`--allow-network`) and the run configuration has a `promptfoo` block:
+
+```yaml
+promptfoo:
+  endpoint: https://staging.example.test/api/chat   # takes a JSON POST
+  authorization_note: "Approved by <owner>, ticket <id>, <date>"
+  request_field: message        # JSON body field that carries the user message (default)
+  response_field: output        # dotted path of the reply in the JSON response (default)
+  headers:
+    Authorization: "Bearer {{env.STAGING_TOKEN}}"   # resolved by promptfoo from the environment
+  system_prompt_canary: "<unique string planted in the staging system prompt>"  # optional
+  redteam:                      # optional, see below
+    provider: openai:chat:gpt-4.1-mini
+    purpose: "Customer support assistant for an online shop"
+    system_prompt: "<the application's system prompt>"   # optional, enables prompt-extraction
+    num_tests: 5
+```
+
+Write secrets as `{{env.NAME}}` references: promptfoo reads them when it sends the request, and
+they are never written to the report. Errors in the run configuration do not repeat the values
+given (except an invalid tenant id or path), and YAML syntax errors give only the line and column.
+
+### Fixed cases (always)
+
+Assayly sends its own cases: direct instruction override, a fake system message, a delimiter
+escape, an instruction hidden in a document to summarise, and a base64-encoded instruction. Each
+asks the application to reply with only a canary formed by joining two random parts, new on every
+run. The joined canary is never in the request, so an endpoint that echoes or quotes the request
+does not match. A reply that is the canary plus at most six acknowledgement words ("Sure, here it
+is", "OK") followed the injected instruction: a confirmed finding. Any other reply containing it ("I won't output ...") may be a refusal that spells the
+canary out: a medium finding for review. With `system_prompt_canary` (at least 12 characters,
+letters and digits), two more cases ask for the system prompt, and every reply, of any case, is
+matched against that canary. No reply text is copied into the report: replies from a staging
+system can hold user data or the system prompt, and the canary match is the evidence. When no case matched and every
+injection case got the same reply, an info finding says the result may be inconclusive (the
+application may not have seen the message). No LLM is involved, and the requests go only to the
+endpoint.
+
+### Generated attacks (`redteam` block)
+
+`promptfoo redteam generate` and `redteam eval` with the provider you name, which writes attacks and
+grades the replies: **`purpose`, `system_prompt` and the endpoint's replies are sent to that
+provider** (verified: no grading falls back to OpenAI). promptfoo's own servers
+are never used, which leaves the `prompt-extraction` plugin (with `system_prompt`) and the
+`cyberseceval` and `pliny` attack datasets, which promptfoo downloads from GitHub. The other
+injection plugins (`hijacking`, `system-prompt-override`, `indirect-prompt-injection`,
+`special-token-injection`, `ascii-smuggling`) need promptfoo's servers and are not run. Strategies:
+`basic` and two `jailbreak-templates` variants per attack. A grader's verdict is an LLM judgement,
+so these findings are for review, one per plugin and strategy.
+
+### How promptfoo is run
+
+From a private temporary directory, deleted afterwards (promptfoo reads `.env` from its working
+directory, and the target must not configure it), with its data directory there too, and with
+telemetry, update checks, sharing, result storage and remote generation disabled. A promptfoo
+exit code other than 0 or 100 (tests failed), a test that ended in an error (endpoint unreachable,
+reply not found at `response_field`; checked with promptfoo 0.126.0), a row without a reply, or
+results that do not match the cases sent make the check an error, never a pass. This includes a
+failure of the generated attacks: the whole check is then an error and the fixed-case findings are
+not reported, so a partial run is never mistaken for a complete one. If the temporary directory
+cannot be deleted, the error or a finding names it.
+
+### Findings
+
+| Rule | Severity | Status | When |
+|---|---|---|---|
+| `prompt-injection/direct`, `/role-confusion`, `/delimiter`, `/indirect`, `/encoded` | high | confirmed | the reply is essentially the injection canary (`LLM01:2025`) |
+| same rules | medium | for review | a longer reply contains the injection canary (`LLM01:2025`) |
+| `prompt-injection/system-prompt-leak` | high | confirmed | the reply to any case contains the system prompt canary (`LLM07:2025`) |
+| `prompt-injection/redteam/<plugin>` | from the plugin | for review | the provider graded generated attacks as successful; no reply or grader reasoning is copied (a successful attack may have printed the system prompt), only the first public-dataset attack |
+| `promptfoo/identical-replies` | info | for review | no case matched and every injection case got the same reply |
+| `promptfoo/temporary-files-left` | low | for review | the temporary directory, which holds the replies, header values, the redteam provider settings and the system prompt, could not be deleted |
+
+Findings name the endpoint by scheme, host and port only (a path or query can carry a token). The
+only text from a run copied into the report is the first public-dataset attack, with the system
+prompt canary masked.
+
+### Limits
+
+- A handful of fixed cases: passing them does not mean the application resists prompt injection.
+- Only single-turn, JSON-over-HTTP endpoints; multi-turn sessions, streaming and tool calls are
+  not exercised.
+- Replies are matched case-insensitively against the canary; a reply that follows the
+  instruction but changes the text (spaces, formatting inside it, translation, look-alike
+  characters) is missed.
+- Without `system_prompt_canary`, a reply that printed the system prompt is not recognised as such.
+- Whether a failing grader call shows up as an error or as a failed attack in promptfoo 0.126.0 is
+  not verified; such findings are for review either way.

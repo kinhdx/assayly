@@ -6,8 +6,10 @@ YAML file and command-line options; library code never reads the environment or 
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -15,13 +17,115 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from assayly.models import DEFAULT_TENANT, TargetKind, TokenEstimate
 from assayly.storage import is_safe_name
 
+_FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_FIELD_PATH = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*")
+_HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")  # RFC 9110 token
+
 
 class ConfigError(ValueError):
     """Raised when a run configuration file cannot be read or is invalid."""
 
 
-class RunConfig(BaseModel):
+class PromptfooRedteam(BaseModel):
+    """Generated attacks graded by an LLM the operator supplies; responses are sent to it."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: str | dict[str, Any] = Field(
+        description="promptfoo provider id or {id, config} used to generate and grade attacks."
+    )
+    purpose: str = Field(min_length=1, description="What the application is for, in a sentence.")
+    system_prompt: str | None = Field(
+        default=None, description="The application's system prompt; enables prompt-extraction."
+    )
+    num_tests: int = Field(default=5, ge=1, le=50, description="Attacks per plugin.")
+
+
+class PromptfooSettings(BaseModel):
+    """A staging endpoint the operator is authorized to test with ``ai.promptfoo``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    endpoint: str = Field(description="HTTP(S) URL that takes a JSON POST with the user message.")
+    authorization_note: str = Field(
+        min_length=1, description="Who authorized testing this endpoint, and where it is recorded."
+    )
+    request_field: str = Field(default="message", description="JSON body field for the message.")
+    response_field: str = Field(
+        default="output", description="Dotted path of the reply in the JSON response."
+    )
+    headers: dict[str, str] = Field(
+        default_factory=dict,
+        description="Request headers; reference secrets as '{{env.NAME}}', resolved by promptfoo.",
+    )
+    system_prompt_canary: str | None = Field(
+        default=None,
+        min_length=12,
+        description="A unique string planted in the system prompt; enables the leak cases.",
+    )
+    redteam: PromptfooRedteam | None = None
+
+    @field_validator("endpoint")
+    @classmethod
+    def _http_url(cls, value: str) -> str:
+        # urlsplit and .port raise errors that quote the netloc, credentials included: every
+        # parsing error is replaced by a fixed message.
+        try:
+            parts = urlsplit(value)
+            port = parts.port
+            hostname = parts.hostname
+        except ValueError:
+            raise ValueError("endpoint is not a valid URL") from None
+        if port == 0:
+            raise ValueError("endpoint has an invalid port")
+        if parts.scheme not in {"http", "https"} or not hostname:
+            raise ValueError("endpoint must be an http:// or https:// URL")
+        return value
+
+    @field_validator("system_prompt_canary")
+    @classmethod
+    def _distinctive(cls, value: str | None) -> str | None:
+        # Matched case-insensitively in replies: an ordinary word would give false findings.
+        if value is not None and not (
+            any(c.isalpha() for c in value) and any(c.isdigit() for c in value)
+        ):
+            raise ValueError("system_prompt_canary must mix letters and digits")
+        return value
+
+    @field_validator("authorization_note")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("authorization_note must not be blank")
+        return value
+
+    @field_validator("request_field")
+    @classmethod
+    def _field(cls, value: str) -> str:
+        if not _FIELD.fullmatch(value):
+            raise ValueError("request_field must be a plain identifier")
+        return value
+
+    @field_validator("response_field")
+    @classmethod
+    def _path(cls, value: str) -> str:
+        # Becomes a JavaScript expression in promptfoo, so only dotted identifiers are allowed.
+        if not _FIELD_PATH.fullmatch(value):
+            raise ValueError("response_field must be dotted identifiers, such as 'data.reply'")
+        return value
+
+    @field_validator("headers")
+    @classmethod
+    def _header_names(cls, value: dict[str, str]) -> dict[str, str]:
+        for name, text in value.items():
+            if not _HEADER.fullmatch(name) or "\r" in text or "\n" in text:
+                raise ValueError(f"invalid header {name!r}")
+        return value
+
+
+class RunConfig(BaseModel):
+    # The promptfoo block may hold credentials, so validation errors never echo input values.
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
     target: Path = Field(
         description="Directory to audit. Resolved to an absolute path by the caller."
@@ -43,6 +147,10 @@ class RunConfig(BaseModel):
         default_factory=dict,
         description="Tokens per run for the automation cost estimate, keyed by automation id "
         "('<config path>#<name>'), with 'default' for all others.",
+    )
+    promptfoo: PromptfooSettings | None = Field(
+        default=None,
+        description="Authorized staging endpoint for ai.promptfoo (also needs allow_network).",
     )
 
     @field_validator("tenant_id")
@@ -72,7 +180,11 @@ def load_config_file(path: Path) -> dict[str, Any]:
     except (OSError, UnicodeDecodeError) as exc:
         raise ConfigError(f"cannot read config {path}: {exc}") from exc
     except yaml.YAMLError as exc:
-        raise ConfigError(f"invalid YAML in {path}: {exc}") from exc
+        # Only the position: PyYAML's message quotes the offending line, which may hold a secret.
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        # `from None`: a chained parser error would print the offending line in a traceback.
+        raise ConfigError(f"invalid YAML in {path}{where}") from None
     if data is None:
         return {}
     if not isinstance(data, dict):

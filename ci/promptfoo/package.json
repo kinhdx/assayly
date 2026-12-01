@@ -1,0 +1,8 @@
+{
+  "name": "assayly-ci-promptfoo",
+  "private": true,
+  "description": "Pinned promptfoo for the CI tools job; see .github/workflows/ci.yml.",
+  "dependencies": {
+    "promptfoo": "0.126.0"
+  }
+}

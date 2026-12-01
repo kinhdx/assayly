@@ -42,6 +42,9 @@ jobs:
       OSV_SCANNER_VERSION: 2.7.1
       OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
       SEMGREP_VERSION: 1.187.0
+      PROMPTFOO_VERSION: 0.126.0
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+      PROMPTFOO_DISABLE_UPDATE: "1"
       ASSAYLY_REQUIRE_TOOLS: "1"
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +63,17 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install pinned Semgrep
         run: uv tool install "semgrep==${SEMGREP_VERSION}"
-      - run: gitleaks version && osv-scanner --version && semgrep --version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      # promptfoo needs Node.js 22.22 or later; ai.promptfoo supports exactly this version. The
+      # lockfile pins every transitive dependency, so a newly published one cannot break the job.
+      - name: Install pinned promptfoo
+        run: |
+          npm ci --prefix ci/promptfoo --no-audit --no-fund
+          test "$(jq -r '.dependencies.promptfoo' ci/promptfoo/package.json)" = "${PROMPTFOO_VERSION}"
+          echo "$GITHUB_WORKSPACE/ci/promptfoo/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: gitleaks version && osv-scanner --version && semgrep --version && promptfoo --version
       - run: uv sync --locked
       # Includes `semgrep --test` over tests/semgrep, so every rule annotation is checked.
       - run: uv run pytest -m tools --no-cov -rs

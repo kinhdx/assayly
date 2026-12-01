@@ -40,7 +40,7 @@ uv run assayly schema --out schemas               # export the findings JSON Sch
 
 Run configuration keys (all optional): `tenant_id`, `project`, `target_name`, `target_kind` (`app` or
 `ai_system`), `output_dir`, `enabled_checks`, `disabled_checks`, `allow_network` (default `false`),
-`tool_timeout_seconds`, `automation_token_estimates` (see [docs/ai-system-pack.md](docs/ai-system-pack.md)). Command-line options override the file; a relative `output_dir` is relative to the
+`tool_timeout_seconds`, `automation_token_estimates` and `promptfoo` (see [docs/ai-system-pack.md](docs/ai-system-pack.md)). Command-line options override the file; a relative `output_dir` is relative to the
 config file. Keep the output directory outside the target, or later runs will analyse earlier outputs.
 
 In SARIF, findings without evidence are emitted as `kind: review` / `level: none` under a separate
@@ -81,10 +81,14 @@ missing from the registry is confirmed only when no private registry or npm scop
 |---|---|---|
 | `ai.mcp-config` | Inventory of MCP servers in project-level client configs with their capabilities (permission matrix); toxic flows (private data + untrusted input + outbound channel), unpinned or archived packages, literal credentials, plain-HTTP servers, confirmations skipped | nothing |
 | `ai.automations` | Inventory of scheduled jobs (GitHub Actions, Vercel, Cloudflare Workers, Kubernetes, crontab) with runs per day, models, tier and estimated daily cost; overlapping jobs, very frequent schedules, frontier models run hourly or more, LLM jobs without a known model (review) | nothing |
+| `ai.eval-gaps` | Code calling an LLM SDK without an eval suite, evals in CI, versioned prompts or a golden dataset (review) | nothing |
+| `ai.promptfoo` | Prompt-injection tests against an authorized staging endpoint: fixed canary cases (confirmed when the reply is the canary, otherwise for review), optional generated attacks graded by your LLM provider (review) | promptfoo 0.126.0, network opt-in, `promptfoo` config block |
 
-Files read, the capability catalog, the price table, findings and limits:
-[docs/ai-system-pack.md](docs/ai-system-pack.md). No MCP server is started, no job is run and no
-variable is resolved.
+Files read, the capability catalog, the price table, the injection cases, findings and limits:
+[docs/ai-system-pack.md](docs/ai-system-pack.md). The static checks start no MCP server, run no job and resolve no
+variable. `ai.promptfoo` lets promptfoo resolve the `{{env.NAME}}` references you configure, and is the only check that sends anything to a live system: test
+prompts to the endpoint you name and, with a `redteam` block, the endpoint's replies to the LLM
+provider you name.
 
 ## Roadmap
 

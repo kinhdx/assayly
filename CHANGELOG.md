@@ -49,3 +49,13 @@ versioning: [SemVer](https://semver.org/).
   dated price table. It flags overlapping jobs, schedules under five minutes, frontier models run hourly
   or more often, and LLM jobs without an identifiable model (all for review). New run configuration key
   `automation_token_estimates` sets the tokens per run used for the estimate.
+- AI-system pack: `ai.eval-gaps` reports code that imports an LLM SDK without an eval suite, evals
+  run in CI, versioned prompts or a golden dataset (all for review).
+- AI-system pack: `ai.promptfoo` (opt-in: network access plus a new `promptfoo` run configuration
+  block naming an authorized staging endpoint) sends fixed prompt-injection cases with promptfoo
+  0.126.0 and confirms replies that are essentially a per-run canary (other replies containing it
+  are for review); with a `redteam` block it also runs
+  generated attacks graded by the operator's LLM provider (for review). promptfoo runs outside the
+  target with telemetry, sharing and remote generation disabled. Run configuration validation
+  errors no longer repeat input values (an invalid tenant id or path is still named), and YAML
+  syntax errors give only the line and column.
