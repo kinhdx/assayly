@@ -209,6 +209,56 @@ def _output_dir(out: Path | None, from_file: object, config: Path | None) -> Pat
 
 
 @app.command()
+def verify(
+    run_dir: Annotated[Path, typer.Argument(help="Run directory holding findings.json.")],
+    target: Annotated[Path, typer.Option("--target", "-t", help="The fixed project.")],
+    timeout: Annotated[
+        float, typer.Option(help="Seconds allowed per proof test (60 at most).")
+    ] = 60.0,
+) -> None:
+    """Re-run a run's proof tests against the fixed project and write proof-results.json.
+
+    Only proof tests that failed on the audited target count. Exit code 0 when all of them pass
+    (fixed, or fixed because the file they read was removed), 1 when one still fails or cannot
+    run, 2 when the run or target cannot be used.
+    """
+    import json
+
+    from assayly.proofs.run import Verdict, VerifyError, verify_run
+    from assayly.runner import LocalRunner
+
+    # The CLI is the only layer that reads the current directory and the environment.
+    run_path, target_path = run_dir.resolve(), target.resolve()
+    try:
+        results = verify_run(run_path, target_path, LocalRunner(env=dict(os.environ)), timeout)
+    except VerifyError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    for item in results:
+        typer.echo(f"{item.verdict.value:14} {item.finding_id}  {item.path}")
+    document = {
+        "target": str(target_path),
+        "results": [
+            {"finding_id": r.finding_id, "path": r.path, "verdict": r.verdict.value}
+            for r in results
+        ],
+    }
+    out = run_path / "proof-results.json"
+    try:
+        out.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    except OSError as exc:
+        typer.echo(f"error: cannot write {out} ({exc.strerror or type(exc).__name__})", err=True)
+        raise typer.Exit(2) from None
+    proofs = [r for r in results if r.verdict is not Verdict.NOT_A_PROOF]
+    fixed = sum(r.verdict in (Verdict.FIXED, Verdict.REMOVED) for r in proofs)
+    removed = sum(r.verdict is Verdict.REMOVED for r in proofs)
+    note = f" ({removed} because the file was removed: check those by hand)" if removed else ""
+    typer.echo(f"{fixed} of {len(proofs)} findings fixed{note}; wrote {out}")
+    if fixed != len(proofs):
+        raise typer.Exit(1)
+
+
+@app.command()
 def schema(
     out: Annotated[Path, typer.Option("--out", "-o", help="Directory to write schemas to.")] = Path(
         "schemas"

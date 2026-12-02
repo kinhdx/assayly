@@ -59,3 +59,24 @@ versioning: [SemVer](https://semver.org/).
   target with telemetry, sharing and remote generation disabled. Run configuration validation
   errors no longer repeat input values (an invalid tenant id or path is still named), and YAML
   syntax errors give only the line and column.
+- Proof tests: for confirmed findings of `app.supabase-rls` (tables without RLS) and `ai.mcp-config`
+  (literal credentials, unpinned packages, plain-HTTP servers, Gemini `trust`), the run writes a
+  standalone `unittest` file that fails while the finding is present, runs it once in an isolated
+  interpreter, and records the outcome in `findings.json` (`proof_tests`) and SARIF. New command
+  `assayly verify <run dir> --target <project>` re-runs them after a fix, counting only tests that
+  failed on the audited target and refusing edited test files, and writes `proof-results.json`.
+  `findings.json` schema: `proof_tests[].sha256`. See `docs/proof-tests.md`.
+
+### Fixed
+- `app.supabase-rls`: a `drop table` statement with a long run of spaces inside a quoted name took
+  quadratic time (tens of seconds for 32 KB); so did a long run of `$` characters, many statements in
+  one file (line counting), dynamic SQL next to many tables, and many renames or drops of tables
+  with many policies. Messages list at most five places of doubt. A `search_path` change and a
+  temporary table of the same name make later unqualified statements uncertain (also in later
+  files), `AS RESTRICTIVE` policies are not reported as opening every row, and `(((true)))` is
+  recognised as always true.
+- `ai.mcp-config`: quadratic time on a long dotted argument, on escaped quotes, on thousands of
+  servers or literal credentials in one file, on long Gemini allow/exclude lists, and on thousands of
+  `NAME=value` prefixes in one command; line lookups are now bounded per file. Credentials in a
+  package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
+  such as `-i` no longer hide the program.

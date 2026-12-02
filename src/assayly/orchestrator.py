@@ -16,12 +16,17 @@ from assayly.models import (
     CheckOutcome,
     CheckResult,
     Finding,
+    FindingStatus,
     Inventory,
     Project,
+    ProofTest,
     Report,
+    Severity,
     Target,
     ToolInfo,
 )
+from assayly.proofs import FRAMEWORK, TEMPLATES, ProofSpec, facts_problem, file_name, render
+from assayly.proofs.run import Outcome, digest, run_proofs
 from assayly.reporters import JsonReporter, Reporter, SarifReporter
 from assayly.runner import Runner
 from assayly.storage import Storage
@@ -31,8 +36,11 @@ OUTPUT_IN_TARGET_NOTE = (
     "The output directory is inside the target; later runs may analyse earlier audit outputs."
 )
 
+MAX_PROOF_TESTS = 200  # per run, the most severe findings first; the rest get none
+_SEVERITY_RANK = [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO]
+
 Clock = Callable[[], datetime]
-_Outcome = tuple[CheckResult, list[Finding], list[Inventory]]
+_Outcome = tuple[CheckResult, list[Finding], list[Inventory], list[ProofSpec]]
 RunIdFactory = Callable[[], str]
 
 
@@ -77,13 +85,18 @@ def run_audit(
     results: list[CheckResult] = []
     findings: list[Finding] = []
     inventories: list[Inventory] = []
+    proofs: list[ProofSpec] = []
     for check in selected:
-        result, produced, listed = _run_check(
+        result, produced, listed, proved = _run_check(
             check, config, runner, run_id, {f.id for f in findings}
         )
         results.append(result)
         findings.extend(produced)
         inventories.extend(listed)
+        proofs.extend(proved)
+    severity = {f.id: f.severity for f in findings}
+    proofs.sort(key=lambda spec: _SEVERITY_RANK.index(severity[spec.finding_id]))
+    proof_tests, proof_artifacts = _proof_tests(config, runner, storage, run_id, proofs, run_notes)
 
     run = AuditRun(
         tenant_id=config.tenant_id,
@@ -107,8 +120,9 @@ def run_audit(
         run=run,
         findings=findings,
         inventories=inventories,
+        proof_tests=proof_tests,
     )
-    artifacts = [
+    artifacts = proof_artifacts + [
         storage.write_artifact(config.tenant_id, run_id, reporter.filename, reporter.render(report))
         for reporter in (default_reporters() if reporters is None else reporters)
     ]
@@ -130,7 +144,7 @@ def _run_check(
         result = CheckResult(
             check_id=check.id, outcome=CheckOutcome.SKIPPED, message=message, tools=tools or []
         )
-        return result, [], []
+        return result, [], [], []
 
     if check.needs_network and not config.allow_network:
         return skipped("Needs network access; enable allow_network to run it.")
@@ -159,6 +173,7 @@ def _run_check(
         produced = list(check.run(ctx))
         _validate(produced, check.id, config.tenant_id, run_id, taken_ids)
         listed = _validate_inventories(ctx.inventories, check.id, config.tenant_id, run_id)
+        proved = _validate_proofs(ctx.proofs, produced)
     except CheckSkipped as exc:
         return skipped(str(exc) or "Skipped by the check.", tool_list)
     except Exception as exc:  # one broken check must not abort the audit
@@ -171,6 +186,7 @@ def _run_check(
             ),
             [],
             [],
+            [],
         )
     outcome = CheckOutcome.FAILED if produced else CheckOutcome.PASSED
     return (
@@ -179,7 +195,101 @@ def _run_check(
         ),
         produced,
         listed,
+        proved,
     )
+
+
+def _validate_proofs(proofs: list[ProofSpec], findings: list[Finding]) -> list[ProofSpec]:
+    """Proofs must name a confirmed finding of this check and a known template (else a bug)."""
+    confirmed = {f.id for f in findings if f.status is FindingStatus.CONFIRMED}
+    for spec in proofs:
+        if not isinstance(spec, ProofSpec) or spec.finding_id not in confirmed:
+            raise ValueError("a proof test must belong to a confirmed finding of this check")
+        if spec.template not in TEMPLATES:
+            raise ValueError(f"unknown proof template {spec.template!r}")
+    return list(proofs)
+
+
+def _proof_tests(
+    config: RunConfig,
+    runner: Runner,
+    storage: Storage,
+    run_id: str,
+    specs: list[ProofSpec],
+    notes: list[str],
+) -> tuple[list[ProofTest], list[str]]:
+    """Write a test per proof spec, run them once against the target, record the outcomes.
+
+    A failure here (a full disk, a broken interpreter) costs the proof tests, never the audit.
+    """
+    try:
+        return _write_and_run_proofs(config, runner, storage, run_id, specs, notes)
+    except OSError as exc:  # the findings stand without their proof tests
+        notes.append(
+            f"Proof tests could not be written or run: {exc.strerror or type(exc).__name__}."
+        )
+        return [], []
+
+
+def _write_and_run_proofs(
+    config: RunConfig,
+    runner: Runner,
+    storage: Storage,
+    run_id: str,
+    specs: list[ProofSpec],
+    notes: list[str],
+) -> tuple[list[ProofTest], list[str]]:
+    # Facts come from the target (a very long table name, say): a spec that cannot hold them is
+    # dropped, and its finding stands without a proof test.
+    unusable = [spec for spec in specs if facts_problem(spec)]
+    if unusable:
+        notes.append(
+            f"{len(unusable)} finding(s) have no proof test: their details are too large or not "
+            f"JSON ({', '.join(spec.finding_id for spec in unusable[:10])})."
+        )
+        specs = [spec for spec in specs if not facts_problem(spec)]
+    if len(specs) > MAX_PROOF_TESTS:
+        notes.append(
+            f"{len(specs)} findings have proof tests; only the first {MAX_PROOF_TESTS} were "
+            f"written, the other {len(specs) - MAX_PROOF_TESTS} findings have none."
+        )
+        specs = specs[:MAX_PROOF_TESTS]
+    names = [file_name(n, spec.template) for n, spec in enumerate(specs, 1)]
+    sources = {name: render(spec) for name, spec in zip(names, specs, strict=True)}
+    budget = config.tool_timeout_seconds
+    outcomes = run_proofs(sources, config.target, runner, budget, total=budget)
+    artifacts = [
+        storage.write_artifact(config.tenant_id, run_id, name, source.encode("utf-8"))
+        for name, source in sources.items()
+    ]
+    tests: list[ProofTest] = []
+    errors: list[str] = []
+    for name, spec in zip(names, specs, strict=True):
+        outcome = outcomes[name]
+        if outcome is Outcome.PASSED:
+            notes.append(
+                f"Proof test {name} passes on the audited target, so it does not prove finding "
+                f"{spec.finding_id}; the finding stands, the test is wrong."
+            )
+        elif outcome is Outcome.ERROR:
+            errors.append(name)
+        tests.append(
+            ProofTest(
+                tenant_id=config.tenant_id,
+                run_id=run_id,
+                finding_id=spec.finding_id,
+                framework=FRAMEWORK,
+                path=name,
+                fails_before_fix={Outcome.FAILED: True, Outcome.PASSED: False}.get(outcome),
+                sha256=digest(sources[name]),
+            )
+        )
+    if errors:
+        notes.append(
+            f"{len(errors)} proof test(s) could not be run or ended in an error, so they were not "
+            f"confirmed to fail: {', '.join(errors[:10])}{' ...' if len(errors) > 10 else ''}."
+        )
+    return tests, artifacts
 
 
 def _validate_inventories(

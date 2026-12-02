@@ -17,6 +17,7 @@ Claude Desktop and Cline have no project-level file; Zed is not read (project su
 
 from __future__ import annotations
 
+import bisect
 import json
 import re
 import tomllib
@@ -29,7 +30,7 @@ import yaml
 from pydantic import ValidationError
 
 from assayly.models import Location
-from assayly.packs.ai._jsonc import load_jsonc
+from assayly.packs.ai._jsonc import load_jsonc, strip_jsonc
 from assayly.packs.app._tools import iter_files
 
 
@@ -54,6 +55,9 @@ _CONTINUE_DIR = ("mcpServers", ".continue")
 _CONTINUE_SUFFIXES = {".yaml": "yaml", ".yml": "yaml", ".json": "json"}
 # Client configuration files are small; anything larger is not read.
 MAX_BYTES = 1_000_000
+MAX_LINE_LOOKUPS = 200  # line searches per file (server, credential and setting positions)
+# A whole JSON string (escapes kept), and the colon that makes it an object key.
+_JSON_STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"(\s*:)?')
 
 
 @dataclass
@@ -65,6 +69,62 @@ class ConfigFile:
     data: Any = None
     servers: list[RawServer] = field(default_factory=list)
     error: str | None = None
+    _lines: list[int] | None = field(default=None, repr=False)  # offsets where lines start
+    _keys: dict[str, int] | None = field(default=None, repr=False)
+    _lookups_left: int = field(default=MAX_LINE_LOOKUPS, repr=False)
+    cache: dict[str, Any] = field(default_factory=dict, repr=False)  # derived once per file
+
+    def line_of(self, pattern: str, after: int | None = None) -> int | None:
+        """1-based number of the first line matching ``pattern`` at or after line ``after``.
+
+        Patterns use spaces and tabs, never ``\\s``, so a match cannot run over a line break
+        and each lookup is one pass. Each file gets a fixed number of lookups: past that,
+        positions are left unknown, so a file of many thousand servers stays cheap to read.
+        """
+        if self._lookups_left <= 0:
+            return None
+        self._lookups_left -= 1
+        starts = self._line_starts()
+        if after is not None and after > len(starts):
+            return None
+        regex = re.compile(pattern, re.MULTILINE)
+        pos = starts[after - 1] if after else 0
+        while (match := regex.search(self.text, pos)) is not None:
+            if "\n" not in match.group(0):
+                return bisect.bisect_right(starts, match.start())
+            # The match runs over a line break: resume on the next line, once per line.
+            nxt = self.text.find("\n", match.start())
+            if nxt == -1:
+                return None
+            pos = nxt + 1
+        return None
+
+    def key_line(self, key: str) -> int | None:
+        """The first line holding the JSON key ``"key":``, from one pass over the file.
+
+        Comments are removed first (keeping line breaks), and each string is read once, so
+        escaped quotes cannot make the pass quadratic.
+        """
+        if self._keys is None:
+            self._keys = {}
+            try:
+                text = strip_jsonc(self.text)
+            except ValueError:
+                text = self.text
+            line, last = 1, 0
+            for match in _JSON_STRING.finditer(text):
+                if match.group(2) is None:
+                    continue
+                line += text.count("\n", last, match.start())
+                last = match.start()
+                self._keys.setdefault(match.group(1), line)
+        return self._keys.get(key)
+
+    def _line_starts(self) -> list[int]:
+        if self._lines is None:
+            # line breaks are "\n" only: splitlines() also breaks at characters editors ignore
+            self._lines = [0, *(m.end() for m in re.finditer("\n", self.text))]
+        return self._lines
 
 
 @dataclass(frozen=True)
@@ -170,22 +230,16 @@ def server_line(config: ConfigFile, name: str) -> int | None:
     """The line that names the server, found textually (parsers do not keep positions)."""
     quoted = re.escape(name)
     if config.source.syntax == "toml":
-        pattern = rf"^\s*\[\s*mcp_servers\s*\.\s*(?:{quoted}|\"{quoted}\"|'{quoted}')\s*\]"
+        pattern = (
+            rf"^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*(?:{quoted}|\"{quoted}\"|'{quoted}')[ \t]*\]"
+        )
     elif config.source.syntax == "yaml":
         # Entries of the list under mcpServers (the block itself may also have a name).
-        start = line_of(config.text, r"^\s*mcpServers\s*:")
-        pattern = rf"^\s*(?:-\s*)?name\s*:\s*[\"']?{quoted}[\"']?(?:\s+#.*)?\s*$"
-        return line_of(config.text, pattern, after=start)
+        if "yaml-start" not in config.cache:  # looked up once per file, not once per server
+            config.cache["yaml-start"] = config.line_of(r"^[ \t]*mcpServers[ \t]*:")
+        start = config.cache["yaml-start"]
+        pattern = rf"^[ \t]*(?:-[ \t]*)?name[ \t]*:[ \t]*[\"']?{quoted}[\"']?(?:[ \t]+#.*)?[ \t]*$"
+        return config.line_of(pattern, after=start)
     else:
-        pattern = rf"\"{quoted}\"\s*:"
-    return line_of(config.text, pattern)
-
-
-def line_of(text: str, pattern: str, after: int | None = None) -> int | None:
-    """1-based number of the first line matching ``pattern`` at or after line ``after``."""
-    regex = re.compile(pattern)
-    # split on newlines only: splitlines() also breaks at characters editors do not count.
-    for number, line in enumerate(text.split("\n"), 1):
-        if (after is None or number >= after) and regex.search(line):
-            return number
-    return None
+        return config.key_line(name)
+    return config.line_of(pattern)

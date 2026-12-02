@@ -7,7 +7,15 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import quote
 
-from assayly.models import REVIEW_RULE_SUFFIX, Finding, FindingStatus, Location, Report, Severity
+from assayly.models import (
+    REVIEW_RULE_SUFFIX,
+    Finding,
+    FindingStatus,
+    Location,
+    ProofTest,
+    Report,
+    Severity,
+)
 
 SARIF_VERSION = "2.1.0"
 SARIF_SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -74,6 +82,7 @@ def sarif_rule_id(finding: Finding) -> str:
 
 
 def _sarif_run(report: Report, tool: str, version: str, findings: list[Finding]) -> dict[str, Any]:
+    proofs = {test.finding_id: test for test in report.proof_tests}
     rule_index: dict[str, int] = {}
     rules: list[dict[str, Any]] = []
     for finding in findings:
@@ -95,7 +104,7 @@ def _sarif_run(report: Report, tool: str, version: str, findings: list[Finding])
         "originalUriBaseIds": {
             "TARGETROOT": {"description": {"text": "Root of the audited target."}}
         },
-        "results": [_sarif_result(f, rule_index[sarif_rule_id(f)]) for f in findings],
+        "results": [_sarif_result(f, rule_index[sarif_rule_id(f)], proofs) for f in findings],
         "properties": {"tenantId": report.tenant_id, "runId": report.run_id},
     }
 
@@ -125,9 +134,11 @@ def _sarif_rule(finding: Finding, rule_id: str) -> dict[str, Any]:
     return rule
 
 
-def _sarif_result(finding: Finding, rule_index: int) -> dict[str, Any]:
+def _sarif_result(
+    finding: Finding, rule_index: int, proofs: dict[str, ProofTest]
+) -> dict[str, Any]:
     confirmed = finding.status is FindingStatus.CONFIRMED
-    return {
+    result: dict[str, Any] = {
         "ruleId": sarif_rule_id(finding),
         "ruleIndex": rule_index,
         "kind": "fail" if confirmed else "review",
@@ -151,6 +162,13 @@ def _sarif_result(finding: Finding, rule_index: int) -> dict[str, Any]:
             ],
         },
     }
+    if proof := proofs.get(finding.id):
+        result["properties"]["proofTest"] = {
+            "path": proof.path,
+            "framework": proof.framework,
+            "failsBeforeFix": proof.fails_before_fix,
+        }
+    return result
 
 
 def _result_locations(finding: Finding) -> list[Location]:

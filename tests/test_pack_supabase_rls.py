@@ -501,3 +501,192 @@ def test_explicit_disable_after_dynamic_sql_stays_confirmed(
 
     [finding] = _run(config, clock).findings
     assert finding.status is FindingStatus.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "x;" * 200_000,  # many statements: line numbers are counted in one pass
+        "$ " * 400_000,  # many dollar signs: tags are matched in place, not on slices
+        'drop table "' + " " * 40_000 + 'x";',  # long whitespace inside a quoted name
+        "create table t (i int);"
+        + "".join(f"create policy p{i} on t using (true);" for i in range(5_000))
+        + "drop table u;" * 5_000,  # drops do not scan every policy
+        "create table t (i int); alter table t disable row level security;"
+        + "do $$ begin execute 'alter table x enable row level security'; end $$;" * 5_000,
+    ],
+)
+def test_hostile_migrations_are_read_in_linear_time(
+    config: RunConfig, clock: Iterator[datetime], sql: str
+) -> None:
+    import time
+
+    _migrations(config.target, sql)
+
+    started = time.monotonic()
+    _run(config, clock)
+    assert time.monotonic() - started < 10
+
+
+def test_many_tables_and_doubts_keep_messages_short(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    sql = "".join(f"create table t{i} (i int);" for i in range(2_000))
+    sql += "select 'row level security';" * 2_000
+
+    _migrations(config.target, sql)
+    report = _run(config, clock)
+
+    assert len(report.findings) == 2_000
+    assert max(len(f.message) for f in report.findings) < 2_000
+
+
+def test_renaming_a_table_back_and_forth_is_linear(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    import time
+
+    sql = "create table t (i int);"
+    sql += "".join(f"create policy p{i} on t using (true);" for i in range(10_000))
+    sql += "alter table t rename to u; alter table u rename to t;" * 10_000
+    _migrations(config.target, sql)
+
+    started = time.monotonic()
+    report = _run(config, clock)
+    assert time.monotonic() - started < 10
+    assert sum(f.rule_id == "supabase-policy-allows-all-rows" for f in report.findings) == 10_000
+
+
+def test_a_search_path_change_carries_over_to_later_files(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create table profiles (id int); set search_path = private;",
+        "alter table profiles enable row level security;",
+    )
+
+    [finding] = _run(config, clock).findings
+    assert finding.rule_id == "supabase-table-without-rls"
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+
+
+def test_a_temporary_table_shadows_the_public_one(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create table items (id int); create temp table items (id int);"
+        " alter table items enable row level security;",
+    )
+
+    [finding] = _run(config, clock).findings
+    assert finding.rule_id == "supabase-table-without-rls"
+
+
+def test_restrictive_always_true_policies_open_no_rows(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create table t (id int); alter table t enable row level security;"
+        " create policy p on t as restrictive for select using (true);",
+    )
+
+    assert _run(config, clock).findings == []
+
+
+@pytest.mark.parametrize("clause", ["using (((true)))", "with check ( ( true ) )", "using(true)"])
+def test_always_true_clauses_in_any_parentheses(
+    config: RunConfig, clock: Iterator[datetime], clause: str
+) -> None:
+    _migrations(
+        config.target,
+        f"create table t (id int); alter table t enable row level security;"
+        f" create policy p on t {clause};",
+    )
+
+    [finding] = _run(config, clock).findings
+    assert finding.rule_id == "supabase-policy-allows-all-rows"
+
+
+@pytest.mark.parametrize("clause", ["using ((true) and owner = auth.uid())", "using (true or (x))"])
+def test_clauses_that_only_contain_true_are_not_always_true(
+    config: RunConfig, clock: Iterator[datetime], clause: str
+) -> None:
+    _migrations(
+        config.target,
+        f"create table t (id int); alter table t enable row level security;"
+        f" create policy p on t {clause};",
+    )
+
+    assert _run(config, clock).findings == []
+
+
+def test_restrictive_as_an_alias_does_not_hide_an_open_policy(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create table t (id int); alter table t enable row level security;"
+        " create policy p on t using (true)"
+        " with check (exists (select 1 from r as restrictive));",
+    )
+
+    [finding] = _run(config, clock).findings
+    assert finding.rule_id == "supabase-policy-allows-all-rows"
+
+
+def test_alter_policy_cannot_open_a_restrictive_policy(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create table t (id int); alter table t enable row level security;"
+        " create policy p on t as restrictive using (owner = auth.uid());",
+        "alter policy p on t using (true);",
+    )
+
+    assert _run(config, clock).findings == []
+
+
+def test_statements_a_temporary_table_may_capture_are_for_review(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create temp table items (id int) on commit drop;",
+        "create table items (id int); alter table items enable row level security;",
+    )
+
+    [finding] = _run(config, clock).findings
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+    assert "temporary table" in finding.message
+
+
+def test_restrictive_on_an_uncertain_name_does_not_close_the_public_policy(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create table t (id int); alter table t enable row level security;"
+        " set search_path = app, public;"
+        " create policy p on t as restrictive using (true);"
+        " alter policy p on public.t using (true);",
+    )
+
+    assert "supabase-policy-allows-all-rows" in {f.rule_id for f in _run(config, clock).findings}
+
+
+def test_a_renamed_temporary_table_keeps_shadowing(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _migrations(
+        config.target,
+        "create table x (id int); create temp table t (id int); alter table t rename to x;"
+        " alter table x enable row level security;",
+    )
+
+    [finding] = _run(config, clock).findings
+    assert finding.rule_id == "supabase-table-without-rls"
+    assert finding.status is FindingStatus.NEEDS_REVIEW

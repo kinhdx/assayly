@@ -74,8 +74,14 @@ python_version = "3.11"
 strict = true
 mypy_path = "src"
 packages = ["assayly"]
+# Proof test templates are standalone scripts with build-time imports of their shared parts.
+exclude = ["src/assayly/proofs/templates/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --cov=assayly --cov-report=term-missing"
 markers = ["tools: runs a real external analyser; skipped when it is not installed"]
+
+[tool.coverage.run]
+# Runs only in the isolated subprocess that executes proof tests; covered by tests/test_proofs.py.
+omit = ["*/assayly/proofs/driver.py"]

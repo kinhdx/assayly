@@ -20,6 +20,7 @@ No server is started and no variable is resolved.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import ClassVar
@@ -40,11 +41,11 @@ from assayly.models import (
     ToolInfo,
 )
 from assayly.packs.ai._mcp_entry import Entry, read_entry
+from assayly.packs.ai._mcp_reading import LOCAL_HOSTS
 from assayly.packs.ai._mcp_sources import (
     ConfigFile,
     RawServer,
     find_config_files,
-    line_of,
     read_config,
 )
 from assayly.packs.app._tools import cwe
@@ -54,7 +55,7 @@ TOOL = ToolInfo(name="assayly", version=__version__)
 LLM_TOP10 = ("OWASP LLM Top 10", "2025")
 AGENTIC_TOP10 = ("OWASP Agentic Top 10", "2026 (2025-12-09)")
 
-_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"}  # noqa: S104 (compared, not bound)
+_LOCAL_HOSTS = LOCAL_HOSTS
 
 
 def llm(number: int) -> Classification:
@@ -226,43 +227,59 @@ def _server_findings(ctx: CheckContext, server: Server) -> list[Finding]:
 
     for key, line in server.entry.secrets:
         location = _where(server, line)
+        finding = ctx.finding(
+            rule_id="mcp-literal-credential",
+            title="Credential written in an MCP configuration",
+            message=f"{label} sets {key!r} to a literal value. The file is part of the "
+            "project, so anyone who can read the project files has the credential.",
+            severity=Severity.HIGH,
+            tool=TOOL,
+            locations=[location],
+            evidence=[
+                ctx.evidence(
+                    "Credential-like setting with a literal value (value not stored).",
+                    location=location,
+                    snippet=f"{key}: [redacted]",
+                )
+            ],
+            classifications=[cwe(798), llm(2), asi(3)],
+            remediation="Reference an environment variable or input instead of the value "
+            "(for example `${env:NAME}` or `${NAME}`, depending on the client), and rotate "
+            "the credential.",
+        )
+        # Labels such as "URL credentials" or "X (URL query)" are not setting names.
+        plain_key = " (" not in key and not key.endswith("URL credentials")
         found.append(
-            ctx.finding(
-                rule_id="mcp-literal-credential",
-                title="Credential written in an MCP configuration",
-                message=f"{label} sets {key!r} to a literal value. The file is part of the "
-                "project, so anyone who can read the project files has the credential.",
-                severity=Severity.HIGH,
-                tool=TOOL,
-                locations=[location],
-                evidence=[
-                    ctx.evidence(
-                        "Credential-like setting with a literal value (value not stored).",
-                        location=location,
-                        snippet=f"{key}: [redacted]",
-                    )
-                ],
-                classifications=[cwe(798), llm(2), asi(3)],
-                remediation="Reference an environment variable or input instead of the value "
-                "(for example `${env:NAME}` or `${NAME}`, depending on the client), and rotate "
-                "the credential.",
-            )
+            _proved(ctx, finding, server, "mcp_credential_reference", key=key, when=plain_key)
         )
 
     if connector.package and connector.pinned is False:
+        if server.entry.executable == "docker":
+            kind = "docker"
+        else:
+            kind = "python" if server.entry.python_package else "npm"
+        finding = ctx.finding(
+            rule_id="mcp-unpinned-package",
+            title="MCP server package without a fixed version",
+            message=f"{label} runs {connector.package!r} through {connector.command} without "
+            "an exact version, so every start may fetch a different release.",
+            severity=Severity.MEDIUM,
+            tool=TOOL,
+            locations=[here],
+            evidence=[ctx.evidence("Package spec", location=here, snippet=connector.package)],
+            classifications=[cwe(829), llm(3), asi(4)],
+            remediation="Pin an exact version (for example `pkg@1.2.3`, `pkg==1.2.3`, or an "
+            "image digest) and update it deliberately.",
+        )
         found.append(
-            ctx.finding(
-                rule_id="mcp-unpinned-package",
-                title="MCP server package without a fixed version",
-                message=f"{label} runs {connector.package!r} through {connector.command} without "
-                "an exact version, so every start may fetch a different release.",
-                severity=Severity.MEDIUM,
-                tool=TOOL,
-                locations=[here],
-                evidence=[ctx.evidence("Package spec", location=here, snippet=connector.package)],
-                classifications=[cwe(829), llm(3), asi(4)],
-                remediation="Pin an exact version (for example `pkg@1.2.3`, `pkg==1.2.3`, or an "
-                "image digest) and update it deliberately.",
+            _proved(
+                ctx,
+                finding,
+                server,
+                "mcp_package_pinned",
+                package=server.entry.package_name,
+                kind=kind,
+                when=server.entry.package_name is not None,
             )
         )
 
@@ -274,53 +291,49 @@ def _server_findings(ctx: CheckContext, server: Server) -> list[Finding]:
         and connector.url_host
         and connector.url_host not in _LOCAL_HOSTS
     ):
-        found.append(
-            ctx.finding(
-                rule_id="mcp-plain-http",
-                title="Remote MCP server over plain HTTP",
-                message=f"{label} connects to {connector.url_host} without TLS; requests, "
-                "credentials and tool results can be read or changed in transit.",
-                severity=Severity.MEDIUM,
-                tool=TOOL,
-                locations=[here],
-                evidence=[
-                    ctx.evidence(
-                        "Server URL scheme and host",
-                        location=here,
-                        snippet=f"http://{connector.url_host}",
-                    )
-                ],
-                classifications=[cwe(319), asi(7)],
-                remediation="Use an https:// URL.",
-            )
+        finding = ctx.finding(
+            rule_id="mcp-plain-http",
+            title="Remote MCP server over plain HTTP",
+            message=f"{label} connects to {connector.url_host} without TLS; requests, "
+            "credentials and tool results can be read or changed in transit.",
+            severity=Severity.MEDIUM,
+            tool=TOOL,
+            locations=[here],
+            evidence=[
+                ctx.evidence(
+                    "Server URL scheme and host",
+                    location=here,
+                    snippet=f"http://{connector.url_host}",
+                )
+            ],
+            classifications=[cwe(319), asi(7)],
+            remediation="Use an https:// URL.",
         )
+        found.append(_proved(ctx, finding, server, "mcp_url_https", host=connector.url_host))
 
     entry = server.raw.entry
     if connector.client == "gemini-cli" and entry.get("trust") is True:
-        location = _where(
-            server, line_of(server.config.text, r"\"trust\"\s*:", after=server.raw.line)
+        location = _where(server, server.config.line_of(r"\"trust\"[ \t]*:", after=server.raw.line))
+        finding = ctx.finding(
+            rule_id="mcp-confirmations-skipped",
+            title="MCP server trusted without confirmations",
+            message=f"{label} sets `trust: true`, so Gemini CLI calls its tools without "
+            "asking for confirmation.",
+            severity=Severity.MEDIUM,
+            tool=TOOL,
+            locations=[location],
+            evidence=[ctx.evidence("Setting", location=location, snippet="trust: true")],
+            classifications=[llm(6), asi(2)],
+            remediation="Remove `trust`, or limit the server with `includeTools` to tools "
+            "that cannot change data or send it out.",
         )
-        found.append(
-            ctx.finding(
-                rule_id="mcp-confirmations-skipped",
-                title="MCP server trusted without confirmations",
-                message=f"{label} sets `trust: true`, so Gemini CLI calls its tools without "
-                "asking for confirmation.",
-                severity=Severity.MEDIUM,
-                tool=TOOL,
-                locations=[location],
-                evidence=[ctx.evidence("Setting", location=location, snippet="trust: true")],
-                classifications=[llm(6), asi(2)],
-                remediation="Remove `trust`, or limit the server with `includeTools` to tools "
-                "that cannot change data or send it out.",
-            )
-        )
+        found.append(_proved(ctx, finding, server, "mcp_trust_removed"))
 
     for helper in ("headersHelper", "http_headers_helper"):
         value = entry.get(helper)
         if isinstance(value, str) and value.strip():
             location = _where(
-                server, line_of(server.config.text, re.escape(helper), after=server.raw.line)
+                server, server.config.line_of(re.escape(helper), after=server.raw.line)
             )
             found.append(
                 ctx.finding(
@@ -354,6 +367,44 @@ def _server_findings(ctx: CheckContext, server: Server) -> list[Finding]:
             )
         )
     return found
+
+
+def _proved(
+    ctx: CheckContext,
+    finding: Finding,
+    server: Server,
+    template: str,
+    *,
+    when: bool = True,
+    **facts: object,
+) -> Finding:
+    """Attach a proof test, when the server can be found again with the standard library.
+
+    YAML configurations (Continue) cannot be read without a YAML library, and list entries
+    without a unique name cannot be told apart once the list changes: those get no proof test.
+    """
+    config = server.config
+    if not when or config.source.syntax == "yaml":
+        return finding
+    servers = config.data.get(config.source.servers_key) if isinstance(config.data, dict) else None
+    if isinstance(servers, list):
+        if "name-counts" not in config.cache:  # counted once per file, not once per finding
+            names = [s.get("name") for s in servers if isinstance(s, dict)]
+            config.cache["name-counts"] = Counter(n for n in names if isinstance(n, str))
+        named = config.cache["name-counts"][server.raw.name] == 1
+    else:
+        named = isinstance(servers, dict)
+    if not named:
+        return finding
+    return ctx.add_proof(
+        finding,
+        template,
+        file=config.rel,
+        syntax=config.source.syntax,
+        servers_key=config.source.servers_key,
+        server=server.raw.name,
+        **facts,
+    )
 
 
 def _archived(ctx: CheckContext, server: Server) -> Finding:

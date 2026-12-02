@@ -837,6 +837,20 @@
           "title": "Run Id",
           "type": "string"
         },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Digest of the test file as written.",
+          "title": "Sha256"
+        },
         "tenant_id": {
           "title": "Tenant Id",
           "type": "string"

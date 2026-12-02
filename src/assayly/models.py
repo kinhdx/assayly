@@ -128,6 +128,9 @@ class ProofTest(_Model):
     framework: str
     path: RelativePath
     fails_before_fix: bool | None = None
+    sha256: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$", description="Digest of the test file as written."
+    )
 
 
 class Finding(_Model):

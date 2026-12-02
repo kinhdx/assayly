@@ -28,6 +28,7 @@ from assayly.models import (
     Severity,
     ToolInfo,
 )
+from assayly.proofs import ProofSpec
 from assayly.runner import ProcessResult, Runner
 
 ENTRY_POINT_GROUP = "assayly.checks"
@@ -50,6 +51,7 @@ class CheckContext:
     check_id: str
     tools: Mapping[str, ToolInfo] = field(default_factory=dict)
     inventories: list[Inventory] = field(default_factory=list)
+    proofs: list[ProofSpec] = field(default_factory=list)
     _counter: int = 0
 
     @property
@@ -86,6 +88,16 @@ class CheckContext:
     def add_inventory(self, inventory: Inventory) -> None:
         """Attach a structured inventory to the report (kept only if the check succeeds)."""
         self.inventories.append(inventory)
+
+    def add_proof(self, finding: Finding, template: str, **facts: object) -> Finding:
+        """Ask for a proof test of a confirmed finding; returns the finding for chaining.
+
+        ``template`` names a test in ``assayly.proofs``; ``facts`` are the JSON values it reads.
+        Ignored for findings that are not confirmed (there is nothing to prove).
+        """
+        if finding.status is FindingStatus.CONFIRMED:
+            self.proofs.append(ProofSpec(finding.id, template, dict(facts)))
+        return finding
 
     def finding(
         self,

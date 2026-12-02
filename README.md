@@ -35,6 +35,7 @@ uv run assayly doctor   # shows which optional analysers are installed
 ```bash
 uv run assayly run path/to/target                 # writes runs/<tenant>/<run-id>/findings.{json,sarif}
 uv run assayly run path/to/target -c assayly.yaml # settings from a YAML run configuration
+uv run assayly verify runs/<tenant>/<run-id> -t path/to/target  # re-run proof tests after fixing
 uv run assayly schema --out schemas               # export the findings JSON Schema
 ```
 
@@ -47,6 +48,15 @@ In SARIF, findings without evidence are emitted as `kind: review` / `level: none
 `<rule>/needs-review` rule with no `security-severity`; evidence snippets stay in `findings.json` only.
 
 Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, promptfoo.
+
+### Proof tests
+
+For supported confirmed findings (Supabase tables without RLS, and MCP credentials, unpinned
+packages, plain-HTTP servers and Gemini `trust` in JSON or TOML configurations; at most 200 per
+run), the run also writes a standalone
+`unittest` file that fails while the finding is present, runs it once (in an isolated interpreter)
+to confirm that, and lists it in `findings.json`. After fixing, `assayly verify` re-runs them:
+see [docs/proof-tests.md](docs/proof-tests.md).
 
 ### CI gating
 
@@ -97,7 +107,7 @@ provider you name.
 | Core | Finding schema (JSON Schema, versioned), plugin checks, run orchestrator, JSON and SARIF output |
 | App pack | Missing authz and security controls, secrets, dependency existence, database row-level security |
 | AI-system pack | Connector permission matrix, toxic data flows, automation overlap and cost, evaluation gaps |
-| Proof tests | Generated failing tests per finding (pytest, Playwright) |
+| Proof tests | Generated failing tests per finding (unittest, file-based; tests against a running app later) |
 | Reports | Scored rubric, prioritized fixes, risk register mapped to OWASP, evidence appendix |
 | Demo | Intentionally flawed sample app with a published audit and detection numbers |
 

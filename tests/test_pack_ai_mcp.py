@@ -744,3 +744,290 @@ def test_continue_names_with_comments_keep_their_line(
 def test_jsonc_rejects_malformed_comments(text: str) -> None:
     with pytest.raises(ValueError):
         load_jsonc(text)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {"mcpServers": {"x": {"command": "npx", "args": ["a." * 100_000]}}},
+        {"mcpServers": {f"s{i}": {"command": "node"} for i in range(20_000)}},
+        {
+            "mcpServers": {
+                f"s{i}": {"command": "node", "env": {"API_TOKEN": "abcdef" + str(i)}}
+                for i in range(10_000)
+            }
+        },
+        {"mcpServers": {"x": {"command": " ".join(["A=1"] * 100_000) + " npx pkg"}}},
+        {"mcpServers": {"x": {"command": "npx", "args": ["https://a/" + "[" * 200_000 + "@h"]}}},
+        {
+            "mcpServers": {
+                "x": {
+                    "command": "npx",
+                    "args": ["git+https://u:abcdef123456@" + "h" * 500_000 + "/r"],
+                }
+            }
+        },
+        {"mcpServers": {"x": {"command": "npx", "args": [",".join(["https://u:p@h/x"] * 50_000)]}}},
+    ],
+)
+def test_hostile_configs_are_read_in_linear_time(
+    config: RunConfig, clock: Iterator[datetime], document: dict[str, object]
+) -> None:
+    import time
+
+    _write(config.target, ".mcp.json", json.dumps(document))
+
+    started = time.monotonic()
+    _run(config, clock)
+    assert time.monotonic() - started < 15
+
+
+def test_package_url_credentials_never_reach_the_report_whatever_the_scheme(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    for spec in (f"1git+https://u:{SECRET}@h.example/p", f"x-https://u:{SECRET}@h.example/p"):
+        _write(
+            config.target,
+            ".mcp.json",
+            json.dumps({"mcpServers": {"s": {"command": "npx", "args": ["-y", spec]}}}),
+        )
+
+        report = _run(config, clock)
+
+        assert SECRET not in report.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"mcpServers":{"s":{"command":"' + '\\"' * 100_000 + '"}}}',
+        "{\n" + "\n" * 500_000 + '"mcpServers":{"s":{"command":"node","trust":true}}}',
+    ],
+)
+def test_hostile_json_text_is_read_in_linear_time(
+    config: RunConfig, clock: Iterator[datetime], text: str
+) -> None:
+    import time
+
+    _write(config.target, ".mcp.json", text)
+    _write(config.target, ".gemini/settings.json", text)
+
+    started = time.monotonic()
+    _run(config, clock)
+    assert time.monotonic() - started < 15
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "git+https://u:pa/" + SECRET + "@h.example/p",
+        "https://u:p?" + SECRET + "@h.example/x",
+        "https://u:p#" + SECRET + "@h.example/x",
+        "https://u:p://" + SECRET + "@h.example/p",
+    ],
+)
+def test_credentials_with_url_delimiters_never_reach_the_report(
+    config: RunConfig, clock: Iterator[datetime], spec: str
+) -> None:
+    _write(
+        config.target,
+        ".mcp.json",
+        json.dumps({"mcpServers": {"s": {"command": "npx", "args": ["-y", spec]}}}),
+    )
+
+    assert SECRET not in _run(config, clock).model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("rel", "text"),
+    [
+        (".codex/config.toml", "\n" * 300_000 + "[mcp_servers.s]\ncommand = 'npx'\n"),
+        (".continue/mcpServers/a.yaml", "mcpServers:\n" + "\n" * 300_000 + "  - name: s\n"),
+    ],
+)
+def test_blank_lines_do_not_make_line_lookups_quadratic(
+    config: RunConfig, clock: Iterator[datetime], rel: str, text: str
+) -> None:
+    import time
+
+    _write(config.target, rel, text)
+
+    started = time.monotonic()
+    report = _run(config, clock)
+    assert time.monotonic() - started < 10
+    [inventory] = report.inventories
+    marker = "[mcp_servers" if rel.endswith(".toml") else "- name"
+    expected = text.count("\n", 0, text.index(marker)) + 1
+    assert inventory.connectors[0].config.start_line == expected
+
+
+def test_yaml_server_lines_survive_trailing_comments_and_many_servers(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    servers = "".join(f"  - name: s{i}  # note\n\n    command: node\n" for i in range(150))
+    _write(config.target, ".continue/mcpServers/a.yaml", "mcpServers:\n" + servers)
+
+    [inventory] = _run(config, clock).inventories
+
+    lines = [c.config.start_line for c in inventory.connectors]
+    assert lines == [2 + 3 * i for i in range(150)]
+
+
+@pytest.mark.parametrize(
+    ("spec", "kept"),
+    [
+        ("git+https://github.com/org/repo@v1.0", "git+https://github.com/org/repo@v1.0"),
+        # After a port, "u:2024/x@h" and "host:2024/repo@ref" look alike: the reference is dropped.
+        ("git+https://host:8080/org/repo@v1.0", "git+https://v1.0"),
+        ("git+https://u:2024/" + SECRET + "@github.com/o/r", "git+https://github.com/o/r"),
+        ("https://[::1]/org/repo@v1", "https://[::1]/org/repo@v1"),
+        (
+            "git+https://u:" + SECRET + "@github.com/org/repo@v1.0",
+            "git+https://github.com/org/repo@v1.0",
+        ),
+    ],
+)
+def test_git_references_are_kept_while_credentials_go(
+    config: RunConfig, clock: Iterator[datetime], spec: str, kept: str
+) -> None:
+    _write(
+        config.target,
+        ".mcp.json",
+        json.dumps({"mcpServers": {"s": {"command": "uvx", "args": ["--from", spec, "tool"]}}}),
+    )
+
+    report = _run(config, clock)
+
+    [inventory] = report.inventories
+    assert inventory.connectors[0].package == kept
+    assert SECRET not in report.model_dump_json()
+
+
+_PORT_CASES = pytest.mark.parametrize(
+    ("spec", "credential"),
+    [
+        ("git+https://host.example:8080/org/repo@v1.0", False),
+        ("https://reg.example:8443/npm/@scope/pkg/-/pkg-1.0.0.tgz", False),
+        ("https://[::1]:8080/o/r@v1", False),
+        ("git+https://user:" + SECRET + "/b://c@host.example/r", True),
+        ("git+https://user:" + SECRET + "@host.example/r", True),
+        ("https://first.last:ab/" + SECRET + "@host.example/x", True),
+        ("git+ssh://git@github.com/o/a.git,https://user:" + SECRET + "@h2.example/y", True),
+    ],
+)
+
+
+def test_an_encoded_dot_after_localhost_is_not_a_local_host(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        ".mcp.json",
+        json.dumps({"mcpServers": {"s": {"url": "http://localhost%2eevil.example/mcp"}}}),
+    )
+
+    assert "mcp-plain-http" in {f.rule_id for f in _run(config, clock).findings}
+
+
+@pytest.mark.parametrize(
+    ("url", "plain"),
+    [
+        ("http://[2001:db8::1%$ETH]/mcp", True),
+        ("http://[2001:db8::1%25eth0]/mcp", True),
+        ("http://[::1%25eth0]/mcp", False),
+    ],
+)
+def test_an_ipv6_zone_id_does_not_change_the_host(
+    config: RunConfig, clock: Iterator[datetime], url: str, plain: bool
+) -> None:
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": {"s": {"url": url}}}))
+
+    found = [f for f in _run(config, clock).findings if f.rule_id == "mcp-plain-http"]
+
+    assert bool(found) is plain
+    assert all("%" not in f.message for f in found)
+
+
+@_PORT_CASES
+def test_a_port_before_a_path_is_not_reported_as_a_credential(
+    config: RunConfig, clock: Iterator[datetime], spec: str, credential: bool
+) -> None:
+    _write(
+        config.target,
+        ".mcp.json",
+        json.dumps({"mcpServers": {"s": {"command": "npx", "args": ["-y", spec]}}}),
+    )
+
+    report = _run(config, clock)
+
+    assert ("mcp-literal-credential" in {f.rule_id for f in report.findings}) is credential
+    assert SECRET not in report.model_dump_json()
+
+
+def test_continue_yaml_with_many_unpinned_servers_is_linear(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    import time
+
+    servers = "".join(
+        f"  - name: s{i}\n    command: npx\n    args: [pkg{i}]\n" for i in range(6_000)
+    )
+    _write(config.target, ".continue/mcpServers/a.yaml", "mcpServers:\n" + servers)
+
+    started = time.monotonic()
+    report = _run(config, clock)
+    assert time.monotonic() - started < 15
+    assert sum(f.rule_id == "mcp-unpinned-package" for f in report.findings) == 6_000
+
+
+def test_every_url_in_one_argument_loses_its_credentials(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    spec = f"git+https://h.example/x,https://u:{SECRET}@h2.example/y"
+    _write(
+        config.target,
+        ".mcp.json",
+        json.dumps({"mcpServers": {"s": {"command": "npx", "args": ["-y", spec]}}}),
+    )
+
+    assert SECRET not in _run(config, clock).model_dump_json()
+
+
+@pytest.mark.parametrize("command", ["env -i npx pkg", "env -u HOME --chdir=/x -- npx pkg"])
+def test_env_options_do_not_hide_the_program(
+    config: RunConfig, clock: Iterator[datetime], command: str
+) -> None:
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": {"s": {"command": command}}}))
+
+    assert "mcp-unpinned-package" in {f.rule_id for f in _run(config, clock).findings}
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "git+https://user:abc://" + SECRET + "@host.example/r",
+        "https://user:p@ss://" + SECRET + "@host.example/x",
+        "git+https://user:" + SECRET + "/b://c@host.example/r",
+        "https://us/er:" + SECRET + "@host.example/x",
+        "https://user://" + SECRET + "/x@host.example",
+        "https://[user:" + SECRET + "]/x@host.example",
+        "https://user:" + SECRET + "?x#y@host.example",
+        "https://[:a]/" + SECRET + "#@host.example",
+        "https://[::]" + SECRET + "/@host.example",
+        "git+ssh://git@github.com/o/a.git,https://user:" + SECRET + "@h2.example/y",
+        "https://[::1%" + SECRET + "]/x@host.example",
+    ],
+)
+def test_credentials_holding_a_scheme_never_reach_the_report(
+    config: RunConfig, clock: Iterator[datetime], spec: str
+) -> None:
+    _write(
+        config.target,
+        ".mcp.json",
+        json.dumps({"mcpServers": {"s": {"command": "npx", "args": ["-y", spec]}}}),
+    )
+
+    report = _run(config, clock)
+
+    assert SECRET not in report.model_dump_json()
+    assert "user" not in (report.inventories[0].connectors[0].package or "")
