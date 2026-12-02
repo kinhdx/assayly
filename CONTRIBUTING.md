@@ -68,6 +68,10 @@ debug-flag = "my_package.checks:DebugFlagCheck"
 A finding without evidence is reported as `needs_review`, never as confirmed. Raise `CheckSkipped("reason")`
 when the check cannot apply. Checks must not read the environment or the current directory.
 
+To place its findings in the report scorecard and risk register, a check declares `report_rules`
+(dimension and fix effort per rule) and `report_covers` (taxonomy items it looks for), usually from a
+`report-rules.yaml` next to it: see [docs/reports.md](docs/reports.md#how-checks-describe-their-rules).
+
 After changing domain models, regenerate the schema with `uv run assayly schema --out schemas` and bump
 `SCHEMA_VERSION` in `src/assayly/models.py` when the change is not backward compatible.
 

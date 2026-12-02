@@ -135,14 +135,15 @@ def test_no_checks_is_never_reported_as_clean(config: RunConfig, clock: Iterator
     assert NO_CHECKS_NOTE in outcome.report.run.notes
 
 
-def test_run_writes_json_sarif_and_markdown_artifacts(
+def test_run_writes_json_sarif_and_human_reports(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
     outcome = _run(config, clock, fake_checks.MarkerCheck())
 
     run_dir = config.output_dir / "t1" / "run-1"
-    assert outcome.artifacts == ["findings.json", "findings.sarif", "report.md"]
+    assert outcome.artifacts == ["findings.json", "findings.sarif", "report.md", "report.html"]
     assert (run_dir / "report.md").read_text(encoding="utf-8").startswith("# Audit report: ")
+    assert (run_dir / "report.html").read_text(encoding="utf-8").startswith("<!doctype html>")
     stored = Report.model_validate_json((run_dir / "findings.json").read_text(encoding="utf-8"))
     assert stored == outcome.report
     assert (

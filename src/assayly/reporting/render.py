@@ -12,13 +12,18 @@ from collections.abc import Callable
 from typing import Any
 
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PackageLoader, StrictUndefined
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from assayly.reporting.profile import Profile
 
 # Characters that can start inline markup, a link, raw HTML, a heading or a table cell.
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]<>#|~])")
-_LINE_START = re.compile(r"^(\d*)([-+=.)])")
+# Markers that open a block when a value starts a line (CommonMark): a bullet or an ordered
+# list item followed by a space, or a line made only of '-' or '=' (thematic break, setext).
+_BULLET = re.compile(r"^([ \t]*)([-+])(?=[ \t]|$)")
+_ORDERED = re.compile(r"^([ \t]*\d{1,9})([.)])(?=[ \t]|$)")
+_RULE_LINE = re.compile(r"^([ \t]*)([-=])(?=[-= \t]*$)")
+_CODE_INDENT = re.compile(r"^(?: {4,}| *\t[ \t]*)")
 # An "&" that would start a character reference; any other "&" is shown as itself.
 _ENTITY = re.compile(r"&(?=#?\w+;)")
 _CONTROL = re.compile("[\\x00-\\x1f\\x7f\\u2028\\u2029]+")
@@ -27,9 +32,17 @@ _CONTROL = re.compile("[\\x00-\\x1f\\x7f\\u2028\\u2029]+")
 def md_escape(text: str) -> str:
     """Text that renders as itself inside a Markdown paragraph or table cell, on one line."""
     text = _ENTITY.sub("&amp;", _CONTROL.sub(" ", text))
-    text = _MD_SPECIAL.sub(r"\\\1", text.strip())
-    # A value may open a list item or line: neutralise list, rule and setext markers there.
-    return _LINE_START.sub(r"\1\\\2", text)
+    # Four columns of leading blanks would start an indented code block at a line start.
+    text = _CODE_INDENT.sub(" ", text)
+    text = _MD_SPECIAL.sub(r"\\\1", text)
+    # A value may start a line: neutralise list, rule and setext markers there.
+    text = _RULE_LINE.sub(r"\1\\\2", _BULLET.sub(r"\1\\\2", text))
+    return _ORDERED.sub(r"\1\\\2", text)
+
+
+def html_escape(text: str) -> str:
+    """Text that renders as itself in HTML element content and quoted attribute values."""
+    return str(escape(_CONTROL.sub(" ", text)))
 
 
 def _finalize(escape: Callable[[str], str]) -> Callable[[Any], str]:

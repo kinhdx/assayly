@@ -22,6 +22,7 @@ from assayly.models import (
     RuleInfo,
     Severity,
 )
+from assayly.reporting.overrides import Overrides, ScoreOverride
 from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
 
 _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
@@ -72,10 +73,16 @@ class DimensionScore:
     checks_ran: tuple[str, ...]
     checks_not_ran: tuple[str, ...]
     incomplete: tuple[str, ...]  # checks that reported part of the target as not analysed
+    override: ScoreOverride | None = None  # the assessor's score and reason, if any
 
     @property
     def partial(self) -> bool:
         return bool(self.checks_not_ran or self.incomplete)
+
+    @property
+    def final(self) -> int | None:
+        """The score the report leads with: the assessor's when given, else the computed one."""
+        return self.override.score if self.override else self.score
 
 
 @dataclass(frozen=True)
@@ -142,11 +149,20 @@ class ReportView:
     proofs: dict[str, ProofTest] = field(default_factory=dict)
 
     @property
+    def undescribed_checks(self) -> tuple[str, ...]:
+        """Checks that ran but recorded no rule descriptions (a run made before reports had
+        them, or a check that declares none): their findings cannot be scored."""
+        return tuple(
+            c.check_id for c in self.report.run.checks if c.outcome in _RAN and not c.rules
+        )
+
+    @property
     def appendix_omitted(self) -> int:
         return len(self.report.findings) - len(self.appendix)
 
 
-def build_view(report: Report, profile: Profile) -> ReportView:
+def build_view(report: Report, profile: Profile, overrides: Overrides | None = None) -> ReportView:
+    """The report view; ``overrides`` must have been checked against ``profile``."""
     checks = report.run.checks
     resolver = RuleResolver(profile, checks)
     known_dimensions = {d.id for d in profile.dimensions}
@@ -183,7 +199,10 @@ def build_view(report: Report, profile: Profile) -> ReportView:
         profile=profile,
         totals=_totals(report.findings),
         scorecard=tuple(
-            _score(profile, dim, groups, resolver, outcome, incomplete)
+            replace(
+                _score(profile, dim, groups, resolver, outcome, incomplete),
+                override=overrides.scores.get(dim.id) if overrides else None,
+            )
             for dim in profile.dimensions
         ),
         top_fixes=tuple(confirmed[: profile.limits.top_fixes]),
@@ -366,6 +385,6 @@ def _finding_order(finding: Finding) -> tuple[int, int, str, int, str]:
         0 if finding.status is FindingStatus.CONFIRMED else 1,
         -finding.severity.rank,
         check,
-        int(number) if number.isdigit() else 0,
+        int(number) if number.isascii() and number.isdigit() and len(number) < 19 else 0,
         finding.id,
     )

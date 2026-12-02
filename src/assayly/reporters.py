@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import quote
@@ -16,6 +17,7 @@ from assayly.models import (
     Report,
     Severity,
 )
+from assayly.storage import Storage
 
 SARIF_VERSION = "2.1.0"
 SARIF_SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -38,6 +40,28 @@ _SECURITY_SEVERITY: dict[Severity, str] = {
     Severity.LOW: "3.0",
     Severity.INFO: "0.0",
 }
+
+
+def write_reports(
+    report: Report, reporters: Sequence[Reporter], storage: Storage
+) -> tuple[list[str], list[str]]:
+    """Render and store each report; returns (artifact references, render errors).
+
+    A reporter that fails to render (a custom template error) is skipped and reported, so the
+    others are still written. A storage error is not caught: the caller decides.
+    """
+    artifacts: list[str] = []
+    errors: list[str] = []
+    for reporter in reporters:
+        try:
+            content = reporter.render(report)
+        except Exception as exc:
+            errors.append(f"{reporter.filename} was not written: {type(exc).__name__}: {exc}")
+            continue
+        artifacts.append(
+            storage.write_artifact(report.tenant_id, report.run_id, reporter.filename, content)
+        )
+    return artifacts, errors
 
 
 class Reporter(Protocol):

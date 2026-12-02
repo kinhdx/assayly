@@ -59,6 +59,8 @@ class LocalStorage:
         fd = os.open(
             path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600
         )
+        if hasattr(os, "fchmod"):  # an existing file keeps its mode through O_CREAT
+            os.fchmod(fd, 0o600)
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
         return name

@@ -30,7 +30,7 @@ scoring:
   caps: {low: 4, medium: 3, high: 2, critical: 1}
   # This many confirmed findings of this severity give this score.
   floor: {severity: critical, count: 3, score: 0}
-  # Findings that need review never lower a score below this; they mark it "review pending".
+  # Findings that need review never lower a score below this, and never count as confirmed.
   review_cap: 4
 
 severity_weights: {critical: 4, high: 3, medium: 2, low: 1, info: 0}

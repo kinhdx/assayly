@@ -1,0 +1,163 @@
+# Reports
+
+`assayly run` writes two human reports next to `findings.json` and `findings.sarif`:
+
+- `report.md`: Markdown that pastes into a pull request, a ticket or a wiki;
+- `report.html`: one self-contained page (inline styles, no scripts, nothing fetched; a
+  Content-Security-Policy of `default-src 'none'` keeps it that way), readable offline and printable.
+
+Both are built only from the run's `findings.json` and a **report profile**, so
+`assayly report <run dir>` can render them again later, with another profile or with assessor score
+overrides, without re-running the checks. The profile a run used is not recorded in
+`findings.json`: pass the same `--report-profile` again (`assayly report` prints which profile it
+used). A run made with an older Assayly has no rule descriptions; the report then lists the checks
+that recorded none, and their findings are scored only where the profile maps their rules.
+
+## What a report contains
+
+| Section | Content |
+|---|---|
+| Header | Project, target, run id, times, Assayly version, whether network access was allowed, finding totals |
+| Scope and limits | What was read, whether network access was allowed (so checks could contact registries, advisory databases or an authorized endpoint), every check with its outcome, tools and message, run notes |
+| Scorecard | A 0-5 score per dimension with confirmed and to-review counts and coverage; assessor adjustments with their reasons; rules that inform no dimension |
+| Top fixes | Confirmed findings grouped per rule (30 vulnerable packages are one fix), ranked by severity x effort, with locations and the fix |
+| To review | Groups of findings that need a person to confirm or dismiss them; never counted as confirmed |
+| Roadmap | Every fix and review item in a 30, 60 or 90-day bucket |
+| Risk register | One row per item of each registered list (OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026 by default): findings, no finding, not fully analysed, or not covered by the checks that ran; other classifications (CWE, OWASP Top 10) with counts |
+| Coverage gaps | Parts of the target a check could not analyse |
+| Evidence appendix | Each finding with status, severity, rule, tool and version, message, evidence descriptions and locations, classifications and proof test; at most 200 by default |
+
+Code snippets are never copied into a report (a snippet may hold a secret); they stay in
+`findings.json`. A report never says "secure", "compliant" or "certified": a top score means that no
+issue was found by the checks that ran, and the report says so.
+
+## Scores
+
+Each dimension is scored from the confirmed findings mapped to it:
+
+- **not assessed** when no check that informs the dimension ran (skipped, errored, not installed);
+- otherwise the maximum (5), capped by the worst confirmed severity (low 4, medium 3, high 2,
+  critical 1), and 0 from three critical findings on;
+- findings to review cap it at 4, but never count as confirmed;
+- **partial** coverage when a check that informs it did not run or could not analyse every file.
+
+Every number above is a profile value. An assessor can replace a score with a reason; the report
+then leads with the assessor's score and shows the computed one beside it.
+
+## Report profile
+
+The shipped profile is
+[`src/assayly/reporting/data/profile.yaml`](../src/assayly/reporting/data/profile.yaml). A profile
+file given with `assayly run --report-profile <file>`, `report_profile` in the run configuration, or
+`assayly report --report-profile <file>` is merged over it: mappings merge key by key, lists and
+scalars replace. An invalid profile stops the command before any check runs (exit code 2).
+
+| Key | Meaning |
+|---|---|
+| `dimensions` | List of `{id, title, description}`. Replace the list to add, remove or rename dimensions. |
+| `scoring` | `max_score`; `caps` (worst confirmed severity -> highest score); `floor` (`{severity, count, score}`); `review_cap`. |
+| `severity_weights`, `effort_weights` | Priority of a fix = severity weight x effort weight (effort `S` hours, `M` days, `L` weeks). |
+| `default_effort` | Effort of a rule that nothing describes. |
+| `limits` | `top_fixes`, `review_items`, `locations_per_fix`, `appendix_findings`. |
+| `roadmap` | Ordered rules `{bucket, status?, severity?, effort?}`; a fix lands in the first rule whose given conditions all match. The last rule must have no conditions, so nothing drops out. |
+| `taxonomies` | Lists for the risk register: shipped ids (`owasp-llm-top10-2025`, `owasp-agentic-top10-2026`) or taxonomy files relative to the profile. |
+| `rules` | Extra rule mappings `{check?, match, dimension?, effort?, coverage_gap?}`; they win over what checks declare. Without `check`, an entry classifies findings but claims no coverage. |
+| `templates` | A directory, relative to the profile, whose `report.md.j2` / `report.html.j2` replace the shipped ones. |
+
+Example: a privacy dimension fed by a vendor check, a harsher high cap, and an internal list:
+
+```yaml
+dimensions:
+  - {id: security, title: Security}
+  - {id: privacy, title: Privacy, description: Personal data in logs, prompts and exports.}
+scoring:
+  caps: {high: 1}
+taxonomies: [owasp-llm-top10-2025, internal-controls.yaml]
+rules:
+  - {check: vendor.pii, match: pii-*, dimension: privacy, effort: S}
+```
+
+A taxonomy file names the list exactly as findings classify it:
+
+```yaml
+id: internal-controls
+name: Internal Controls        # Classification.taxonomy
+version: "2026.1"              # Classification.taxonomy_version
+source: https://wiki.example/controls
+read: "2026-12-02"
+items:
+  - {id: IC-01, title: Access reviews}
+```
+
+## How checks describe their rules
+
+A check may declare `report_rules` (a tuple of `RuleInfo`) and `report_covers` (a tuple of
+`Classification`, the taxonomy items it looks for). The built-in packs keep both as data in
+`report-rules.yaml` and load them with `declared_rules`:
+
+```python
+from assayly.checks import Check, declared_rules
+
+
+class MyCheck(Check):
+    id = "my.check"
+    title = "My check"
+    report_rules, report_covers = declared_rules("my_package", id)
+```
+
+```yaml
+# my_package/report-rules.yaml
+my.check:
+  rules:
+    - {match: my-check-unreadable, coverage_gap: true}
+    - {match: my-rule-*, dimension: security, effort: S}
+  covers:
+    - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM02:2025]}
+```
+
+`match` is a rule id, a prefix ending in `*`, or `*`; the first matching entry wins, so exact ids go
+first. Both are recorded on the check's result in `findings.json` (`rules`, `covers`), so a report
+can be rendered again later. A finding whose rule nothing describes is listed as not scored, never
+dropped. Claim a taxonomy item in `covers` only when the check always tests it.
+
+## Assessor overrides
+
+```yaml
+# overrides.yaml (one engagement)
+scores:
+  permissions:
+    score: 2
+    reason: The service-role key is shared with the support tool (interview, 2026-12-02).
+```
+
+```bash
+uv run assayly report runs/<tenant>/<run-id> --overrides overrides.yaml
+uv run assayly report runs/<tenant>/<run-id> --report-profile client.yaml --format html
+```
+
+Each override needs a known dimension, a score within the profile's scale and a non-empty reason.
+`assayly report` exits with 0 when every report was written, 1 when one failed to render (the others
+are still written), 2 when the run, profile or overrides cannot be used or a report cannot be
+stored. Reports are written like those of `assayly run` (owner-only files on POSIX).
+
+## Custom templates
+
+Templates are Jinja2 and receive one variable, `view` (see `assayly.reporting.view.ReportView`).
+Every `{{ value }}` is escaped by the environment for the output format (Markdown: inline markup,
+links, raw HTML, table pipes and block markers at the start of a value; HTML: element content and
+quoted attributes), so values from the target cannot change the document. `raw("...")` marks trusted
+literal markup. A macro's output is a plain string whose values are already escaped inside, so wrap
+the call in `raw(...)` (see `score_text` in the shipped HTML template). Filters that return markup
+(`safe`, `e`, `tojson`) and `raw(value)` bypass the escaping: never apply them to target data.
+Bare URLs in text are left as they are, so a Markdown viewer may turn them into links that show
+their full address. A template that does not
+compile stops the command before any check runs; one that fails while rendering is reported, and
+`findings.json` and SARIF are still written.
+
+## Limits
+
+- Scores summarise what the enabled checks can see. Several dimensions (reliability, governance,
+  maintainability) have few rules today, so they often read "not assessed" or rest on one check.
+- The register says "no finding" only for items a check that ran claims to cover; everything else
+  reads "not covered by the checks that ran".
+- Grouping is per rule and status; one group carries the title and fix of its most severe finding.

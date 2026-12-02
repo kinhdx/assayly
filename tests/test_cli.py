@@ -295,3 +295,89 @@ def test_run_keeps_findings_when_a_custom_template_fails(
     [run_dir] = list((out / "local").iterdir())
     assert (run_dir / "findings.json").is_file() and (run_dir / "findings.sarif").is_file()
     assert not (run_dir / "report.md").exists()
+
+
+def _audited(target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    _use_checks(monkeypatch, "MarkerCheck")
+    out = tmp_path / "out"
+    assert runner.invoke(app, ["run", str(target), "--out", str(out)]).exit_code == 0
+    [run_dir] = list((out / "local").iterdir())
+    return run_dir
+
+
+def test_report_regenerates_both_reports_with_overrides(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    (run_dir / "report.md").unlink()
+    overrides = tmp_path / "overrides.yaml"
+    overrides.write_text(
+        "scores: {security: {score: 4, reason: Compensating control seen.}}\n", encoding="utf-8"
+    )
+
+    result = runner.invoke(app, ["report", str(run_dir), "--overrides", str(overrides)])
+
+    assert result.exit_code == 0, result.output
+    for name in ("report.md", "report.html"):
+        assert "Compensating control seen." in (run_dir / name).read_text(encoding="utf-8")
+
+
+def test_report_writes_only_the_requested_format(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    (run_dir / "report.md").unlink()
+    (run_dir / "report.html").unlink()
+
+    result = runner.invoke(app, ["report", str(run_dir), "--format", "html"])
+
+    assert result.exit_code == 0, result.output
+    assert (run_dir / "report.html").is_file() and not (run_dir / "report.md").exists()
+
+
+@pytest.mark.parametrize(
+    "problem", ["no-findings", "invalid-findings", "other-run", "bad-overrides", "bad-profile"]
+)
+def test_report_rejects_unusable_inputs(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    args = ["report", str(run_dir)]
+    if problem == "no-findings":
+        (run_dir / "findings.json").unlink()
+    elif problem == "invalid-findings":
+        (run_dir / "findings.json").write_text('{"schema_version": 1}', encoding="utf-8")
+    elif problem == "other-run":
+        moved = run_dir.with_name("renamed-run")
+        run_dir.rename(moved)
+        args = ["report", str(moved)]
+    elif problem == "bad-overrides":
+        (tmp_path / "o.yaml").write_text("scores: {nope: {score: 1, reason: x}}\n", "utf-8")
+        args += ["--overrides", str(tmp_path / "o.yaml")]
+    else:
+        (tmp_path / "p.yaml").write_text("taxonomies: [missing]\n", "utf-8")
+        args += ["--report-profile", str(tmp_path / "p.yaml")]
+
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 2
+    assert "error" in result.output
+
+
+def test_report_exits_1_when_a_template_fails_but_writes_the_others(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    (run_dir / "report.html").unlink()
+    (tmp_path / "layouts").mkdir()
+    (tmp_path / "layouts" / "report.md.j2").write_text("{{ view.no_such }}\n", "utf-8")
+    (tmp_path / "p.yaml").write_text("templates: layouts\n", "utf-8")
+
+    result = runner.invoke(
+        app, ["report", str(run_dir), "--report-profile", str(tmp_path / "p.yaml")]
+    )
+
+    assert result.exit_code == 1
+    assert "report.md was not written" in result.output
+    assert (run_dir / "report.html").is_file()
+    assert "profile: " in result.output

@@ -1,0 +1,235 @@
+{#- HTML report. Every {{ value }} is HTML-escaped by the environment (element content and quoted
+    attributes); raw("...") marks trusted literal markup. A macro's output is already escaped
+    inside, so a call is wrapped in raw(...). The page loads nothing: inline styles,
+    no scripts, no external fonts, images or links. -#}
+{% set run = view.report.run %}
+{% set scoring = view.profile.scoring %}
+{% macro score_text(row) %}{% if row.final is none %}not assessed{% else %}{{ row.final }}/{{ scoring.max_score }}{% endif %}{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Audit report: {{ run.project.name }} / {{ run.target.name }}</title>
+<style>
+:root { --fg: #1d1f23; --muted: #5b6270; --bg: #ffffff; --line: #d9dde3; --panel: #f5f7f9;
+  --crit: #9b1c1c; --high: #c2410c; --med: #a16207; --low: #1d4ed8; --info: #4b5563; --ok: #15803d; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e6e8eb; --muted: #a3aab5; --bg: #15171a; --line: #2e333a; --panel: #1d2025;
+    --crit: #f87171; --high: #fb923c; --med: #facc15; --low: #93c5fd; --info: #9ca3af; --ok: #4ade80; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1040px; padding: 24px 16px 64px; color: var(--fg); background: var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+h1 { font-size: 1.6rem; margin: 0 0 12px; }
+h2 { font-size: 1.25rem; margin: 36px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+p, li { max-width: 78ch; }
+.muted { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { background: var(--panel); font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; }
+.sev { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;
+  border: 1px solid currentColor; }
+.sev-critical { color: var(--crit); } .sev-high { color: var(--high); } .sev-medium { color: var(--med); }
+.sev-low { color: var(--low); } .sev-info { color: var(--info); }
+.review { color: var(--muted); font-style: italic; }
+.score { font-weight: 700; white-space: nowrap; }
+.score-na { color: var(--muted); font-weight: 400; }
+.summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 0 0 8px; }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; }
+ol.fixes > li { margin-bottom: 12px; }
+.finding { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.finding h3 { margin: 0 0 4px; font-size: 1rem; }
+.finding ul { margin: 4px 0 0; padding-left: 20px; }
+@media print { body { max-width: none; } .finding { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Audit report: {{ run.project.name }} / {{ run.target.name }}</h1>
+<dl class="summary">
+<dt>Run</dt><dd><code>{{ run.run_id }}</code></dd>
+<dt>Target kind</dt><dd>{{ run.target.kind.value }}</dd>
+<dt>Started</dt><dd>{{ run.started_at.isoformat() }}</dd>
+<dt>Finished</dt><dd>{{ run.finished_at.isoformat() }}</dd>
+<dt>Assayly</dt><dd>{{ run.assayly_version }}</dd>
+<dt>Network allowed</dt><dd>{{ "yes" if run.allow_network else "no" }}</dd>
+<dt>Findings</dt><dd>{{ view.report.findings | length }} ({{ view.totals["confirmed"].values() | sum }} confirmed, {{ view.totals["needs_review"].values() | sum }} to review)</dd>
+</dl>
+
+<h2 id="scope">Scope and limits</h2>
+<p>This report lists what the checks below found in the target when the run was made. It covers only
+the rules these checks implement, and it is no guarantee that other issues are absent.
+{% if run.allow_network %}
+Network access was allowed for this run, so checks that need it could query package registries and
+advisory databases or send test prompts to the authorized endpoint named in the run configuration.
+{% else %}
+Network access was not allowed for this run: only the target's files were read, and no running
+system or third-party service was contacted.
+{% endif %}
+Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Check</th><th>Outcome</th><th>Tools</th><th>Note</th></tr></thead>
+<tbody>
+{% for check in run.checks %}
+<tr><td><code>{{ check.check_id }}</code></td><td>{{ check.outcome.value }}</td><td>{% for tool in check.tools %}{{ tool.name }} {{ tool.version }}{{ ", " if not loop.last }}{% endfor %}</td><td>{{ check.message }}</td></tr>
+{% else %}
+<tr><td colspan="4" class="muted">No checks ran.</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% if view.undescribed_checks %}
+<p>These checks ran but recorded no report metadata (a run made with an older Assayly, or a check
+that describes no rules), so their findings are scored only where the report profile maps them: {{ view.undescribed_checks | join(", ") }}.</p>
+{% endif %}
+{% if run.notes %}
+<p>Run notes:</p>
+<ul>
+{% for note in run.notes %}
+<li>{{ note }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+
+<h2 id="scorecard">Scorecard</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Dimension</th><th>Score</th><th>Confirmed</th><th>To review</th><th>Coverage</th></tr></thead>
+<tbody>
+{% for row in view.scorecard %}
+<tr>
+<td>{{ row.dimension.title }}{% if row.dimension.description %}<br><span class="muted">{{ row.dimension.description }}</span>{% endif %}</td>
+<td><span class="score{{ " score-na" if row.final is none }}">{{ raw(score_text(row) | trim) }}</span>{% if row.override %}<br><span class="muted">assessor; computed {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}</span>{% endif %}</td>
+<td>{{ row.confirmed }}</td>
+<td>{{ row.review }}</td>
+<td>{% if not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checks_ran | join(", ") }}{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+<p class="muted">A score is capped by the worst confirmed finding in the dimension:
+{% for severity, cap in scoring.caps.items() | sort(attribute="0.rank", reverse=True) %}{{ severity.value }} {{ cap }}{{ ", " if not loop.last }}{% endfor %}
+{%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
+Findings to review cap it at {{ scoring.review_cap }}. {{ scoring.max_score }}/{{ scoring.max_score }} means no issue was found by the
+checks that ran; it does not mean that none exists.</p>
+{% set adjusted = view.scorecard | selectattr("override") | list %}
+{% if adjusted %}
+<h3>Assessor adjustments</h3>
+<ul>
+{% for row in adjusted %}
+<li><strong>{{ row.dimension.title }}</strong>: {{ raw(score_text(row) | trim) }} instead of {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}. {{ row.override.reason }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if view.unscored %}
+<p>Not scored (these rules inform no dimension of this profile):</p>
+<ul>
+{% for group in view.unscored %}
+<li><code>{{ group.check_id }}: {{ group.rule_id }}</code> ({{ group.count }} {{ "confirmed" if group.status.value == "confirmed" else "to review" }})</li>
+{% endfor %}
+</ul>
+{% endif %}
+
+<h2 id="top-fixes">Top fixes</h2>
+{% if view.top_fixes %}
+<ol class="fixes">
+{% for group in view.top_fixes %}
+<li><strong>{{ group.title }}</strong> <span class="sev sev-{{ group.severity.value }}">{{ group.severity.value }}</span> effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}{{ ", " ~ group.dimension if group.dimension }}<br>
+<span class="muted">Rule <code>{{ group.check_id }}: {{ group.rule_id }}</code>. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.</span>
+{% if group.remediation %}<br>Fix: {{ group.remediation }}{% endif %}
+</li>
+{% endfor %}
+</ol>
+{% if view.confirmed_fix_count > view.top_fixes | length %}
+<p class="muted">{{ view.confirmed_fix_count - view.top_fixes | length }} more confirmed fixes are listed in the roadmap.</p>
+{% endif %}
+{% else %}
+<p>{{ "No top fixes selected; confirmed fixes are listed in the roadmap." if view.confirmed_fix_count else "No confirmed finding." }}</p>
+{% endif %}
+{% if view.review %}
+
+<h2 id="to-review">To review</h2>
+<p>These need a person to confirm or dismiss them; they are not confirmed findings.</p>
+<ul>
+{% for group in view.review %}
+<li class="review"><strong>{{ group.title }}</strong> ({{ group.severity.value }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}): <code>{{ group.check_id }}: {{ group.rule_id }}</code>. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.</li>
+{% endfor %}
+{% if view.review_count > view.review | length %}
+<li>and {{ view.review_count - view.review | length }} more groups in the evidence appendix.</li>
+{% endif %}
+</ul>
+{% endif %}
+
+<h2 id="roadmap">Roadmap</h2>
+{% for bucket, groups in view.roadmap %}
+<h3>{{ bucket }}</h3>
+<ul>
+{% for group in groups %}
+<li{{ raw(' class="review"') if group.status.value == "needs_review" }}>{{ "Review" if group.status.value == "needs_review" else "Fix" }}: {{ group.title }} <span class="sev sev-{{ group.severity.value }}">{{ group.severity.value }}</span> effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>Nothing to schedule.</p>
+{% endfor %}
+
+<h2 id="risk-register">Risk register</h2>
+{% for table in view.register %}
+<h3>{{ table.taxonomy.name }} {{ table.taxonomy.version }}</h3>
+<p class="muted">Source: {{ table.taxonomy.source }} (read {{ table.taxonomy.read }}).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<tbody>
+{% for row in table.rows %}
+<tr><td><code>{{ row.item.id }}</code></td><td>{{ row.item.title }}</td><td>{% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}<span class="muted">not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}</span>{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endfor %}
+{% if view.other_classifications %}
+<h3>Other classifications</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Taxonomy</th><th>Version</th><th>ID</th><th>Confirmed</th><th>To review</th></tr></thead>
+<tbody>
+{% for row in view.other_classifications %}
+<tr><td>{{ row.classification.taxonomy }}</td><td>{{ row.classification.taxonomy_version }}</td><td><code>{{ row.classification.id }}</code></td><td>{{ row.confirmed }}</td><td>{{ row.review }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% if view.coverage_gaps %}
+
+<h2 id="coverage-gaps">Coverage gaps</h2>
+<p>Parts of the target these checks could not analyse; findings there may be missing.</p>
+<ul>
+{% for group in view.coverage_gaps %}
+<li><code>{{ group.check_id }}</code>: {{ group.title }}. {{ group.locations | join(", ") }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+
+<h2 id="evidence">Evidence appendix</h2>
+<p class="muted">Code snippets are left out of this report; they are in findings.json.</p>
+{% for finding in view.appendix %}
+<section class="finding{{ " review" if finding.status.value != "confirmed" }}">
+<h3><code>{{ finding.id }}</code> {{ finding.title }}</h3>
+<div><span class="sev sev-{{ finding.severity.value }}">{{ finding.severity.value }}</span> {{ "confirmed" if finding.status.value == "confirmed" else "to review" }} · rule <code>{{ finding.rule_id }}</code> · {{ finding.tool.name }} {{ finding.tool.version }}</div>
+<ul>
+<li>{{ finding.message }}</li>
+{% for evidence in finding.evidence %}
+<li>Evidence: {{ evidence.description }}{% if evidence.location %} (<code>{{ evidence.location.path }}{{ ":" ~ evidence.location.start_line if evidence.location.start_line }}</code>){% endif %}</li>
+{% endfor %}
+{% if finding.classifications %}
+<li>Classified as: {% for c in finding.classifications %}{{ c.taxonomy }} {{ c.taxonomy_version }} {{ c.id }}{{ ", " if not loop.last }}{% endfor %}</li>
+{% endif %}
+{% if finding.id in view.proofs %}
+{% set proof = view.proofs[finding.id] %}
+<li>Proof test: <code>{{ proof.path }}</code> ({{ {True: "fails before the fix, as it should", False: "passes on the audited target, so it proves nothing", None: "could not be run"}[proof.fails_before_fix] }})</li>
+{% endif %}
+</ul>
+</section>
+{% endfor %}
+{% if view.appendix_omitted %}
+<p class="muted">{{ view.appendix_omitted }} more findings are in findings.json.</p>
+{% endif %}
+</body>
+</html>

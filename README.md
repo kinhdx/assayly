@@ -33,9 +33,10 @@ uv run assayly doctor   # shows which optional analysers are installed
 ## Usage
 
 ```bash
-uv run assayly run path/to/target                 # writes runs/<tenant>/<run-id>/findings.{json,sarif}, report.md
+uv run assayly run path/to/target                 # writes runs/<tenant>/<run-id>/findings.{json,sarif}, report.{md,html}
 uv run assayly run path/to/target -c assayly.yaml # settings from a YAML run configuration
 uv run assayly verify runs/<tenant>/<run-id> -t path/to/target  # re-run proof tests after fixing
+uv run assayly report runs/<tenant>/<run-id> --overrides scores.yaml  # render the reports again
 uv run assayly schema --out schemas               # export the findings JSON Schema
 ```
 
@@ -49,6 +50,15 @@ In SARIF, findings without evidence are emitted as `kind: review` / `level: none
 `<rule>/needs-review` rule with no `security-severity`; evidence snippets stay in `findings.json` only.
 
 Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, promptfoo.
+
+### Reports
+
+`report.md` and `report.html` (self-contained, nothing fetched) give the scope and limits, a 0-5
+score per dimension ("not assessed" when no check for it ran), the top fixes ranked by severity x
+effort, findings to review kept apart, a 30/60/90-day roadmap, a risk register for OWASP LLM Top 10
+2025 and OWASP Agentic Top 10 2026, and an evidence appendix without code snippets. Dimensions,
+scoring, buckets, taxonomies, rule mappings and templates come from a YAML report profile, and an
+assessor can replace a score with a reason: see [docs/reports.md](docs/reports.md).
 
 ### Proof tests
 

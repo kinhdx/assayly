@@ -27,8 +27,8 @@ from assayly.models import (
 )
 from assayly.proofs import FRAMEWORK, TEMPLATES, ProofSpec, facts_problem, file_name, render
 from assayly.proofs.run import Outcome, digest, run_proofs
-from assayly.reporters import JsonReporter, Reporter, SarifReporter
-from assayly.reporting import MarkdownReporter, Profile
+from assayly.reporters import JsonReporter, Reporter, SarifReporter, write_reports
+from assayly.reporting import Profile, human_reporters
 from assayly.runner import Runner
 from assayly.storage import Storage
 
@@ -63,8 +63,7 @@ class RunOutcome:
 
 def default_reporters(profile: Profile | None = None) -> list[Reporter]:
     """findings.json first, so the findings are kept whatever a later reporter does."""
-    human = MarkdownReporter() if profile is None else MarkdownReporter(profile=profile)
-    return [JsonReporter(), SarifReporter(), human]
+    return [JsonReporter(), SarifReporter(), *human_reporters(profile)]
 
 
 def run_audit(
@@ -127,18 +126,11 @@ def run_audit(
         inventories=inventories,
         proof_tests=proof_tests,
     )
-    artifacts = list(proof_artifacts)
-    errors: list[str] = []
-    for reporter in default_reporters() if reporters is None else reporters:
-        try:
-            content = reporter.render(report)
-        except Exception as exc:  # a custom template error must not lose the other outputs
-            errors.append(f"{reporter.filename} was not written: {type(exc).__name__}: {exc}")
-            continue
-        artifacts.append(
-            storage.write_artifact(config.tenant_id, run_id, reporter.filename, content)
-        )
-    return RunOutcome(report=report, artifacts=artifacts, report_errors=errors)
+    # A custom template error must not lose the other outputs.
+    written, errors = write_reports(
+        report, default_reporters() if reporters is None else reporters, storage
+    )
+    return RunOutcome(report=report, artifacts=proof_artifacts + written, report_errors=errors)
 
 
 def _select(config: RunConfig, checks: Mapping[str, Check], notes: list[str]) -> list[Check]:

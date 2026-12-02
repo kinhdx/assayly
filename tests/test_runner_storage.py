@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -163,3 +164,13 @@ def test_artifacts_are_private_to_the_owner(tmp_path: Path) -> None:
     run_dir = storage.run_dir("t1", "run-1")
     for path in (run_dir.parent, run_dir, run_dir / "sub", run_dir / "sub" / "findings.json"):
         assert path.stat().st_mode & 0o077 == 0, path
+
+
+@pytest.mark.skipif(not hasattr(os, "fchmod"), reason="POSIX file modes")
+def test_rewriting_an_artifact_makes_it_owner_only(tmp_path: Path) -> None:
+    storage = LocalStorage(tmp_path)
+    storage.write_artifact("t", "r", "report.md", b"one")
+    path = storage.artifact_path("t", "r", "report.md")
+    os.chmod(path, 0o644)
+    storage.write_artifact("t", "r", "report.md", b"two")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and path.read_bytes() == b"two"

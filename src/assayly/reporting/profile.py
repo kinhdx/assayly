@@ -159,7 +159,7 @@ def load_profile(path: Path | None = None) -> Profile:
     try:
         return Profile.model_validate(data)
     except ValidationError as exc:
-        raise ProfileError(f"invalid report profile: {exc}") from None
+        raise ProfileError(f"invalid report profile: {quiet(exc)}") from None
 
 
 def _taxonomy(name: str, base: Path | None) -> dict[str, Any]:
@@ -177,7 +177,14 @@ def _taxonomy(name: str, base: Path | None) -> dict[str, Any]:
     try:
         return Taxonomy.model_validate(data).model_dump()
     except ValidationError as exc:
-        raise ProfileError(f"invalid taxonomy {name!r}: {exc}") from None
+        raise ProfileError(f"invalid taxonomy {name!r}: {quiet(exc)}") from None
+
+
+def quiet(exc: ValidationError) -> str:
+    """Where and what failed, without echoing the input values."""
+    return "; ".join(
+        f"{'.'.join(str(p) for p in e['loc']) or '(top level)'}: {e['msg']}" for e in exc.errors()
+    )
 
 
 def _yaml(text: str, where: str) -> dict[str, Any]:

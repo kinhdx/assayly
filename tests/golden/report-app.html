@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Audit report: demo / shop</title>
+<style>
+:root { --fg: #1d1f23; --muted: #5b6270; --bg: #ffffff; --line: #d9dde3; --panel: #f5f7f9;
+  --crit: #9b1c1c; --high: #c2410c; --med: #a16207; --low: #1d4ed8; --info: #4b5563; --ok: #15803d; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e6e8eb; --muted: #a3aab5; --bg: #15171a; --line: #2e333a; --panel: #1d2025;
+    --crit: #f87171; --high: #fb923c; --med: #facc15; --low: #93c5fd; --info: #9ca3af; --ok: #4ade80; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1040px; padding: 24px 16px 64px; color: var(--fg); background: var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+h1 { font-size: 1.6rem; margin: 0 0 12px; }
+h2 { font-size: 1.25rem; margin: 36px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+p, li { max-width: 78ch; }
+.muted { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { background: var(--panel); font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; }
+.sev { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;
+  border: 1px solid currentColor; }
+.sev-critical { color: var(--crit); } .sev-high { color: var(--high); } .sev-medium { color: var(--med); }
+.sev-low { color: var(--low); } .sev-info { color: var(--info); }
+.review { color: var(--muted); font-style: italic; }
+.score { font-weight: 700; white-space: nowrap; }
+.score-na { color: var(--muted); font-weight: 400; }
+.summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 0 0 8px; }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; }
+ol.fixes > li { margin-bottom: 12px; }
+.finding { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.finding h3 { margin: 0 0 4px; font-size: 1rem; }
+.finding ul { margin: 4px 0 0; padding-left: 20px; }
+@media print { body { max-width: none; } .finding { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Audit report: demo / shop</h1>
+<dl class="summary">
+<dt>Run</dt><dd><code>r</code></dd>
+<dt>Target kind</dt><dd>app</dd>
+<dt>Started</dt><dd>2026-12-02T08:00:00+00:00</dd>
+<dt>Finished</dt><dd>2026-12-02T08:00:00+00:00</dd>
+<dt>Assayly</dt><dd>0.0.0</dd>
+<dt>Network allowed</dt><dd>no</dd>
+<dt>Findings</dt><dd>4 (3 confirmed, 1 to review)</dd>
+</dl>
+
+<h2 id="scope">Scope and limits</h2>
+<p>This report lists what the checks below found in the target when the run was made. It covers only
+the rules these checks implement, and it is no guarantee that other issues are absent.
+Network access was not allowed for this run: only the target's files were read, and no running
+system or third-party service was contacted.
+Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Check</th><th>Outcome</th><th>Tools</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td><code>x</code></td><td>failed</td><td></td><td></td></tr>
+<tr><td><code>y</code></td><td>skipped</td><td></td><td></td></tr>
+</tbody></table></div>
+
+<h2 id="scorecard">Scorecard</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Dimension</th><th>Score</th><th>Confirmed</th><th>To review</th><th>Coverage</th></tr></thead>
+<tbody>
+<tr>
+<td>Security<br><span class="muted">Secrets, vulnerable or unknown dependencies, unsafe network exposure, injection.</span></td>
+<td><span class="score">1/5</span></td>
+<td>2</td>
+<td>0</td>
+<td>partial: x could not analyse every file</td>
+</tr>
+<tr>
+<td>Permissions<br><span class="muted">Who and what may read, change or run things - data access rules, agent tools.</span></td>
+<td><span class="score score-na">not assessed</span></td>
+<td>0</td>
+<td>0</td>
+<td>no check for this dimension ran</td>
+</tr>
+<tr>
+<td>Cost<br><span class="muted">Scheduled model usage - frequency, model tier, overlapping jobs.</span></td>
+<td><span class="score score-na">not assessed</span></td>
+<td>0</td>
+<td>0</td>
+<td>no check for this dimension ran (y did not run)</td>
+</tr>
+<tr>
+<td>Reliability<br><span class="muted">Rate limits, pinned versions and other guards against unexpected change or load.</span></td>
+<td><span class="score score-na">not assessed</span></td>
+<td>0</td>
+<td>0</td>
+<td>no check for this dimension ran</td>
+</tr>
+<tr>
+<td>Eval coverage<br><span class="muted">Evaluations, datasets and CI runs for the code that calls models.</span></td>
+<td><span class="score">4/5</span></td>
+<td>0</td>
+<td>1</td>
+<td>partial: x could not analyse every file</td>
+</tr>
+<tr>
+<td>Governance<br><span class="muted">Versioned prompts, suppressed alerts and other traceability of decisions.</span></td>
+<td><span class="score score-na">not assessed</span></td>
+<td>0</td>
+<td>0</td>
+<td>no check for this dimension ran</td>
+</tr>
+<tr>
+<td>Maintainability<br><span class="muted">Maintained, current components.</span></td>
+<td><span class="score score-na">not assessed</span></td>
+<td>0</td>
+<td>0</td>
+<td>no check for this dimension ran</td>
+</tr>
+</tbody></table></div>
+<p class="muted">A score is capped by the worst confirmed finding in the dimension:
+critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
+Findings to review cap it at 4. 5/5 means no issue was found by the
+checks that ran; it does not mean that none exists.</p>
+
+<h2 id="top-fixes">Top fixes</h2>
+<ol class="fixes">
+<li><strong>Title of x-secret</strong> <span class="sev sev-critical">critical</span> effort S, security<br>
+<span class="muted">Rule <code>x: x-secret</code>. Where: src/app.py:1.</span>
+<br>Fix: Fix x-secret.</li>
+<li><strong>Title of x-cors</strong> <span class="sev sev-medium">medium</span> effort S, security<br>
+<span class="muted">Rule <code>x: x-cors</code>. Where: api/server.py:2.</span>
+<br>Fix: Fix x-cors.</li>
+</ol>
+
+<h2 id="to-review">To review</h2>
+<p>These need a person to confirm or dismiss them; they are not confirmed findings.</p>
+<ul>
+<li class="review"><strong>Title of eval-missing</strong> (medium): <code>x: eval-missing</code>. Where: src/app.py:3.</li>
+</ul>
+
+<h2 id="roadmap">Roadmap</h2>
+<h3>30 days</h3>
+<ul>
+<li>Fix: Title of x-secret <span class="sev sev-critical">critical</span> effort S</li>
+</ul>
+<h3>60 days</h3>
+<ul>
+<li>Fix: Title of x-cors <span class="sev sev-medium">medium</span> effort S</li>
+</ul>
+<h3>90 days</h3>
+<ul>
+<li class="review">Review: Title of eval-missing <span class="sev sev-medium">medium</span> effort L</li>
+</ul>
+
+<h2 id="risk-register">Risk register</h2>
+<h3>OWASP LLM Top 10 2025</h3>
+<p class="muted">Source: https://genai.owasp.org/llm-top-10/ (read 2026-12-02).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td><code>LLM01:2025</code></td><td>Prompt Injection</td><td>1 confirmed, 0 to review</td></tr>
+<tr><td><code>LLM02:2025</code></td><td>Sensitive Information Disclosure</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM03:2025</code></td><td>Supply Chain</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM04:2025</code></td><td>Data and Model Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM05:2025</code></td><td>Improper Output Handling</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM06:2025</code></td><td>Excessive Agency</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM07:2025</code></td><td>System Prompt Leakage</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM08:2025</code></td><td>Vector and Embedding Weaknesses</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM09:2025</code></td><td>Misinformation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM10:2025</code></td><td>Unbounded Consumption</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+</tbody></table></div>
+<h3>OWASP Agentic Top 10 2026 (2025-12-09)</h3>
+<p class="muted">Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026-12-02).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td><code>ASI01</code></td><td>Agent Goal Hijack</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI02</code></td><td>Tool Misuse and Exploitation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI03</code></td><td>Identity and Privilege Abuse</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI04</code></td><td>Agentic Supply Chain Vulnerabilities</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI05</code></td><td>Unexpected Code Execution (RCE)</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI06</code></td><td>Memory &amp; Context Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI07</code></td><td>Insecure Inter-Agent Communication</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI08</code></td><td>Cascading Failures</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI09</code></td><td>Human-Agent Trust Exploitation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI10</code></td><td>Rogue Agents</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+</tbody></table></div>
+
+<h2 id="coverage-gaps">Coverage gaps</h2>
+<p>Parts of the target these checks could not analyse; findings there may be missing.</p>
+<ul>
+<li><code>x</code>: Title of x-gap. broken.py:4</li>
+</ul>
+
+<h2 id="evidence">Evidence appendix</h2>
+<p class="muted">Code snippets are left out of this report; they are in findings.json.</p>
+<section class="finding">
+<h3><code>x/1</code> Title of x-secret</h3>
+<div><span class="sev sev-critical">critical</span> confirmed · rule <code>x-secret</code> · assayly 0.0.0</div>
+<ul>
+<li>Message of x-secret.</li>
+<li>Evidence: x-secret matched (<code>src/app.py:1</code>)</li>
+<li>Classified as: OWASP LLM Top 10 2025 LLM01:2025</li>
+<li>Proof test: <code>proof-1-x.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>x/2</code> Title of x-cors</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>x-cors</code> · assayly 0.0.0</div>
+<ul>
+<li>Message of x-cors.</li>
+<li>Evidence: x-cors matched (<code>api/server.py:2</code>)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>x/4</code> Title of x-gap</h3>
+<div><span class="sev sev-info">info</span> confirmed · rule <code>x-gap</code> · assayly 0.0.0</div>
+<ul>
+<li>Message of x-gap.</li>
+<li>Evidence: x-gap matched (<code>broken.py:4</code>)</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>x/3</code> Title of eval-missing</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>eval-missing</code> · assayly 0.0.0</div>
+<ul>
+<li>Message of eval-missing.</li>
+</ul>
+</section>
+</body>
+</html>

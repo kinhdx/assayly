@@ -6,6 +6,7 @@ CI action or worker can call the same functions without going through a shell.
 
 import os
 from collections.abc import Sequence
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -115,8 +116,8 @@ def run(
         ),
     ] = None,
 ) -> None:
-    """Audit TARGET and write findings.json, findings.sarif and report.md to a new run
-    directory."""
+    """Audit TARGET and write findings.json, findings.sarif, report.md and report.html to a new
+    run directory."""
     from assayly.checks import discover_checks
     from assayly.config import ConfigError, build_config, load_config_file
     from assayly.orchestrator import default_reporters, run_audit
@@ -290,6 +291,105 @@ def verify(
     note = f" ({removed} because the file was removed: check those by hand)" if removed else ""
     typer.echo(f"{fixed} of {len(proofs)} findings fixed{note}; wrote {out}")
     if fixed != len(proofs):
+        raise typer.Exit(1)
+
+
+class ReportFormat(StrEnum):
+    MD = "md"
+    HTML = "html"
+
+
+@app.command()
+def report(
+    run_dir: Annotated[Path, typer.Argument(help="Run directory holding findings.json.")],
+    report_profile: Annotated[
+        Path | None,
+        typer.Option(
+            "--report-profile",
+            exists=True,
+            dir_okay=False,
+            help="Report profile YAML merged over the shipped one.",
+        ),
+    ] = None,
+    overrides: Annotated[
+        Path | None,
+        typer.Option(
+            "--overrides",
+            exists=True,
+            dir_okay=False,
+            help="YAML of assessor scores per dimension, each with its reason.",
+        ),
+    ] = None,
+    formats: Annotated[
+        list[ReportFormat] | None,
+        typer.Option("--format", help="Report to write (repeatable) [default: md and html]."),
+    ] = None,
+) -> None:
+    """Render report.md and report.html again from a run's findings.json.
+
+    Use it to apply another report profile or assessor score overrides without re-running the
+    checks. The run's profile is not recorded: pass the same --report-profile again. Exit code 0
+    when every report was written, 1 when one failed to render (the others are still written),
+    2 when the run, profile or overrides cannot be used or a report cannot be stored.
+    """
+    from pydantic import ValidationError
+
+    from assayly.reporters import write_reports
+    from assayly.reporting import (
+        HtmlReporter,
+        MarkdownReporter,
+        ProfileError,
+        load_overrides,
+        load_profile,
+    )
+    from assayly.storage import LocalStorage
+
+    # The CLI is the only layer that reads the current directory.
+    run_path = run_dir.resolve()
+    source = run_path / "findings.json"
+    try:
+        document = Report.model_validate_json(source.read_bytes())
+    except (OSError, ValidationError) as exc:
+        typer.echo(f"error: cannot read {source} ({type(exc).__name__})", err=True)
+        raise typer.Exit(2) from None
+    # Reports go through Storage, like those of `assayly run` (owner-only files on POSIX).
+    storage = LocalStorage(run_path.parent.parent)
+    try:
+        if storage.run_dir(document.tenant_id, document.run_id) != run_path:
+            raise ValueError("run directory")
+    except ValueError:
+        typer.echo(
+            f"error: {source} belongs to run {document.run_id!r} of tenant "
+            f"{document.tenant_id!r}, not to this directory",
+            err=True,
+        )
+        raise typer.Exit(2) from None
+    if document.run.assayly_version != __version__:
+        typer.echo(
+            f"note: the run was made with Assayly {document.run.assayly_version}; checks that "
+            "recorded no report metadata are listed as such in the report",
+            err=True,
+        )
+    try:
+        profile = load_profile(report_profile.resolve() if report_profile else None)
+        adjusted = load_overrides(overrides.resolve(), profile) if overrides else None
+        builders = {ReportFormat.MD: MarkdownReporter, ReportFormat.HTML: HtmlReporter}
+        wanted = formats or list(ReportFormat)
+        reporters = [builders[f](profile, adjusted) for f in dict.fromkeys(wanted)]
+    except ProfileError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(f"profile: {report_profile.resolve() if report_profile else 'shipped default'}")
+    try:
+        written, errors = write_reports(document, reporters, storage)
+    except OSError as exc:
+        typer.echo(f"error: cannot write a report ({exc.strerror or type(exc).__name__})", err=True)
+        raise typer.Exit(2) from None
+    for name in written:
+        typer.echo(f"wrote {run_path / name}")
+    for problem in errors:
+        typer.echo(f"error: {problem}", err=True)
+    if errors:
         raise typer.Exit(1)
 
 

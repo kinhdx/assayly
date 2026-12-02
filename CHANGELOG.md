@@ -30,6 +30,11 @@ versioning: [SemVer](https://semver.org/).
   their rules for reports with the optional `report_rules` and `report_covers` attributes (third-party
   checks that already define attributes with these names must use these types), recorded as `rules` and
   `covers` on each check result in `findings.json`.
+- `report.html`: the same report as one self-contained page (inline styles, no scripts, nothing
+  fetched, a `default-src 'none'` Content-Security-Policy), written by `assayly run`.
+- `assayly report <run dir>` renders `report.md` and `report.html` again from `findings.json`, with
+  `--report-profile`, `--format md|html`, and `--overrides`: assessor scores per dimension, each with a
+  reason, shown next to the computed score. See `docs/reports.md`.
 - `assayly run --fail-on <severity>`: exit code 1 on confirmed findings at or above the severity, or when
   a check errored, failed to load or was requested but is not installed, for CI gating. `assayly doctor` also lists installed checks and what each needs.
 - App pack checks: `app.gitleaks` (hard-coded secrets, redacted), `app.osv` (vulnerable dependencies,

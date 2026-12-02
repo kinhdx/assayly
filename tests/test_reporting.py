@@ -27,7 +27,16 @@ from assayly.models import (
     Target,
     ToolInfo,
 )
-from assayly.reporting import MarkdownReporter, ProfileError, build_view, load_profile
+from assayly.reporting import (
+    HtmlReporter,
+    MarkdownReporter,
+    Overrides,
+    ProfileError,
+    TemplateReporter,
+    build_view,
+    load_overrides,
+    load_profile,
+)
 from assayly.reporting.render import md_escape
 from assayly.taxonomies import AGENTIC_TOP10, LLM_TOP10, asi, llm
 
@@ -337,7 +346,7 @@ def test_register_tells_findings_from_no_finding_from_not_covered() -> None:
 # Rendering
 
 
-def _render(report: Report, reporter: MarkdownReporter | None = None) -> str:
+def _render(report: Report, reporter: TemplateReporter | None = None) -> str:
     return (reporter or MarkdownReporter()).render(report).decode("utf-8")
 
 
@@ -497,20 +506,37 @@ def test_view_and_render_stay_fast_on_a_large_run() -> None:
     assert "19800 more findings are in findings.json." in text
 
 
-LINE_STARTS = ["1. notes", "- -", "    code", "+ x", "= y", "2) z", "# h", "> q"]
+MARKERS = {
+    "1. notes": "1\\. notes",
+    "2) z": "2\\) z",
+    "- -": "\\- -",
+    "+ x": "\\+ x",
+    "---": "\\---",
+    "===": "\\===",
+    "# h": "\\# h",
+    "> q": "\\> q",
+    " - x": " \\- x",
+    "  1. x": "  1\\. x",
+    "   ---": "   \\---",
+}
+NOT_MARKERS = ["2026-12-02", "0.0.0", "= y", "-5", "+1", "1.5x", "a - b"]
 
 
-@pytest.mark.parametrize("text", LINE_STARTS)
-def test_values_at_the_start_of_a_list_item_cannot_open_markup(text: str) -> None:
-    finding = _finding("x", "x-a", Severity.HIGH, title=text)
-    finding = finding.model_copy(update={"message": text})
+@pytest.mark.parametrize(("text", "expected"), MARKERS.items())
+def test_values_that_would_open_a_block_are_neutralised(text: str, expected: str) -> None:
+    assert md_escape(text) == expected
+
+
+@pytest.mark.parametrize("text", NOT_MARKERS)
+def test_text_that_opens_no_block_is_left_as_is(text: str) -> None:
+    assert md_escape(text) == text
+
+
+def test_values_never_start_a_line_in_the_shipped_template() -> None:
+    finding = _finding("x", "x-a", Severity.HIGH, title="1. notes")
+    finding = finding.model_copy(update={"message": "- -"})
     rendered = _render(_report([_check("x", rules=[SEC])], [finding]))
-    for line in rendered.splitlines():
-        for marker in ("- Message: ", "- Fix: ", "**"):
-            if marker in line:
-                rest = line.split(marker, 1)[1]
-                assert not re.match(r"(\d+[.)]|[-+=>#]|\s{2,})", rest), line
-    assert md_escape(text).replace("\\", "").lstrip() == text.strip()
+    assert "- Message: \\- -" in rendered and "**1\\. notes**" in rendered
 
 
 def test_a_profile_override_moves_coverage_with_the_rule(tmp_path: Path) -> None:
@@ -594,3 +620,138 @@ def test_rules_mapped_to_no_dimension_are_listed_as_not_scored() -> None:
     rule = RuleInfo(match="x-housekeeping", effort="S")
     report = _report([_check("x", rules=[rule])], [_finding("x", "x-housekeeping", n=1)])
     assert [g.rule_id for g in build_view(report, load_profile()).unscored] == ["x-housekeeping"]
+
+
+# HTML report and assessor overrides
+
+HTML_GOLDEN = Path(__file__).parent / "golden" / "report-app.html"
+
+
+def _html(report: Report, reporter: TemplateReporter | None = None) -> str:
+    return (reporter or HtmlReporter()).render(report).decode("utf-8")
+
+
+def test_html_report_matches_the_golden_file() -> None:
+    rendered = _html(_sample())
+    if not HTML_GOLDEN.exists():  # delete the file to regenerate it, then review and commit it
+        HTML_GOLDEN.write_text(rendered, encoding="utf-8", newline="\n")
+        pytest.fail(f"wrote {HTML_GOLDEN.name}; review it and run the tests again")
+    assert rendered == HTML_GOLDEN.read_text(encoding="utf-8")
+    assert _html(_sample()) == rendered
+
+
+def test_html_report_loads_nothing_and_claims_nothing() -> None:
+    for report in (_sample(), _report([], [])):
+        text = _html(report)
+        assert not re.search(r"(?i)<script|<link|<img|<iframe|\bsrc=|\bhref=|url\(|@import", text)
+        assert "default-src 'none'" in text
+        assert not BANNED.search(text), BANNED.search(text)
+        assert "KEY" not in text  # no snippets
+
+
+def test_hostile_values_are_escaped_in_html() -> None:
+    hostile = "<img src=x onerror=alert(1)> \"quoted\" 'single' & </td></table>"
+    finding = _finding("x", "x-hostile", Severity.HIGH, path="dir/<b>.py", title=hostile)
+    finding = finding.model_copy(update={"message": hostile, "remediation": hostile})
+    report = _report([_check("x", rules=[SEC])], [finding])
+    report = report.model_copy(update={"run": report.run.model_copy(update={"notes": [hostile]})})
+    text = _html(report)
+    assert "<img" not in text and "</td></table>" not in text and "<b>" not in text
+    assert "&lt;img src=x onerror=alert(1)&gt;" in text
+    assert "&#34;quoted&#34;" in text and "&#39;single&#39;" in text and "&amp; " in text
+
+
+def _overrides(text: str, tmp_path: Path) -> Overrides:
+    path = tmp_path / "overrides.yaml"
+    path.write_text(text, encoding="utf-8")
+    return load_overrides(path, load_profile())
+
+
+def test_assessor_overrides_lead_the_scorecard_and_keep_the_computed_score(
+    tmp_path: Path,
+) -> None:
+    overrides = _overrides(
+        "scores:\n"
+        "  security: {score: 3, reason: Key rotated during the engagement.}\n"
+        "  governance: {score: 2, reason: 'No change approval <for> prompts.'}\n",
+        tmp_path,
+    )
+    report = _sample()
+    rows = {r.dimension.id: r for r in build_view(report, load_profile(), overrides).scorecard}
+    assert (rows["security"].score, rows["security"].final) == (1, 3)
+    assert (rows["governance"].score, rows["governance"].final) == (None, 2)
+    md = MarkdownReporter(overrides=overrides).render(report).decode("utf-8")
+    assert "| Security | 3/5 (assessor; computed 1/5) |" in md
+    assert "- Governance: 2/5 instead of not assessed. No change approval \\<for\\> prompts." in md
+    html = HtmlReporter(overrides=overrides).render(report).decode("utf-8")
+    assert "assessor; computed 1/5" in html and "No change approval &lt;for&gt; prompts." in html
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("scores: {privacy: {score: 1, reason: x}}\n", "unknown dimension"),
+        ("scores: {security: {score: 9, reason: x}}\n", "above 5"),
+        ("scores: {security: {score: 2, reason: '  '}}\n", "reason must not be blank"),
+        ("scores: {security: {score: 2}}\n", "reason"),
+        ("scores: [\n", "invalid YAML"),
+    ],
+)
+def test_invalid_overrides_are_rejected(tmp_path: Path, content: str, message: str) -> None:
+    with pytest.raises(ProfileError, match=message):
+        _overrides(content, tmp_path)
+
+
+def test_checks_that_recorded_no_rule_descriptions_are_named() -> None:
+    report = _report([_check("old.check"), _check("x", rules=[SEC])], [])
+    assert build_view(report, load_profile()).undescribed_checks == ("old.check",)
+    for text in (_render(report), _html(report)):
+        assert "recorded no report metadata" in text and "old.check" in text
+
+
+@pytest.mark.parametrize("number", ["\u00b2", "9" * 5000])
+def test_unusual_finding_ids_do_not_break_the_appendix(number: str) -> None:
+    finding = _finding("x", "x-a").model_copy(update={"id": f"x/{number}"})
+    assert "x-a" in _render(_report([_check("x", rules=[SEC])], [finding]))
+
+
+def test_unchecked_overrides_are_rejected_by_the_reporter() -> None:
+    from assayly.reporting.overrides import ScoreOverride
+
+    overrides = Overrides(scores={"nope": ScoreOverride(score=1, reason="r")})
+    with pytest.raises(ProfileError, match="unknown dimension"):
+        MarkdownReporter(overrides=overrides)
+
+
+@pytest.mark.parametrize("score", ["'3'", "3.0", "true"])
+def test_override_scores_must_be_integers(tmp_path: Path, score: str) -> None:
+    with pytest.raises(ProfileError, match="score"):
+        _overrides(f"scores: {{security: {{score: {score}, reason: r}}}}\n", tmp_path)
+
+
+def test_validation_errors_do_not_echo_input_values(tmp_path: Path) -> None:
+    with pytest.raises(ProfileError) as caught:
+        _overrides("scores: {security: {score: 1, reason: r, token: hunter2-value}}\n", tmp_path)
+    assert "hunter2-value" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"), [("    code", " code"), ("\tx", " x"), ("  - y", "  \\- y")]
+)
+def test_leading_blanks_cannot_open_a_code_block(text: str, expected: str) -> None:
+    assert md_escape(text) == expected
+
+
+@pytest.mark.parametrize("content", ["false\n", "0\n", "[]\n"])
+def test_overrides_that_are_not_a_mapping_are_rejected(tmp_path: Path, content: str) -> None:
+    with pytest.raises(ProfileError):
+        _overrides(content, tmp_path)
+
+
+def test_no_top_fixes_selected_is_not_reported_as_no_finding(tmp_path: Path) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text("limits: {top_fixes: 0}\n", encoding="utf-8")
+    profile = load_profile(profile_file)
+    for reporter in (MarkdownReporter(profile), HtmlReporter(profile)):
+        text = reporter.render(_sample()).decode("utf-8")
+        assert "No top fixes selected" in text and "No confirmed finding." not in text

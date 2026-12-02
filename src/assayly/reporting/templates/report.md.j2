@@ -31,10 +31,15 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 | Check | Outcome | Tools | Note |
 |---|---|---|---|
 {% for check in run.checks %}
-| {{ check.check_id }} | {{ check.outcome.value }} | {{ check.tools | map(attribute="name") | join(", ") }} | {{ check.message }} |
+| {{ check.check_id }} | {{ check.outcome.value }} | {% for tool in check.tools %}{{ tool.name }} {{ tool.version }}{{ ", " if not loop.last }}{% endfor %} | {{ check.message }} |
 {% else %}
 | (none) | | | |
 {% endfor %}
+{% if view.undescribed_checks %}
+
+These checks ran but recorded no report metadata (a run made with an older Assayly, or a check
+that describes no rules), so their findings are scored only where the report profile maps them: {{ view.undescribed_checks | join(", ") }}.
+{% endif %}
 {% if run.notes %}
 
 Run notes:
@@ -49,7 +54,7 @@ Run notes:
 | Dimension | Score | Confirmed | To review | Coverage |
 |---|---|---|---|---|
 {% for row in view.scorecard %}
-| {{ row.dimension.title }} | {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }} | {{ row.confirmed }} | {{ row.review }} | {% if not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checks_ran | join(", ") }}{% endif %} |
+| {{ row.dimension.title }} | {{ "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }}{{ " (assessor; computed " ~ ("not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score) ~ ")" if row.override }} | {{ row.confirmed }} | {{ row.review }} | {% if not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checks_ran | join(", ") }}{% endif %} |
 {% endfor %}
 
 A score is capped by the worst confirmed finding in the dimension:
@@ -57,6 +62,15 @@ A score is capped by the worst confirmed finding in the dimension:
 {%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
 Findings to review cap it at {{ scoring.review_cap }}. {{ scoring.max_score }}/{{ scoring.max_score }} means no
 issue was found by the checks that ran; it does not mean that none exists.
+{% set adjusted = view.scorecard | selectattr("override") | list %}
+{% if adjusted %}
+
+Assessor adjustments:
+
+{% for row in adjusted %}
+- {{ row.dimension.title }}: {{ "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }} instead of {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}. {{ row.override.reason }}
+{% endfor %}
+{% endif %}
 {% if view.unscored %}
 
 Not scored (these rules inform no dimension of this profile):
@@ -74,7 +88,7 @@ Not scored (these rules inform no dimension of this profile):
    Fix: {{ group.remediation }}
 {% endif %}
 {% else %}
-No confirmed finding.
+{{ "No top fixes selected; confirmed fixes are listed in the roadmap." if view.confirmed_fix_count else "No confirmed finding." }}
 {% endfor %}
 {% if view.confirmed_fix_count > view.top_fixes | length %}
 

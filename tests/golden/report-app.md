@@ -4,9 +4,9 @@
 |---|---|
 | Run | r |
 | Target kind | app |
-| Started | 2026\-12-02T08:00:00+00:00 |
-| Finished | 2026\-12-02T08:00:00+00:00 |
-| Assayly | 0\.0.0 |
+| Started | 2026-12-02T08:00:00+00:00 |
+| Finished | 2026-12-02T08:00:00+00:00 |
+| Assayly | 0.0.0 |
 | Network allowed | no |
 | Findings | 4 (3 confirmed, 1 to review) |
 
@@ -36,7 +36,7 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 | Maintainability | not assessed | 0 | 0 | no check for this dimension ran |
 
 A score is capped by the worst confirmed finding in the dimension:
-critical 1,high 2,medium 3,low 4; 3 or more critical findings give 0.
+critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
 Findings to review cap it at 4. 5/5 means no
 issue was found by the checks that ran; it does not mean that none exists.
 
@@ -73,7 +73,7 @@ These need a person to confirm or dismiss them; they are not confirmed findings.
 
 ### OWASP LLM Top 10 2025
 
-Source: https://genai.owasp.org/llm-top-10/ (read 2026\-12-02).
+Source: https://genai.owasp.org/llm-top-10/ (read 2026-12-02).
 
 | ID | Risk | Status |
 |---|---|---|
@@ -90,7 +90,7 @@ Source: https://genai.owasp.org/llm-top-10/ (read 2026\-12-02).
 
 ### OWASP Agentic Top 10 2026 (2025-12-09)
 
-Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026\-12-02).
+Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026-12-02).
 
 | ID | Risk | Status |
 |---|---|---|
@@ -117,25 +117,25 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### x/1: Title of x-secret
 
-- Status: confirmed; severity critical; rule x-secret; tool assayly 0\.0.0
+- Status: confirmed; severity critical; rule x-secret; tool assayly 0.0.0
 - Message: Message of x-secret.
-- Evidence: x-secret matched(src/app.py:1)
+- Evidence: x-secret matched (src/app.py:1)
 - Classified as: OWASP LLM Top 10 2025 LLM01:2025
 - Proof test: proof-1-x.py (fails before the fix, as it should)
 
 ### x/2: Title of x-cors
 
-- Status: confirmed; severity medium; rule x-cors; tool assayly 0\.0.0
+- Status: confirmed; severity medium; rule x-cors; tool assayly 0.0.0
 - Message: Message of x-cors.
-- Evidence: x-cors matched(api/server.py:2)
+- Evidence: x-cors matched (api/server.py:2)
 
 ### x/4: Title of x-gap
 
-- Status: confirmed; severity info; rule x-gap; tool assayly 0\.0.0
+- Status: confirmed; severity info; rule x-gap; tool assayly 0.0.0
 - Message: Message of x-gap.
-- Evidence: x-gap matched(broken.py:4)
+- Evidence: x-gap matched (broken.py:4)
 
 ### x/3: Title of eval-missing
 
-- Status: to review; severity medium; rule eval-missing; tool assayly 0\.0.0
+- Status: to review; severity medium; rule eval-missing; tool assayly 0.0.0
 - Message: Message of eval-missing.
