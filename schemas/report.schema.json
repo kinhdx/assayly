@@ -322,6 +322,14 @@
           "title": "Check Id",
           "type": "string"
         },
+        "covers": {
+          "description": "Taxonomy items the check looks for.",
+          "items": {
+            "$ref": "#/$defs/Classification"
+          },
+          "title": "Covers",
+          "type": "array"
+        },
         "finding_count": {
           "default": 0,
           "minimum": 0,
@@ -342,6 +350,14 @@
         },
         "outcome": {
           "$ref": "#/$defs/CheckOutcome"
+        },
+        "rules": {
+          "description": "The check's rule descriptions, as it declares them.",
+          "items": {
+            "$ref": "#/$defs/RuleInfo"
+          },
+          "title": "Rules",
+          "type": "array"
         },
         "tools": {
           "items": {
@@ -864,6 +880,61 @@
         "path"
       ],
       "title": "ProofTest",
+      "type": "object"
+    },
+    "RuleInfo": {
+      "additionalProperties": false,
+      "description": "How a check's findings are read in reports: which dimension a rule informs, the effort of a\ntypical fix, and whether the rule reports a gap in coverage rather than a defect.",
+      "properties": {
+        "coverage_gap": {
+          "default": false,
+          "description": "The rule reports that part of the target could not be analysed, so the check's dimensions are only partly covered.",
+          "title": "Coverage Gap",
+          "type": "boolean"
+        },
+        "dimension": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Report dimension id, such as 'security'; None for none.",
+          "title": "Dimension"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "S",
+                "M",
+                "L"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Typical fix effort: S (hours), M (days), L (weeks).",
+          "title": "Effort"
+        },
+        "match": {
+          "description": "A rule id, or a prefix ending in '*' that matches every rule id starting with it.",
+          "minLength": 1,
+          "pattern": "^[^*]+\\*?$|^\\*$",
+          "title": "Match",
+          "type": "string"
+        }
+      },
+      "required": [
+        "match"
+      ],
+      "title": "RuleInfo",
       "type": "object"
     },
     "Severity": {

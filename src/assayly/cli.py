@@ -96,6 +96,15 @@ def run(
             help="Opt in to checks that send data to third-party services. Off by default.",
         ),
     ] = None,
+    report_profile: Annotated[
+        Path | None,
+        typer.Option(
+            "--report-profile",
+            exists=True,
+            dir_okay=False,
+            help="Report profile YAML merged over the shipped one.",
+        ),
+    ] = None,
     fail_on: Annotated[
         Severity | None,
         typer.Option(
@@ -106,10 +115,12 @@ def run(
         ),
     ] = None,
 ) -> None:
-    """Audit TARGET and write findings.json and findings.sarif to a new run directory."""
+    """Audit TARGET and write findings.json, findings.sarif and report.md to a new run
+    directory."""
     from assayly.checks import discover_checks
     from assayly.config import ConfigError, build_config, load_config_file
-    from assayly.orchestrator import run_audit
+    from assayly.orchestrator import default_reporters, run_audit
+    from assayly.reporting import ProfileError, load_profile
     from assayly.runner import LocalRunner
     from assayly.storage import LocalStorage
 
@@ -128,9 +139,14 @@ def run(
                 "enabled_checks": check or None,
                 "disabled_checks": skip_check or None,
                 "allow_network": allow_network,
+                "report_profile": _config_path(
+                    report_profile, file_values.get("report_profile", _MISSING), config
+                ),
             },
         )
-    except ConfigError as exc:
+        # Before any check runs, so a broken profile costs nothing.
+        reporters = default_reporters(load_profile(run_config.report_profile))
+    except (ConfigError, ProfileError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from exc
 
@@ -141,6 +157,7 @@ def run(
         checks=discovery.checks,
         runner=LocalRunner(env=dict(os.environ)),
         storage=storage,
+        reporters=reporters,
         notes=discovery.errors,
     )
 
@@ -155,6 +172,8 @@ def run(
     typer.echo(f"findings: {len(report.findings)}")
     for name in outcome.artifacts:
         typer.echo(f"wrote {run_dir / name}")
+    for problem in outcome.report_errors:
+        typer.echo(f"error: {problem}", err=True)
     if fail_on is not None:
         missing = sorted(set(run_config.enabled_checks or ()) - set(discovery.checks))
         problems = [*discovery.errors, *(f"requested check {c} is not installed" for c in missing)]
@@ -163,6 +182,8 @@ def run(
             typer.echo(f"fail: {reason}", err=True)
         if reasons:
             raise typer.Exit(1)
+    if outcome.report_errors:
+        raise typer.Exit(1)
 
 
 def gate_failures(report: Report, threshold: Severity, problems: Sequence[str] = ()) -> list[str]:
@@ -192,6 +213,20 @@ def gate_failures(report: Report, threshold: Severity, problems: Sequence[str] =
 
 
 _MISSING = object()
+
+
+def _config_path(option: Path | None, from_file: object, config: Path | None) -> Path | None:
+    """--report-profile wins; a relative path in the config file is relative to that file."""
+    from assayly.config import ConfigError
+
+    if option is not None:
+        return option.resolve()
+    if from_file is _MISSING or from_file is None:
+        return None
+    if not isinstance(from_file, str) or not from_file:
+        raise ConfigError("report_profile in the config file must be a non-empty string")
+    base = config.resolve().parent if config else Path.cwd()
+    return (base / from_file).resolve()
 
 
 def _output_dir(out: Path | None, from_file: object, config: Path | None) -> Path:

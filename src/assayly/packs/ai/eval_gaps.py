@@ -19,7 +19,7 @@ import yaml
 from pydantic import ValidationError
 
 from assayly import __version__
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
 from assayly.packs.ai._mcp_sources import MAX_BYTES
 from assayly.packs.app._tools import iter_files
@@ -201,6 +201,7 @@ class _Scan:
 
 class EvalGapsCheck(Check):
     id = "ai.eval-gaps"
+    report_rules, report_covers = declared_rules("assayly.packs.ai", id)
     title = "Evaluation gaps"
     description: ClassVar[str] = (
         "Where code calls an LLM SDK, looks for an eval suite, versioned prompts, a golden "

@@ -18,6 +18,18 @@ versioning: [SemVer](https://semver.org/).
   the current directory; the whole process tree is killed on timeout; batch-file tools never receive cmd.exe metacharacters) and `Storage` (tenant-scoped run
   directory on disk) interfaces.
 - YAML run configuration and `assayly run <target>`, writing `findings.json` and SARIF 2.1.0 `findings.sarif`.
+- `report.md`, a human report written by `assayly run`: scope and limits, a 0-5 score per dimension
+  (security, permissions, cost, reliability, eval coverage, governance, maintainability; "not assessed"
+  when no check for it ran), top fixes grouped per rule and ranked by severity x effort, findings to
+  review kept apart, a 30/60/90-day roadmap, a risk register for OWASP LLM Top 10 2025 and OWASP Agentic
+  Top 10 2026, and an evidence appendix without code snippets. Dimensions, scoring, weights, buckets,
+  taxonomies, rule mappings and templates come from a report profile (YAML), not code: `assayly run
+  --report-profile <file>` or `report_profile` in the run configuration merges a profile over the shipped
+  one, and an invalid profile stops the run before any check. A report that fails to render (a custom
+  template error) is reported and exits 1; `findings.json` and SARIF are still written. Checks describe
+  their rules for reports with the optional `report_rules` and `report_covers` attributes (third-party
+  checks that already define attributes with these names must use these types), recorded as `rules` and
+  `covers` on each check result in `findings.json`.
 - `assayly run --fail-on <severity>`: exit code 1 on confirmed findings at or above the severity, or when
   a check errored, failed to load or was requested but is not installed, for CI gating. `assayly doctor` also lists installed checks and what each needs.
 - App pack checks: `app.gitleaks` (hard-coded secrets, redacted), `app.osv` (vulnerable dependencies,

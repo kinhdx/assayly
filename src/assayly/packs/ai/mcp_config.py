@@ -28,10 +28,9 @@ from typing import ClassVar
 import yaml
 
 from assayly import __version__
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import (
     Capability,
-    Classification,
     Connector,
     ConnectorInventory,
     Evidence,
@@ -49,25 +48,11 @@ from assayly.packs.ai._mcp_sources import (
     read_config,
 )
 from assayly.packs.app._tools import cwe
+from assayly.taxonomies import asi, llm
 
 TOOL = ToolInfo(name="assayly", version=__version__)
 
-LLM_TOP10 = ("OWASP LLM Top 10", "2025")
-AGENTIC_TOP10 = ("OWASP Agentic Top 10", "2026 (2025-12-09)")
-
 _LOCAL_HOSTS = LOCAL_HOSTS
-
-
-def llm(number: int) -> Classification:
-    return Classification(
-        taxonomy=LLM_TOP10[0], taxonomy_version=LLM_TOP10[1], id=f"LLM{number:02d}:2025"
-    )
-
-
-def asi(number: int) -> Classification:
-    return Classification(
-        taxonomy=AGENTIC_TOP10[0], taxonomy_version=AGENTIC_TOP10[1], id=f"ASI{number:02d}"
-    )
 
 
 def normalize_package(name: str) -> str:
@@ -131,6 +116,7 @@ class Server:
 
 class McpConfigCheck(Check):
     id = "ai.mcp-config"
+    report_rules, report_covers = declared_rules("assayly.packs.ai", id)
     title = "MCP connector permissions"
     description: ClassVar[str] = (
         "Lists the MCP servers of project-level client configurations with their capabilities, "

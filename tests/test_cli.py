@@ -197,3 +197,101 @@ def test_fail_on_fails_when_a_check_plugin_cannot_load(
     )
 
     assert result.exit_code == 1
+
+
+def _profile(path: Path) -> Path:
+    path.write_text(
+        "dimensions: [{id: privacy, title: Privacy}]\n"
+        "rules: [{check: test.marker, match: '*', dimension: privacy, effort: S}]\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_run_applies_a_report_profile_from_the_command_line(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck")
+    out = tmp_path / "out"
+    profile = _profile(tmp_path / "profile.yaml")
+
+    result = runner.invoke(
+        app, ["run", str(target), "--out", str(out), "--report-profile", str(profile)]
+    )
+
+    assert result.exit_code == 0, result.output
+    [run_dir] = list((out / "local").iterdir())
+    text = (run_dir / "report.md").read_text(encoding="utf-8")
+    assert "| Privacy |" in text and "| Security |" not in text
+
+
+def test_run_reads_the_report_profile_relative_to_the_config_file(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck")
+    (tmp_path / "cfg").mkdir()
+    _profile(tmp_path / "cfg" / "profile.yaml")
+    config = tmp_path / "cfg" / "assayly.yaml"
+    config.write_text("output_dir: out\nreport_profile: profile.yaml\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["run", str(target), "--config", str(config)])
+
+    assert result.exit_code == 0, result.output
+    [run_dir] = list((tmp_path / "cfg" / "out" / "local").iterdir())
+    assert "| Privacy |" in (run_dir / "report.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("taxonomies: [no-such-list]\n", "unknown taxonomy"),
+        ("templates: layouts\n", "invalid report template"),
+        ("taxonomies: [bad.yaml]\n", "cannot read taxonomy"),
+    ],
+)
+def test_run_rejects_a_broken_report_profile_before_running_checks(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, message: str
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck")
+    import assayly.orchestrator
+
+    def no_run(*args: object, **kwargs: object) -> None:
+        raise AssertionError("checks ran before the profile was validated")
+
+    monkeypatch.setattr(assayly.orchestrator, "run_audit", no_run)
+    profile = tmp_path / "profile.yaml"
+    profile.write_text(content, encoding="utf-8")
+    if "layouts" in content:
+        (tmp_path / "layouts").mkdir()
+        (tmp_path / "layouts" / "report.md.j2").write_text("{% if %}\n", encoding="utf-8")
+    (tmp_path / "bad.yaml").write_bytes(b"id: \xff\xfe\n")
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app, ["run", str(target), "--out", str(out), "--report-profile", str(profile)]
+    )
+
+    assert result.exit_code == 2, result.output
+    assert message in result.output
+    assert not out.exists()
+
+
+def test_run_keeps_findings_when_a_custom_template_fails(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck")
+    (tmp_path / "layouts").mkdir()
+    (tmp_path / "layouts" / "report.md.j2").write_text("{{ view.no_such_field }}\n", "utf-8")
+    profile = tmp_path / "profile.yaml"
+    profile.write_text("templates: layouts\n", encoding="utf-8")
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app, ["run", str(target), "--out", str(out), "--report-profile", str(profile)]
+    )
+
+    assert result.exit_code == 1
+    assert "report.md was not written" in result.output
+    [run_dir] = list((out / "local").iterdir())
+    assert (run_dir / "findings.json").is_file() and (run_dir / "findings.sarif").is_file()
+    assert not (run_dir / "report.md").exists()

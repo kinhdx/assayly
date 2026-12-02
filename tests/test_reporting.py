@@ -1,0 +1,596 @@
+"""Human report: scoring, grouping, roadmap, register, escaping, profile overrides, bounds."""
+
+from __future__ import annotations
+
+import re
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from assayly.checks import Check, check_attribute_problem, discover_checks
+from assayly.models import (
+    AuditRun,
+    CheckOutcome,
+    CheckResult,
+    Classification,
+    Evidence,
+    Finding,
+    FindingStatus,
+    Location,
+    Project,
+    ProofTest,
+    Report,
+    RuleInfo,
+    Severity,
+    Target,
+    ToolInfo,
+)
+from assayly.reporting import MarkdownReporter, ProfileError, build_view, load_profile
+from assayly.reporting.render import md_escape
+from assayly.taxonomies import AGENTIC_TOP10, LLM_TOP10, asi, llm
+
+GOLDEN = Path(__file__).parent / "golden" / "report-app.md"
+TOOL = ToolInfo(name="assayly", version="0.0.0")
+BANNED = re.compile(r"\b(pentest\w*|certified|certification|compliant|compliance|secure)\b", re.I)
+
+# Every rule id the shipped checks emit today, with its check; dynamic ids by an example.
+SHIPPED_RULES = {
+    "app.gitleaks": ["secret/suppressed-by-target", "secret/aws-access-token"],
+    "app.osv": ["vulnerable-dependency"],
+    "app.deps-exist": ["manifest-not-readable", "dependency-not-in-registry"],
+    "app.supabase-rls": ["supabase-table-without-rls", "supabase-policy-allows-all-rows"],
+    "app.semgrep": [
+        "semgrep-files-not-analysed",
+        "client-exposed-secret",
+        "client-exposed-token",
+        "service-role-key-in-client-code",
+        "cors-wildcard-origin",
+        "cors-credentials-any-origin",
+        "cors-config-rewritten",
+        "missing-security-headers",
+        "missing-csrf-protection",
+        "missing-rate-limit",
+        "missing-authorization",
+    ],
+    "ai.automations": [
+        "automation-schedule-unreadable",
+        "automation-frequent-schedule",
+        "automation-frontier-model-frequent",
+        "automation-model-unknown",
+        "automation-overlap",
+        "automation-overlap-incomplete",
+        "automation-config-unreadable",
+    ],
+    "ai.eval-gaps": [
+        "eval/no-evals",
+        "eval/evals-not-in-ci",
+        "eval/no-prompt-versioning",
+        "eval/no-golden-dataset",
+        "eval/scan-incomplete",
+    ],
+    "ai.mcp-config": [
+        "mcp-literal-credential",
+        "mcp-unpinned-package",
+        "mcp-plain-http",
+        "mcp-confirmations-skipped",
+        "mcp-command-on-load",
+        "mcp-code-execution",
+        "mcp-archived-package",
+        "mcp-toxic-flow",
+        "mcp-config-unreadable",
+    ],
+    "ai.promptfoo": [
+        "promptfoo/temporary-files-left",
+        "promptfoo/identical-replies",
+        "prompt-injection/system-prompt-leak",
+        "prompt-injection/redteam/harmful",
+    ],
+}
+
+
+def _finding(
+    check_id: str,
+    rule_id: str,
+    severity: Severity = Severity.HIGH,
+    *,
+    n: int = 1,
+    confirmed: bool = True,
+    path: str = "src/app.py",
+    title: str | None = None,
+    classifications: list[Classification] | None = None,
+    snippet: str | None = None,
+) -> Finding:
+    where = Location(path=path, start_line=n)
+    evidence = (
+        [
+            Evidence(
+                tenant_id="t",
+                run_id="r",
+                description=f"{rule_id} matched",
+                location=where,
+                snippet=snippet,
+            )
+        ]
+        if confirmed
+        else []
+    )
+    return Finding(
+        tenant_id="t",
+        run_id="r",
+        id=f"{check_id}/{n}",
+        check_id=check_id,
+        rule_id=rule_id,
+        title=title or f"Title of {rule_id}",
+        message=f"Message of {rule_id}.",
+        severity=severity,
+        status=FindingStatus.CONFIRMED if confirmed else FindingStatus.NEEDS_REVIEW,
+        tool=TOOL,
+        locations=[where],
+        evidence=evidence,
+        classifications=classifications or [],
+        remediation=f"Fix {rule_id}.",
+    )
+
+
+def _check(
+    check_id: str,
+    outcome: CheckOutcome = CheckOutcome.FAILED,
+    rules: list[RuleInfo] | None = None,
+    covers: list[Classification] | None = None,
+) -> CheckResult:
+    return CheckResult(check_id=check_id, outcome=outcome, rules=rules or [], covers=covers or [])
+
+
+def _report(checks: list[CheckResult], findings: list[Finding], **extra: object) -> Report:
+    at = datetime(2026, 12, 2, 8, 0, tzinfo=UTC)
+    run = AuditRun(
+        tenant_id="t",
+        run_id="r",
+        project=Project(tenant_id="t", name="demo"),
+        target=Target(tenant_id="t", name="shop"),
+        assayly_version="0.0.0",
+        started_at=at,
+        finished_at=at,
+        allow_network=False,
+        checks=checks,
+        notes=[],
+    )
+    return Report(tenant_id="t", run_id="r", run=run, findings=findings, **extra)  # type: ignore[arg-type]
+
+
+SEC = RuleInfo(match="x-*", dimension="security", effort="S")
+GAP = RuleInfo(match="x-gap", coverage_gap=True)
+
+
+def _score(report: Report, dimension: str = "security") -> object:
+    view = build_view(report, load_profile())
+    return next(row for row in view.scorecard if row.dimension.id == dimension)
+
+
+# Rule metadata of the shipped checks
+
+
+def test_every_shipped_rule_maps_to_a_known_dimension_or_is_a_declared_gap() -> None:
+    checks = discover_checks().checks
+    assert set(SHIPPED_RULES) <= set(checks)
+    profile = load_profile()
+    dimensions = {d.id for d in profile.dimensions}
+    report = _report([_check(c, rules=list(checks[c].report_rules)) for c in SHIPPED_RULES], [])
+    view_resolver = build_view(report, profile)  # builds without error
+    assert view_resolver.unscored == ()
+    from assayly.reporting.view import RuleResolver
+
+    resolver = RuleResolver(profile, report.run.checks)
+    for check_id, rule_ids in SHIPPED_RULES.items():
+        for rule_id in rule_ids:
+            rule = resolver.resolve(check_id, rule_id)
+            assert rule is not None, (check_id, rule_id)
+            assert rule.coverage_gap or rule.dimension is None or rule.dimension in dimensions
+            assert rule.coverage_gap or rule.effort is not None, (check_id, rule_id)
+
+
+def test_shipped_covers_name_items_of_the_shipped_taxonomies() -> None:
+    profile = load_profile()
+    known = {(t.name, t.version, i.id) for t in profile.taxonomies for i in t.items}
+    names = {(t.name, t.version) for t in profile.taxonomies}
+    assert {LLM_TOP10, AGENTIC_TOP10} <= names
+    for check in discover_checks().checks.values():
+        for c in check.report_covers:
+            if (c.taxonomy, c.taxonomy_version) in names:
+                assert (c.taxonomy, c.taxonomy_version, c.id) in known
+    assert (llm(1).taxonomy, llm(1).taxonomy_version, llm(1).id) in known
+    assert (asi(10).taxonomy, asi(10).taxonomy_version, asi(10).id) in known
+
+
+def test_check_attribute_problem_rejects_bad_rules_and_covers() -> None:
+    class Bad(Check):
+        id = "test.bad"
+        title = "bad"
+        report_rules = ("not a RuleInfo",)  # type: ignore[assignment]
+
+        def run(self, ctx: object) -> list[Finding]:  # type: ignore[override]
+            return []
+
+    assert "report_rules" in (check_attribute_problem(Bad()) or "")
+    Bad.report_rules = ()
+    Bad.report_covers = [llm(1)]  # type: ignore[assignment]
+    assert "report_covers" in (check_attribute_problem(Bad()) or "")
+
+
+# Scoring
+
+
+def test_dimension_without_a_check_that_ran_is_not_assessed() -> None:
+    report = _report([_check("x", CheckOutcome.SKIPPED, [SEC])], [])
+    row = _score(report)
+    assert row.score is None and row.checks_not_ran == ("x",)
+    assert all(r.score is None for r in build_view(_report([], []), load_profile()).scorecard)
+
+
+def test_ran_with_nothing_found_scores_the_maximum() -> None:
+    row = _score(_report([_check("x", CheckOutcome.PASSED, [SEC])], []))
+    assert row.score == 5 and not row.partial
+
+
+@pytest.mark.parametrize(
+    ("severities", "expected"),
+    [
+        ([Severity.INFO], 5),
+        ([Severity.LOW], 4),
+        ([Severity.MEDIUM, Severity.LOW], 3),
+        ([Severity.HIGH], 2),
+        ([Severity.CRITICAL, Severity.LOW], 1),
+        ([Severity.CRITICAL] * 3, 0),
+    ],
+)
+def test_score_is_capped_by_the_worst_confirmed_severity(
+    severities: list[Severity], expected: int
+) -> None:
+    findings = [_finding("x", f"x-{i}", s, n=i) for i, s in enumerate(severities, 1)]
+    assert _score(_report([_check("x", rules=[SEC])], findings)).score == expected
+
+
+def test_findings_to_review_cap_the_score_but_never_count_as_confirmed() -> None:
+    critical_review = _finding("x", "x-a", Severity.CRITICAL, confirmed=False)
+    row = _score(_report([_check("x", rules=[SEC])], [critical_review]))
+    assert (row.score, row.confirmed, row.review, row.worst) == (4, 0, 1, None)
+
+
+def test_coverage_gaps_and_checks_that_did_not_run_make_a_dimension_partial() -> None:
+    report = _report(
+        [_check("x", rules=[GAP, SEC]), _check("y", CheckOutcome.ERROR, [SEC])],
+        [_finding("x", "x-gap", Severity.INFO)],
+    )
+    row = _score(report)
+    assert row.score == 5 and row.partial
+    assert (row.incomplete, row.checks_not_ran) == (("x",), ("y",))
+    assert build_view(report, load_profile()).coverage_gaps[0].rule_id == "x-gap"
+
+
+# Grouping, ranking, roadmap
+
+
+def test_findings_of_one_rule_are_one_fix_ranked_by_severity_and_effort() -> None:
+    rules = [
+        RuleInfo(match="dep", dimension="security", effort="M"),
+        RuleInfo(match="big", dimension="security", effort="L"),
+        RuleInfo(match="quick", dimension="permissions", effort="S"),
+    ]
+    findings = [
+        *(_finding("x", "dep", Severity.HIGH, n=i, path=f"lock{i}.json") for i in range(1, 31)),
+        _finding("x", "big", Severity.CRITICAL, n=40),
+        _finding("x", "quick", Severity.HIGH, n=41),
+        _finding("x", "later", Severity.LOW, n=42, confirmed=False),
+    ]
+    view = build_view(_report([_check("x", rules=rules)], findings), load_profile())
+    assert [g.rule_id for g in view.top_fixes] == ["quick", "dep", "big"]
+    dep = view.top_fixes[1]
+    assert (dep.count, len(dep.locations), dep.more_locations) == (30, 5, 25)
+    assert [g.rule_id for g in view.review] == ["later"]
+    assert view.unscored[0].rule_id == "later"
+    buckets = dict(view.roadmap)
+    assert [g.rule_id for g in buckets["30 days"]] == ["quick", "dep", "big"]
+    assert [g.rule_id for g in buckets["90 days"]] == ["later"]
+
+
+def test_top_fixes_hold_only_confirmed_findings_and_respect_the_limit() -> None:
+    findings = [_finding("x", f"x-{i}", Severity.MEDIUM, n=i) for i in range(1, 16)]
+    findings.append(_finding("x", "x-review", Severity.CRITICAL, n=99, confirmed=False))
+    view = build_view(_report([_check("x", rules=[SEC])], findings), load_profile())
+    assert len(view.top_fixes) == 10 and view.confirmed_fix_count == 15
+    assert all(g.status is FindingStatus.CONFIRMED for g in view.top_fixes)
+
+
+# Risk register
+
+
+def test_register_tells_findings_from_no_finding_from_not_covered() -> None:
+    report = _report(
+        [
+            _check("x", covers=[llm(1), llm(2)]),
+            _check("y", CheckOutcome.SKIPPED, covers=[llm(3)]),
+        ],
+        [
+            _finding("x", "x-a", n=1, classifications=[llm(1), asi(1)]),
+            _finding("x", "x-b", n=2, confirmed=False, classifications=[llm(1)]),
+            _finding(
+                "x",
+                "x-c",
+                n=3,
+                classifications=[
+                    Classification(taxonomy="CWE", taxonomy_version="5.0", id="CWE-798")
+                ],
+            ),
+        ],
+    )
+    view = build_view(report, load_profile())
+    llm_rows = {r.item.id: r for r in view.register[0].rows}
+    assert (llm_rows["LLM01:2025"].confirmed, llm_rows["LLM01:2025"].review) == (1, 1)
+    assert llm_rows["LLM02:2025"].covered_by == ("x",)
+    assert llm_rows["LLM03:2025"].not_run == ("y",) and not llm_rows["LLM03:2025"].covered_by
+    assert len(view.register[0].rows) == 10 and len(view.register[1].rows) == 10
+    assert [o.classification.id for o in view.other_classifications] == ["CWE-798"]
+
+
+# Rendering
+
+
+def _render(report: Report, reporter: MarkdownReporter | None = None) -> str:
+    return (reporter or MarkdownReporter()).render(report).decode("utf-8")
+
+
+def _sample() -> Report:
+    checks = [
+        _check(
+            "x",
+            rules=[GAP, SEC, RuleInfo(match="eval-*", dimension="eval_coverage", effort="L")],
+            covers=[llm(1)],
+        ),
+        _check("y", CheckOutcome.SKIPPED, [RuleInfo(match="*", dimension="cost")]),
+    ]
+    findings = [
+        _finding("x", "x-secret", Severity.CRITICAL, n=1, classifications=[llm(1)], snippet="KEY"),
+        _finding("x", "x-cors", Severity.MEDIUM, n=2, path="api/server.py"),
+        _finding("x", "eval-missing", Severity.MEDIUM, n=3, confirmed=False),
+        _finding("x", "x-gap", Severity.INFO, n=4, path="broken.py"),
+    ]
+    proof = ProofTest(
+        tenant_id="t",
+        run_id="r",
+        finding_id="x/1",
+        framework="unittest",
+        path="proof-1-x.py",
+        fails_before_fix=True,
+    )
+    return _report(checks, findings, proof_tests=[proof])
+
+
+def test_markdown_report_matches_the_golden_file() -> None:
+    rendered = _render(_sample())
+    if not GOLDEN.exists():  # delete the file to regenerate it, then review and commit it
+        GOLDEN.parent.mkdir(exist_ok=True)
+        GOLDEN.write_text(rendered, encoding="utf-8", newline="\n")
+        pytest.fail(f"wrote {GOLDEN.name}; review it and run the tests again")
+    assert rendered == GOLDEN.read_text(encoding="utf-8")
+    assert _render(_sample()) == rendered  # deterministic
+
+
+def test_report_states_scope_and_never_claims_more_than_the_checks_show() -> None:
+    for report in (_sample(), _report([], [])):
+        text = _render(report)
+        assert not BANNED.search(text), BANNED.search(text)
+        assert "## Scope and limits" in text and "no guarantee that other issues are absent" in text
+    assert "it does not mean that none exists" in _render(_sample())
+    assert "not assessed" in _render(_report([], []))
+
+
+def test_snippets_never_reach_the_report() -> None:
+    assert "KEY" not in _render(_sample())
+
+
+HOSTILE = "a|b\n# h1 <script>alert(1)</script> [x](http://e.test) `code` *em* _u_ ~s~ &amp;\u2028z"
+
+
+def test_hostile_values_cannot_change_the_markdown_structure() -> None:
+    finding = _finding("x", "x-hostile", Severity.HIGH, path="dir|x/<b>.py", title=HOSTILE)
+    text = _render(_report([_check("x", rules=[SEC])], [finding]))
+    assert "<script>" not in text and "<b>" not in text
+    assert "[x](" not in text and "\n# h1" not in text and "\u2028" not in text
+    assert "&amp;amp;" in text
+    for line in text.splitlines():
+        if line.startswith("|"):  # every table row keeps its own cell count
+            cells = re.split(r"(?<!\\)\|", line)
+            assert len(cells) in (3 + 1, 4 + 1, 5 + 1, 6 + 1), line
+
+
+@pytest.mark.parametrize(
+    "text", ["plain", "a|b", "x\\|y", "`", "<>", "[]()", "#!~*_", "R & D", "&amp; &#60;"]
+)
+def test_md_escape_keeps_text_readable_as_itself(text: str) -> None:
+    escaped = md_escape(text)
+    assert "&amp;" not in md_escape("R & D")
+    assert re.sub(r"\\(.)", r"\1", escaped).replace("&amp;", "&") == text
+
+
+def test_appendix_is_capped_with_a_note(tmp_path: Path) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text("limits: {appendix_findings: 2}\n", encoding="utf-8")
+    findings = [_finding("x", "x-a", Severity.LOW, n=i) for i in range(1, 6)]
+    text = _render(
+        _report([_check("x", rules=[SEC])], findings),
+        MarkdownReporter(profile=load_profile(profile_file)),
+    )
+    assert text.count("\n### x/") == 2 and "3 more findings are in findings.json." in text
+
+
+# Profile: change behaviour without code
+
+
+def test_profile_overrides_merge_over_the_shipped_defaults(tmp_path: Path) -> None:
+    (tmp_path / "list.yaml").write_text(
+        "id: internal\nname: Internal\nversion: '1'\nsource: wiki\nread: '2026-12-01'\n"
+        "items: [{id: I1, title: First}]\n",
+        encoding="utf-8",
+    )
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text(
+        "dimensions:\n"
+        "  - {id: privacy, title: Privacy}\n"
+        "scoring: {caps: {high: 1}}\n"
+        "taxonomies: [owasp-llm-top10-2025, list.yaml]\n"
+        "rules:\n"
+        "  - {check: vendor.check, match: leak-*, dimension: privacy, effort: S}\n",
+        encoding="utf-8",
+    )
+    profile = load_profile(profile_file)
+    assert profile.scoring.caps[Severity.HIGH] == 1
+    assert profile.scoring.caps[Severity.LOW] == 4  # merged, not replaced
+    assert [t.id for t in profile.taxonomies] == ["owasp-llm-top10-2025", "internal"]
+    report = _report([_check("vendor.check")], [_finding("vendor.check", "leak-pii")])
+    (row,) = build_view(report, profile).scorecard
+    assert (row.dimension.id, row.score) == ("privacy", 1)
+
+
+def test_profile_template_directory_replaces_the_shipped_layout(tmp_path: Path) -> None:
+    (tmp_path / "layouts").mkdir()
+    (tmp_path / "layouts" / "report.md.j2").write_text(
+        "Findings: {{ view.report.findings | length }} {{ view.report.run.target.name }}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "profile.yaml").write_text("templates: layouts\n", encoding="utf-8")
+    reporter = MarkdownReporter(profile=load_profile(tmp_path / "profile.yaml"))
+    assert _render(_report([], []), reporter) == "Findings: 0 shop\n"
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("taxonomies: [no-such-list]\n", "unknown taxonomy"),
+        ("scoring: {caps: {high: 9}}\n", "between 0 and max_score"),
+        ("dimensions: [{id: a, title: A}, {id: a, title: B}]\n", "duplicate dimension"),
+        ("[1, 2]\n", "must be a mapping"),
+        ("a: [\n", "invalid YAML"),
+    ],
+)
+def test_invalid_profiles_are_rejected(tmp_path: Path, content: str, message: str) -> None:
+    path = tmp_path / "profile.yaml"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ProfileError, match=message):
+        load_profile(path)
+
+
+# Bounds
+
+
+def test_view_and_render_stay_fast_on_a_large_run() -> None:
+    findings = [
+        _finding("x", f"x-{i % 50}", list(Severity)[i % 5], n=i, path=f"f{i % 400}.py")
+        for i in range(1, 20_001)
+    ]
+    report = _report([_check("x", rules=[SEC])], findings)
+    reporter = MarkdownReporter()
+    start = time.perf_counter()
+    text = _render(report, reporter)
+    assert time.perf_counter() - start < 10
+    assert "19800 more findings are in findings.json." in text
+
+
+LINE_STARTS = ["1. notes", "- -", "    code", "+ x", "= y", "2) z", "# h", "> q"]
+
+
+@pytest.mark.parametrize("text", LINE_STARTS)
+def test_values_at_the_start_of_a_list_item_cannot_open_markup(text: str) -> None:
+    finding = _finding("x", "x-a", Severity.HIGH, title=text)
+    finding = finding.model_copy(update={"message": text})
+    rendered = _render(_report([_check("x", rules=[SEC])], [finding]))
+    for line in rendered.splitlines():
+        for marker in ("- Message: ", "- Fix: ", "**"):
+            if marker in line:
+                rest = line.split(marker, 1)[1]
+                assert not re.match(r"(\d+[.)]|[-+=>#]|\s{2,})", rest), line
+    assert md_escape(text).replace("\\", "").lstrip() == text.strip()
+
+
+def test_a_profile_override_moves_coverage_with_the_rule(tmp_path: Path) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text(
+        "rules: [{check: x, match: 'eval-*', dimension: governance, effort: M}]\n",
+        encoding="utf-8",
+    )
+    profile = load_profile(profile_file)
+    rules = [RuleInfo(match="eval-*", dimension="eval_coverage", effort="L")]
+    report = _report([_check("x", CheckOutcome.PASSED, rules)], [])
+    rows = {r.dimension.id: r for r in build_view(report, profile).scorecard}
+    assert rows["eval_coverage"].score is None
+    assert rows["governance"].score == 5
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("roadmap: [{bucket: soon, severity: [high]}]\n", "catch-all"),
+        ("templates: missing-dir\n", "templates directory not found"),
+    ],
+)
+def test_profiles_that_would_drop_fixes_or_layouts_are_rejected(
+    tmp_path: Path, content: str, message: str
+) -> None:
+    path = tmp_path / "profile.yaml"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ProfileError, match=message):
+        load_profile(path)
+
+
+def test_scope_says_whether_the_network_was_used() -> None:
+    offline = _render(_report([], []))
+    assert "Network access was not allowed" in offline
+    online = _render(
+        _report([], []).model_copy(
+            update={"run": _report([], []).run.model_copy(update={"allow_network": True})}
+        )
+    )
+    assert "Network access was allowed" in online
+
+
+def test_a_group_is_titled_by_its_most_severe_finding() -> None:
+    findings = [
+        _finding("x", "x-a", Severity.LOW, n=1, title="Mild wording"),
+        _finding("x", "x-a", Severity.HIGH, n=2, title="Strong wording"),
+        _finding("x", "x-a", Severity.LOW, n=10, path="src/app.py"),
+    ]
+    (group,) = build_view(_report([_check("x", rules=[SEC])], findings), load_profile()).top_fixes
+    assert group.title == "Strong wording"
+    assert group.locations == ("src/app.py:1", "src/app.py:2", "src/app.py:10")
+
+
+def test_each_finding_counts_at_its_own_severity() -> None:
+    findings = [
+        _finding("x", "x-a", Severity.CRITICAL, n=1),
+        _finding("x", "x-a", Severity.LOW, n=2),
+        _finding("x", "x-a", Severity.LOW, n=3),
+    ]
+    row = _score(_report([_check("x", rules=[SEC])], findings))
+    assert (row.score, row.confirmed, row.worst) == (1, 3, Severity.CRITICAL)
+
+
+def test_register_marks_items_of_an_incomplete_check() -> None:
+    report = _report(
+        [_check("x", rules=[GAP], covers=[llm(2)])], [_finding("x", "x-gap", Severity.INFO)]
+    )
+    row = build_view(report, load_profile()).register[0].rows[1]
+    assert row.incomplete == ("x",)
+    assert "| LLM02:2025 | Sensitive Information Disclosure | not fully analysed" in _render(report)
+
+
+@pytest.mark.parametrize("pattern", ["foo*bar", "**", "a**", ""])
+def test_rule_patterns_allow_a_star_only_at_the_end(pattern: str) -> None:
+    with pytest.raises(ValueError, match="match"):
+        RuleInfo(match=pattern)
+
+
+def test_rules_mapped_to_no_dimension_are_listed_as_not_scored() -> None:
+    rule = RuleInfo(match="x-housekeeping", effort="S")
+    report = _report([_check("x", rules=[rule])], [_finding("x", "x-housekeeping", n=1)])
+    assert [g.rule_id for g in build_view(report, load_profile()).unscored] == ["x-housekeeping"]

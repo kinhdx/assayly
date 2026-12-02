@@ -152,6 +152,11 @@ class RunConfig(BaseModel):
         default=None,
         description="Authorized staging endpoint for ai.promptfoo (also needs allow_network).",
     )
+    report_profile: Path | None = Field(
+        default=None,
+        description="Report profile merged over the shipped one (dimensions, scoring, roadmap, "
+        "taxonomies, rule mappings, templates). Resolved to an absolute path by the caller.",
+    )
 
     @field_validator("tenant_id")
     @classmethod
@@ -160,11 +165,11 @@ class RunConfig(BaseModel):
             raise ValueError(f"tenant_id must be letters, digits, '.', '_' or '-': {value!r}")
         return value
 
-    @field_validator("target", "output_dir")
+    @field_validator("target", "output_dir", "report_profile")
     @classmethod
-    def _absolute(cls, value: Path) -> Path:
+    def _absolute(cls, value: Path | None) -> Path | None:
         # Relative paths would depend on the process working directory; the caller resolves them.
-        if not value.is_absolute():
+        if value is not None and not value.is_absolute():
             raise ValueError(f"path must be absolute: {value}")
         return value
 

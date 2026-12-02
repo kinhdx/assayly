@@ -5,13 +5,14 @@ from __future__ import annotations
 import re
 from typing import Any, ClassVar
 
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
 from assayly.packs.app._tools import ToolError, cwe, data_file, load_json, location, run_tool
 
 
 class GitleaksCheck(Check):
     id = "app.gitleaks"
+    report_rules, report_covers = declared_rules("assayly.packs.app", id)
     title = "Hard-coded secrets"
     description = (
         "Runs gitleaks over the target's files with its default rules. The target's own gitleaks "

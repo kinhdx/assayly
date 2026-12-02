@@ -1,0 +1,167 @@
+{#- Report template. Every {{ value }} is escaped by the environment, including list and heading
+    markers at its start; raw("...") marks trusted literal markup. In a custom template, a
+    macro's output is a plain string and is escaped too. -#}
+{% set run = view.report.run %}
+{% set scoring = view.profile.scoring %}
+# Audit report: {{ run.project.name }} / {{ run.target.name }}
+
+| | |
+|---|---|
+| Run | {{ run.run_id }} |
+| Target kind | {{ run.target.kind.value }} |
+| Started | {{ run.started_at.isoformat() }} |
+| Finished | {{ run.finished_at.isoformat() }} |
+| Assayly | {{ run.assayly_version }} |
+| Network allowed | {{ "yes" if run.allow_network else "no" }} |
+| Findings | {{ view.report.findings | length }} ({{ view.totals["confirmed"].values() | sum }} confirmed, {{ view.totals["needs_review"].values() | sum }} to review) |
+
+## Scope and limits
+
+This report lists what the checks below found in the target when the run was made. It covers only
+the rules these checks implement, and it is no guarantee that other issues are absent.
+{% if run.allow_network %}
+Network access was allowed for this run, so checks that need it could query package registries and
+advisory databases or send test prompts to the authorized endpoint named in the run configuration.
+{% else %}
+Network access was not allowed for this run: only the target's files were read, and no running
+system or third-party service was contacted.
+{% endif %}
+Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.
+
+| Check | Outcome | Tools | Note |
+|---|---|---|---|
+{% for check in run.checks %}
+| {{ check.check_id }} | {{ check.outcome.value }} | {{ check.tools | map(attribute="name") | join(", ") }} | {{ check.message }} |
+{% else %}
+| (none) | | | |
+{% endfor %}
+{% if run.notes %}
+
+Run notes:
+
+{% for note in run.notes %}
+- Note: {{ note }}
+{% endfor %}
+{% endif %}
+
+## Scorecard
+
+| Dimension | Score | Confirmed | To review | Coverage |
+|---|---|---|---|---|
+{% for row in view.scorecard %}
+| {{ row.dimension.title }} | {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }} | {{ row.confirmed }} | {{ row.review }} | {% if not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checks_ran | join(", ") }}{% endif %} |
+{% endfor %}
+
+A score is capped by the worst confirmed finding in the dimension:
+{% for severity, cap in scoring.caps.items() | sort(attribute="0.rank", reverse=True) %}{{ severity.value }} {{ cap }}{{ ", " if not loop.last }}{% endfor %}
+{%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
+Findings to review cap it at {{ scoring.review_cap }}. {{ scoring.max_score }}/{{ scoring.max_score }} means no
+issue was found by the checks that ran; it does not mean that none exists.
+{% if view.unscored %}
+
+Not scored (these rules inform no dimension of this profile):
+{% for group in view.unscored %}
+- {{ group.check_id }}: {{ group.rule_id }} ({{ group.count }} {{ "confirmed" if group.status.value == "confirmed" else "to review" }})
+{% endfor %}
+{% endif %}
+
+## Top fixes
+
+{% for group in view.top_fixes %}
+{{ loop.index }}. **{{ group.title }}** ({{ group.severity.value }}, effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}{{ ", " ~ group.dimension if group.dimension }})
+   Rule {{ group.check_id }}: {{ group.rule_id }}. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.
+{% if group.remediation %}
+   Fix: {{ group.remediation }}
+{% endif %}
+{% else %}
+No confirmed finding.
+{% endfor %}
+{% if view.confirmed_fix_count > view.top_fixes | length %}
+
+{{ view.confirmed_fix_count - view.top_fixes | length }} more confirmed fixes are listed in the roadmap.
+{% endif %}
+{% if view.review %}
+
+## To review
+
+These need a person to confirm or dismiss them; they are not confirmed findings.
+
+{% for group in view.review %}
+- **{{ group.title }}** ({{ group.severity.value }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}): {{ group.check_id }}: {{ group.rule_id }}. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.
+{% endfor %}
+{% if view.review_count > view.review | length %}
+- and {{ view.review_count - view.review | length }} more groups in the evidence appendix.
+{% endif %}
+{% endif %}
+
+## Roadmap
+
+{% for bucket, groups in view.roadmap %}
+### {{ bucket }}
+
+{% for group in groups %}
+- {{ "Review" if group.status.value == "needs_review" else "Fix" }}: {{ group.title }} ({{ group.severity.value }}, effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }})
+{% endfor %}
+
+{% else %}
+Nothing to schedule.
+
+{% endfor %}
+## Risk register
+
+{% for table in view.register %}
+### {{ table.taxonomy.name }} {{ table.taxonomy.version }}
+
+Source: {{ table.taxonomy.source }} (read {{ table.taxonomy.read }}).
+
+| ID | Risk | Status |
+|---|---|---|
+{% for row in table.rows %}
+| {{ row.item.id }} | {{ row.item.title }} | {% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}{% endif %} |
+{% endfor %}
+
+{% endfor %}
+{% if view.other_classifications %}
+### Other classifications
+
+| Taxonomy | Version | ID | Confirmed | To review |
+|---|---|---|---|---|
+{% for row in view.other_classifications %}
+| {{ row.classification.taxonomy }} | {{ row.classification.taxonomy_version }} | {{ row.classification.id }} | {{ row.confirmed }} | {{ row.review }} |
+{% endfor %}
+
+{% endif %}
+{% if view.coverage_gaps %}
+## Coverage gaps
+
+Parts of the target these checks could not analyse; findings there may be missing.
+
+{% for group in view.coverage_gaps %}
+- {{ group.check_id }}: {{ group.title }}. {{ group.locations | join(", ") }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}
+{% endfor %}
+
+{% endif %}
+## Evidence appendix
+
+Code snippets are left out of this report; they are in findings.json.
+{% for finding in view.appendix %}
+
+### {{ finding.id }}: {{ finding.title }}
+
+- Status: {{ "confirmed" if finding.status.value == "confirmed" else "to review" }}; severity {{ finding.severity.value }}; rule {{ finding.rule_id }}; tool {{ finding.tool.name }} {{ finding.tool.version }}
+- Message: {{ finding.message }}
+{% for evidence in finding.evidence %}
+- Evidence: {{ evidence.description }}{{ " (" ~ evidence.location.path ~ (":" ~ evidence.location.start_line if evidence.location.start_line else "") ~ ")" if evidence.location }}
+{% endfor %}
+{% if finding.classifications %}
+- Classified as: {% for c in finding.classifications %}{{ c.taxonomy }} {{ c.taxonomy_version }} {{ c.id }}{{ ", " if not loop.last }}{% endfor +%}
+{% endif %}
+{% if finding.id in view.proofs %}
+{% set proof = view.proofs[finding.id] %}
+- Proof test: {{ proof.path }} ({{ {True: "fails before the fix, as it should", False: "passes on the audited target, so it proves nothing", None: "could not be run"}[proof.fails_before_fix] }})
+{% endif %}
+{% endfor %}
+{% if view.appendix_omitted %}
+
+{{ view.appendix_omitted }} more findings are in findings.json.
+{% endif %}

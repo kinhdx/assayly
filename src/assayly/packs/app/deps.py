@@ -17,7 +17,7 @@ from typing import ClassVar, Protocol
 from urllib.parse import quote
 
 from assayly import __version__
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
 from assayly.packs.app._deps_reading import (
     Declaration,
@@ -63,6 +63,7 @@ def registry_url(ecosystem: Ecosystem, name: str) -> str:
 
 class DependencyExistenceCheck(Check):
     id = "app.deps-exist"
+    report_rules, report_covers = declared_rules("assayly.packs.app", id)
     title = "Dependencies missing from the public registry"
     description = (
         "Looks up every npm and PyPI dependency declared in package.json, requirements*.txt and "

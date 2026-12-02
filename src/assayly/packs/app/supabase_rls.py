@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from assayly import __version__
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
 from assayly.packs.app._sql_replay import (
     TableKey,
@@ -33,6 +33,7 @@ TOOL = ToolInfo(name="assayly", version=__version__)
 
 class SupabaseRlsCheck(Check):
     id = "app.supabase-rls"
+    report_rules, report_covers = declared_rules("assayly.packs.app", id)
     title = "Supabase tables without row level security"
     description = (
         "Reads supabase/migrations/*.sql in order and reports public tables that never enable row "

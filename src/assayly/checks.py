@@ -13,9 +13,13 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from importlib.metadata import EntryPoint, entry_points
+from importlib.resources import files
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
+
+import yaml
 
 from assayly.config import RunConfig
 from assayly.models import (
@@ -25,6 +29,7 @@ from assayly.models import (
     FindingStatus,
     Inventory,
     Location,
+    RuleInfo,
     Severity,
     ToolInfo,
 )
@@ -143,9 +148,42 @@ class Check(ABC):
     description: ClassVar[str] = ""
     required_tools: ClassVar[tuple[str, ...]] = ()
     needs_network: ClassVar[bool] = False
+    report_rules: ClassVar[tuple[RuleInfo, ...]] = ()
+    """How reports read this check's findings; see :func:`declared_rules` to load it from data."""
+    report_covers: ClassVar[tuple[Classification, ...]] = ()
+    """Taxonomy items this check looks for, so a report can tell "no finding" from "not looked"."""
 
     @abstractmethod
     def run(self, ctx: CheckContext) -> list[Finding]: ...
+
+
+RULES_FILE = "report-rules.yaml"
+
+
+def declared_rules(
+    package: str, check_id: str
+) -> tuple[tuple[RuleInfo, ...], tuple[Classification, ...]]:
+    """``report_rules`` and ``report_covers`` of one check, from the package's report-rules.yaml.
+
+    The file maps check ids to ``rules`` (a list of :class:`RuleInfo` fields) and ``covers`` (a
+    list of ``{taxonomy, version, ids}``), so a pack's report metadata is data, not code.
+    """
+    entry = _rules_file(package).get(check_id) or {}
+    rules = tuple(RuleInfo.model_validate(item) for item in entry.get("rules") or ())
+    covers = tuple(
+        Classification(taxonomy=group["taxonomy"], taxonomy_version=group["version"], id=item_id)
+        for group in entry.get("covers") or ()
+        for item_id in group["ids"]
+    )
+    return rules, covers
+
+
+@cache
+def _rules_file(package: str) -> dict[str, Any]:
+    data = yaml.safe_load(files(package).joinpath(RULES_FILE).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{package}/{RULES_FILE} must be a mapping of check ids")
+    return data
 
 
 def check_attribute_problem(check: Check) -> str | None:
@@ -158,6 +196,12 @@ def check_attribute_problem(check: Check) -> str | None:
         return f"check {check_id!r}: required_tools must be a tuple of str"
     if not isinstance(getattr(check, "needs_network", None), bool):
         return f"check {check_id!r}: needs_network must be a bool"
+    rules = getattr(check, "report_rules", ())
+    if not isinstance(rules, tuple) or not all(isinstance(r, RuleInfo) for r in rules):
+        return f"check {check_id!r}: report_rules must be a tuple of RuleInfo"
+    covers = getattr(check, "report_covers", ())
+    if not isinstance(covers, tuple) or not all(isinstance(c, Classification) for c in covers):
+        return f"check {check_id!r}: report_covers must be a tuple of Classification"
     return None
 
 

@@ -32,12 +32,12 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from assayly.checks import Check, CheckContext, CheckSkipped
+from assayly.checks import Check, CheckContext, CheckSkipped, declared_rules
 from assayly.config import PromptfooRedteam, PromptfooSettings
 from assayly.models import Finding, Severity, ToolInfo
 from assayly.packs.ai._injection_cases import Canary, Case, injection_cases, leak_cases
-from assayly.packs.ai.mcp_config import llm
 from assayly.packs.app._tools import ToolError
+from assayly.taxonomies import llm
 
 SUPPORTED_VERSION = "0.126.0"
 MAX_RESULTS_BYTES = 100_000_000
@@ -95,6 +95,7 @@ class _Row:
 
 class PromptfooCheck(Check):
     id = "ai.promptfoo"
+    report_rules, report_covers = declared_rules("assayly.packs.ai", id)
     title = "Prompt injection (promptfoo, opt-in)"
     description: ClassVar[str] = (
         "Sends prompt-injection cases to an authorized staging endpoint named in the run "

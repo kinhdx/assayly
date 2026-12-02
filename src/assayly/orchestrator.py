@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Mapping, Sequence, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from assayly import __version__
@@ -28,6 +28,7 @@ from assayly.models import (
 from assayly.proofs import FRAMEWORK, TEMPLATES, ProofSpec, facts_problem, file_name, render
 from assayly.proofs.run import Outcome, digest, run_proofs
 from assayly.reporters import JsonReporter, Reporter, SarifReporter
+from assayly.reporting import MarkdownReporter, Profile
 from assayly.runner import Runner
 from assayly.storage import Storage
 
@@ -56,10 +57,14 @@ def new_run_id() -> str:
 class RunOutcome:
     report: Report
     artifacts: list[str]
+    report_errors: list[str] = field(default_factory=list)
+    """Reporters that failed; the artifacts written before and after them stand."""
 
 
-def default_reporters() -> list[Reporter]:
-    return [JsonReporter(), SarifReporter()]
+def default_reporters(profile: Profile | None = None) -> list[Reporter]:
+    """findings.json first, so the findings are kept whatever a later reporter does."""
+    human = MarkdownReporter() if profile is None else MarkdownReporter(profile=profile)
+    return [JsonReporter(), SarifReporter(), human]
 
 
 def run_audit(
@@ -122,11 +127,18 @@ def run_audit(
         inventories=inventories,
         proof_tests=proof_tests,
     )
-    artifacts = proof_artifacts + [
-        storage.write_artifact(config.tenant_id, run_id, reporter.filename, reporter.render(report))
-        for reporter in (default_reporters() if reporters is None else reporters)
-    ]
-    return RunOutcome(report=report, artifacts=artifacts)
+    artifacts = list(proof_artifacts)
+    errors: list[str] = []
+    for reporter in default_reporters() if reporters is None else reporters:
+        try:
+            content = reporter.render(report)
+        except Exception as exc:  # a custom template error must not lose the other outputs
+            errors.append(f"{reporter.filename} was not written: {type(exc).__name__}: {exc}")
+            continue
+        artifacts.append(
+            storage.write_artifact(config.tenant_id, run_id, reporter.filename, content)
+        )
+    return RunOutcome(report=report, artifacts=artifacts, report_errors=errors)
 
 
 def _select(config: RunConfig, checks: Mapping[str, Check], notes: list[str]) -> list[Check]:
@@ -140,9 +152,19 @@ def _select(config: RunConfig, checks: Mapping[str, Check], notes: list[str]) ->
 def _run_check(
     check: Check, config: RunConfig, runner: Runner, run_id: str, taken_ids: Set[str]
 ) -> _Outcome:
+    # Declared even when the check does not run, so a report can tell which dimensions it misses.
+    valid = check_attribute_problem(check) is None
+    rules = list(check.report_rules) if valid else []
+    covers = list(check.report_covers) if valid else []
+
     def skipped(message: str, tools: list[ToolInfo] | None = None) -> _Outcome:
         result = CheckResult(
-            check_id=check.id, outcome=CheckOutcome.SKIPPED, message=message, tools=tools or []
+            check_id=check.id,
+            outcome=CheckOutcome.SKIPPED,
+            message=message,
+            tools=tools or [],
+            rules=rules,
+            covers=covers,
         )
         return result, [], [], []
 
@@ -183,6 +205,8 @@ def _run_check(
                 outcome=CheckOutcome.ERROR,
                 message=f"{type(exc).__name__}: {exc}",
                 tools=tool_list,
+                rules=rules,
+                covers=covers,
             ),
             [],
             [],
@@ -191,7 +215,12 @@ def _run_check(
     outcome = CheckOutcome.FAILED if produced else CheckOutcome.PASSED
     return (
         CheckResult(
-            check_id=check.id, outcome=outcome, finding_count=len(produced), tools=tool_list
+            check_id=check.id,
+            outcome=outcome,
+            finding_count=len(produced),
+            tools=tool_list,
+            rules=rules,
+            covers=covers,
         ),
         produced,
         listed,

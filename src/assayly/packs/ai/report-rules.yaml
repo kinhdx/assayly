@@ -1,0 +1,56 @@
+# How reports read the AI-system pack's findings. Per check:
+#   rules:  match (rule id, or a prefix ending in '*'), dimension (a report profile dimension id,
+#           or null for findings that inform no dimension), effort (S hours, M days, L weeks),
+#           coverage_gap (true when the rule reports that part of the target was not analysed).
+#           The first matching entry wins, so exact ids go before prefixes.
+#   covers: taxonomy items the check looks for, so a report can tell "no finding" from "not looked".
+# Read by assayly.checks.declared_rules; a report profile can override any entry.
+
+ai.automations:
+  rules:
+    - {match: automation-schedule-unreadable, coverage_gap: true}
+    - {match: automation-config-unreadable, coverage_gap: true}
+    - {match: automation-overlap-incomplete, coverage_gap: true}
+    - {match: automation-frequent-schedule, dimension: cost, effort: S}
+    - {match: automation-frontier-model-frequent, dimension: cost, effort: M}
+    - {match: automation-model-unknown, dimension: cost, effort: S}
+    - {match: automation-overlap, dimension: cost, effort: S}
+  covers:
+    - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM10:2025]}
+
+ai.eval-gaps:
+  rules:
+    - {match: eval/scan-incomplete, coverage_gap: true}
+    - {match: eval/no-evals, dimension: eval_coverage, effort: L}
+    - {match: eval/evals-not-in-ci, dimension: eval_coverage, effort: S}
+    - {match: eval/no-golden-dataset, dimension: eval_coverage, effort: M}
+    - {match: eval/no-prompt-versioning, dimension: governance, effort: M}
+
+ai.mcp-config:
+  rules:
+    - {match: mcp-config-unreadable, coverage_gap: true}
+    - {match: mcp-literal-credential, dimension: security, effort: S}
+    - {match: mcp-plain-http, dimension: security, effort: S}
+    - {match: mcp-toxic-flow, dimension: security, effort: L}
+    - {match: mcp-confirmations-skipped, dimension: permissions, effort: S}
+    - {match: mcp-command-on-load, dimension: permissions, effort: S}
+    - {match: mcp-code-execution, dimension: permissions, effort: M}
+    - {match: mcp-unpinned-package, dimension: reliability, effort: S}
+    - {match: mcp-archived-package, dimension: maintainability, effort: M}
+  covers:
+    - taxonomy: OWASP LLM Top 10
+      version: "2025"
+      ids: [LLM01:2025, LLM02:2025, LLM03:2025, LLM06:2025]
+    - taxonomy: OWASP Agentic Top 10
+      version: 2026 (2025-12-09)
+      ids: [ASI01, ASI02, ASI03, ASI04, ASI05, ASI07]
+
+ai.promptfoo:
+  rules:
+    - {match: promptfoo/identical-replies, coverage_gap: true}
+    - {match: promptfoo/temporary-files-left, effort: S}
+    - {match: prompt-injection/*, dimension: security, effort: M}
+  # LLM07 (system prompt leakage) is tested only with a system_prompt_canary or redteam settings,
+  # so it is not claimed here; a leak finding still lists it in the register.
+  covers:
+    - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM01:2025]}

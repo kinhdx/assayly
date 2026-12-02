@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
 
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
 from assayly.packs.app._lockfiles import normalise_version, read_pins, readable, versions_of
 from assayly.packs.app._tools import ToolError, cwe, data_file, load_json, location, run_tool
@@ -35,6 +35,7 @@ def severity_from_cvss(score: str | None) -> Severity | None:
 
 class OsvScannerCheck(Check):
     id = "app.osv"
+    report_rules, report_covers = declared_rules("assayly.packs.app", id)
     title = "Vulnerable dependencies"
     description = (
         "Runs osv-scanner over the target's lockfiles and manifests. Sends package names and "

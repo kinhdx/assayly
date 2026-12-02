@@ -18,7 +18,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any, ClassVar
 
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Classification, Finding, Location, Severity, ToolInfo
 from assayly.packs.app._tools import (
     VENDORED_DIRS,
@@ -50,6 +50,7 @@ Reader = Callable[[Path], str]
 
 class SemgrepCheck(Check):
     id = "app.semgrep"
+    report_rules, report_covers = declared_rules("assayly.packs.app", id)
     title = "Insecure code patterns and missing controls"
     description = (
         "Runs Semgrep with assayly's own rules for client-exposed credentials, permissive CORS, "

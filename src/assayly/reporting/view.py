@@ -1,0 +1,371 @@
+"""The report view: everything a human report shows, computed from a ``Report`` and a profile.
+
+Pure and deterministic: the same inputs give the same view, in the same order. Findings are read
+once; rule lookups are cached per (check, rule).
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+
+from assayly.models import (
+    CheckOutcome,
+    CheckResult,
+    Classification,
+    Effort,
+    Finding,
+    FindingStatus,
+    ProofTest,
+    Report,
+    RuleInfo,
+    Severity,
+)
+from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
+
+_RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
+
+
+class RuleResolver:
+    """First matching rule mapping: the profile's entries, then the check's own declarations."""
+
+    def __init__(self, profile: Profile, checks: Iterable[CheckResult]) -> None:
+        self._profile = profile.rules
+        self._declared = {check.check_id: check.rules for check in checks}
+        self._cache: dict[tuple[str, str], RuleInfo | None] = {}
+
+    def resolve(self, check_id: str, rule_id: str) -> RuleInfo | None:
+        key = (check_id, rule_id)
+        if key not in self._cache:
+            profile = (r for r in self._profile if r.check in (None, check_id))
+            candidates = (*profile, *self._declared.get(check_id, ()))
+            self._cache[key] = next((r for r in candidates if matches(r.match, rule_id)), None)
+        return self._cache[key]
+
+    def dimensions_of(self, check_id: str) -> set[str]:
+        """Dimensions a check informs: its declared rules as the profile resolves them, plus the
+        profile entries naming the check. Profile entries without ``check`` classify findings but
+        claim no coverage: they cannot tell which check would have looked."""
+        effective = [self.resolve(check_id, r.match) for r in self._declared.get(check_id, ())]
+        effective += [r for r in self._profile if r.check == check_id]
+        return {
+            r.dimension
+            for r in effective
+            if r is not None and r.dimension is not None and not r.coverage_gap
+        }
+
+
+def matches(pattern: str, rule_id: str) -> bool:
+    if pattern.endswith("*"):
+        return rule_id.startswith(pattern[:-1])
+    return rule_id == pattern
+
+
+@dataclass(frozen=True)
+class DimensionScore:
+    dimension: Dimension
+    score: int | None  # None: no check informing this dimension ran
+    confirmed: int
+    review: int
+    worst: Severity | None
+    checks_ran: tuple[str, ...]
+    checks_not_ran: tuple[str, ...]
+    incomplete: tuple[str, ...]  # checks that reported part of the target as not analysed
+
+    @property
+    def partial(self) -> bool:
+        return bool(self.checks_not_ran or self.incomplete)
+
+
+@dataclass(frozen=True)
+class FixGroup:
+    """Findings of one rule of one check with one status: one fix."""
+
+    check_id: str
+    rule_id: str
+    status: FindingStatus
+    title: str
+    severity: Severity
+    effort: Effort
+    dimension: str | None
+    unscored: bool  # no rule mapping, no dimension, or one the profile does not define
+    count: int
+    severities: tuple[tuple[Severity, int], ...]  # findings per severity, most severe first
+    locations: tuple[str, ...]
+    more_locations: int
+    remediation: str | None
+    finding_ids: tuple[str, ...]
+    priority: int
+    bucket: str | None = None
+
+
+@dataclass(frozen=True)
+class RegisterRow:
+    item: TaxonomyItem
+    confirmed: int
+    review: int
+    covered_by: tuple[str, ...]  # checks that look for this item and ran
+    not_run: tuple[str, ...]  # checks that look for it but did not run
+    incomplete: tuple[str, ...]  # covering checks that could not analyse every file
+
+
+@dataclass(frozen=True)
+class RegisterTable:
+    taxonomy: Taxonomy
+    rows: tuple[RegisterRow, ...]
+
+
+@dataclass(frozen=True)
+class OtherClassification:
+    classification: Classification
+    confirmed: int
+    review: int
+
+
+@dataclass(frozen=True)
+class ReportView:
+    report: Report
+    profile: Profile
+    totals: dict[FindingStatus, dict[Severity, int]]
+    scorecard: tuple[DimensionScore, ...]
+    top_fixes: tuple[FixGroup, ...]
+    confirmed_fix_count: int
+    review: tuple[FixGroup, ...]
+    review_count: int
+    roadmap: tuple[tuple[str, tuple[FixGroup, ...]], ...]
+    coverage_gaps: tuple[FixGroup, ...]
+    unscored: tuple[FixGroup, ...]
+    register: tuple[RegisterTable, ...]
+    other_classifications: tuple[OtherClassification, ...]
+    appendix: tuple[Finding, ...]
+    proofs: dict[str, ProofTest] = field(default_factory=dict)
+
+    @property
+    def appendix_omitted(self) -> int:
+        return len(self.report.findings) - len(self.appendix)
+
+
+def build_view(report: Report, profile: Profile) -> ReportView:
+    checks = report.run.checks
+    resolver = RuleResolver(profile, checks)
+    known_dimensions = {d.id for d in profile.dimensions}
+    outcome = {c.check_id: c.outcome for c in checks}
+
+    grouped: dict[tuple[str, str, FindingStatus], list[Finding]] = defaultdict(list)
+    for finding in report.findings:
+        grouped[(finding.check_id, finding.rule_id, finding.status)].append(finding)
+
+    groups: list[FixGroup] = []
+    gaps: list[FixGroup] = []
+    incomplete: set[str] = set()
+    for (check_id, rule_id, status), items in grouped.items():
+        rule = resolver.resolve(check_id, rule_id)
+        group = _group(profile, check_id, rule_id, status, items, rule, known_dimensions)
+        if rule is not None and rule.coverage_gap:
+            gaps.append(group)
+            incomplete.add(check_id)
+        else:
+            groups.append(group)
+    groups.sort(key=_rank)
+    gaps.sort(key=_rank)
+    groups = [_with_bucket(profile, g) for g in groups]
+
+    confirmed = [g for g in groups if g.status is FindingStatus.CONFIRMED]
+    review = [g for g in groups if g.status is FindingStatus.NEEDS_REVIEW]
+    buckets: dict[str, list[FixGroup]] = {rule.bucket: [] for rule in profile.roadmap}
+    for group in groups:
+        if group.bucket is not None:
+            buckets[group.bucket].append(group)
+
+    return ReportView(
+        report=report,
+        profile=profile,
+        totals=_totals(report.findings),
+        scorecard=tuple(
+            _score(profile, dim, groups, resolver, outcome, incomplete)
+            for dim in profile.dimensions
+        ),
+        top_fixes=tuple(confirmed[: profile.limits.top_fixes]),
+        confirmed_fix_count=len(confirmed),
+        review=tuple(review[: profile.limits.review_items]),
+        review_count=len(review),
+        roadmap=tuple((name, tuple(items)) for name, items in buckets.items() if items),
+        coverage_gaps=tuple(gaps),
+        unscored=tuple(g for g in groups if g.unscored),
+        register=tuple(_register(t, report, outcome, incomplete) for t in profile.taxonomies),
+        other_classifications=_others(report.findings, profile.taxonomies),
+        appendix=tuple(
+            sorted(report.findings, key=_finding_order)[: profile.limits.appendix_findings]
+        ),
+        proofs={p.finding_id: p for p in report.proof_tests},
+    )
+
+
+def _group(
+    profile: Profile,
+    check_id: str,
+    rule_id: str,
+    status: FindingStatus,
+    items: list[Finding],
+    rule: RuleInfo | None,
+    known_dimensions: set[str],
+) -> FixGroup:
+    # The most severe finding speaks for the group: one rule may word its findings differently.
+    lead = max(items, key=lambda f: f.severity.rank)
+    severity = lead.severity
+    effort = (rule.effort if rule else None) or profile.default_effort
+    dimension = rule.dimension if rule else None
+    unscored = rule is None or dimension is None or dimension not in known_dimensions
+    places = _locations(items)
+    limit = profile.limits.locations_per_fix
+    return FixGroup(
+        check_id=check_id,
+        rule_id=rule_id,
+        status=status,
+        title=lead.title,
+        severity=severity,
+        effort=effort,
+        dimension=None if unscored else dimension,
+        unscored=unscored,
+        count=len(items),
+        severities=tuple(
+            sorted(Counter(f.severity for f in items).items(), key=lambda kv: -kv[0].rank)
+        ),
+        locations=tuple(places[:limit]),
+        more_locations=max(0, len(places) - limit),
+        remediation=lead.remediation or next((f.remediation for f in items if f.remediation), None),
+        finding_ids=tuple(f.id for f in items),
+        priority=profile.severity_weights[severity] * profile.effort_weights[effort],
+    )
+
+
+def _locations(items: list[Finding]) -> list[str]:
+    seen: set[tuple[str, int]] = set()
+    for finding in items:
+        places = finding.locations or [e.location for e in finding.evidence if e.location]
+        seen.update((loc.path, loc.start_line or 0) for loc in places)
+    return [f"{path}:{line}" if line else path for path, line in sorted(seen)]
+
+
+def _rank(group: FixGroup) -> tuple[int, int, int, str, str]:
+    return (-group.priority, -group.severity.rank, -group.count, group.check_id, group.rule_id)
+
+
+def _with_bucket(profile: Profile, group: FixGroup) -> FixGroup:
+    for rule in profile.roadmap:
+        if (
+            (rule.status is None or group.status in rule.status)
+            and (rule.severity is None or group.severity in rule.severity)
+            and (rule.effort is None or group.effort in rule.effort)
+        ):
+            return replace(group, bucket=rule.bucket)
+    return group
+
+
+def _score(
+    profile: Profile,
+    dimension: Dimension,
+    groups: list[FixGroup],
+    resolver: RuleResolver,
+    outcome: dict[str, CheckOutcome],
+    incomplete: set[str],
+) -> DimensionScore:
+    mine = [g for g in groups if g.dimension == dimension.id]
+    feeding = {c for c in outcome if dimension.id in resolver.dimensions_of(c)}
+    feeding |= {g.check_id for g in mine}
+    ran = sorted(c for c in feeding if outcome.get(c) in _RAN)
+    counts: Counter[Severity] = Counter()
+    for group in mine:
+        if group.status is FindingStatus.CONFIRMED:
+            counts.update(dict(group.severities))  # each finding at its own severity
+    review = sum(g.count for g in mine if g.status is FindingStatus.NEEDS_REVIEW)
+    worst = max(counts, key=lambda s: s.rank) if counts else None
+    score: int | None = None
+    if ran:
+        scoring = profile.scoring
+        score = scoring.max_score
+        for severity in counts:
+            score = min(score, scoring.caps.get(severity, scoring.max_score))
+        floor = scoring.floor
+        if floor and counts[floor.severity] >= floor.count:
+            score = min(score, floor.score)
+        if review:
+            score = min(score, scoring.review_cap)
+    return DimensionScore(
+        dimension=dimension,
+        score=score,
+        confirmed=sum(counts.values()),
+        review=review,
+        worst=worst,
+        checks_ran=tuple(ran),
+        checks_not_ran=tuple(sorted(feeding - set(ran))),
+        incomplete=tuple(sorted(c for c in incomplete if c in feeding)),
+    )
+
+
+def _register(
+    taxonomy: Taxonomy,
+    report: Report,
+    outcome: dict[str, CheckOutcome],
+    incomplete: set[str],
+) -> RegisterTable:
+    found: dict[str, Counter[FindingStatus]] = defaultdict(Counter)
+    for finding in report.findings:
+        for c in finding.classifications:
+            if (c.taxonomy, c.taxonomy_version) == (taxonomy.name, taxonomy.version):
+                found[c.id][finding.status] += 1
+    covering: dict[str, set[str]] = defaultdict(set)
+    for check in report.run.checks:
+        for c in check.covers:
+            if (c.taxonomy, c.taxonomy_version) == (taxonomy.name, taxonomy.version):
+                covering[c.id].add(check.check_id)
+    rows = tuple(
+        RegisterRow(
+            item=item,
+            confirmed=found[item.id][FindingStatus.CONFIRMED],
+            review=found[item.id][FindingStatus.NEEDS_REVIEW],
+            covered_by=tuple(sorted(c for c in covering[item.id] if outcome[c] in _RAN)),
+            not_run=tuple(sorted(c for c in covering[item.id] if outcome[c] not in _RAN)),
+            incomplete=tuple(sorted(covering[item.id] & incomplete)),
+        )
+        for item in taxonomy.items
+    )
+    return RegisterTable(taxonomy=taxonomy, rows=rows)
+
+
+def _others(findings: list[Finding], taxonomies: list[Taxonomy]) -> tuple[OtherClassification, ...]:
+    registered = {(t.name, t.version) for t in taxonomies}
+    counts: dict[Classification, Counter[FindingStatus]] = defaultdict(Counter)
+    for finding in findings:
+        for c in finding.classifications:
+            if (c.taxonomy, c.taxonomy_version) not in registered:
+                counts[c][finding.status] += 1
+    return tuple(
+        OtherClassification(
+            classification=c,
+            confirmed=n[FindingStatus.CONFIRMED],
+            review=n[FindingStatus.NEEDS_REVIEW],
+        )
+        for c, n in sorted(
+            counts.items(), key=lambda kv: (kv[0].taxonomy, kv[0].taxonomy_version, kv[0].id)
+        )
+    )
+
+
+def _totals(findings: list[Finding]) -> dict[FindingStatus, dict[Severity, int]]:
+    totals = {status: dict.fromkeys(Severity, 0) for status in FindingStatus}
+    for finding in findings:
+        totals[finding.status][finding.severity] += 1
+    return totals
+
+
+def _finding_order(finding: Finding) -> tuple[int, int, str, int, str]:
+    check, _, number = finding.id.rpartition("/")
+    return (
+        0 if finding.status is FindingStatus.CONFIRMED else 1,
+        -finding.severity.rank,
+        check,
+        int(number) if number.isdigit() else 0,
+        finding.id,
+    )

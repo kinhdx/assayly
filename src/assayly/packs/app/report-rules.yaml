@@ -1,0 +1,46 @@
+# How reports read the app pack's findings. Per check:
+#   rules:  match (rule id, or a prefix ending in '*'), dimension (a report profile dimension id,
+#           or null for findings that inform no dimension), effort (S hours, M days, L weeks),
+#           coverage_gap (true when the rule reports that part of the target was not analysed).
+#           The first matching entry wins, so exact ids go before prefixes.
+#   covers: taxonomy items the check looks for, so a report can tell "no finding" from "not looked".
+# Read by assayly.checks.declared_rules; a report profile can override any entry.
+
+app.gitleaks:
+  rules:
+    - {match: secret/suppressed-by-target, dimension: governance, effort: S}
+    - {match: secret/*, dimension: security, effort: M}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-798]}
+
+app.osv:
+  rules:
+    - {match: vulnerable-dependency, dimension: security, effort: M}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-1395]}
+
+app.deps-exist:
+  rules:
+    - {match: manifest-not-readable, coverage_gap: true}
+    - {match: dependency-not-in-registry, dimension: security, effort: S}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-1357]}
+
+app.supabase-rls:
+  rules:
+    - {match: supabase-table-without-rls, dimension: permissions, effort: M}
+    - {match: supabase-policy-allows-all-rows, dimension: permissions, effort: M}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-862, CWE-863]}
+
+app.semgrep:
+  rules:
+    - {match: semgrep-files-not-analysed, coverage_gap: true}
+    - {match: client-exposed-secret, dimension: security, effort: M}
+    - {match: client-exposed-token, dimension: security, effort: M}
+    - {match: service-role-key-in-client-code, dimension: security, effort: M}
+    - {match: cors-*, dimension: security, effort: S}
+    - {match: missing-security-headers, dimension: security, effort: S}
+    - {match: missing-csrf-protection, dimension: security, effort: M}
+    - {match: missing-authorization, dimension: permissions, effort: M}
+    - {match: missing-rate-limit, dimension: reliability, effort: M}

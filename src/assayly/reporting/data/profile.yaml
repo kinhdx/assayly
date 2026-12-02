@@ -1,0 +1,62 @@
+# Default report profile. An operator's profile file is merged over this one: mappings merge key
+# by key, lists and scalars replace. Every value below can change without a code change.
+
+dimensions:
+  - id: security
+    title: Security
+    description: Secrets, vulnerable or unknown dependencies, unsafe network exposure, injection.
+  - id: permissions
+    title: Permissions
+    description: Who and what may read, change or run things - data access rules, agent tools.
+  - id: cost
+    title: Cost
+    description: Scheduled model usage - frequency, model tier, overlapping jobs.
+  - id: reliability
+    title: Reliability
+    description: Rate limits, pinned versions and other guards against unexpected change or load.
+  - id: eval_coverage
+    title: Eval coverage
+    description: Evaluations, datasets and CI runs for the code that calls models.
+  - id: governance
+    title: Governance
+    description: Versioned prompts, suppressed alerts and other traceability of decisions.
+  - id: maintainability
+    title: Maintainability
+    description: Maintained, current components.
+
+scoring:
+  max_score: 5
+  # Highest score allowed when this is the worst confirmed severity in the dimension.
+  caps: {low: 4, medium: 3, high: 2, critical: 1}
+  # This many confirmed findings of this severity give this score.
+  floor: {severity: critical, count: 3, score: 0}
+  # Findings that need review never lower a score below this; they mark it "review pending".
+  review_cap: 4
+
+severity_weights: {critical: 4, high: 3, medium: 2, low: 1, info: 0}
+effort_weights: {S: 3, M: 2, L: 1}
+# Effort of a rule that no check or profile describes.
+default_effort: M
+
+limits:
+  top_fixes: 10
+  review_items: 20
+  locations_per_fix: 5
+  appendix_findings: 200
+
+# Each fix goes to the bucket of the first rule whose given conditions all match.
+roadmap:
+  - {bucket: 30 days, status: [confirmed], severity: [critical]}
+  - {bucket: 30 days, status: [confirmed], severity: [high], effort: [S, M]}
+  - {bucket: 60 days, status: [confirmed], severity: [high, medium]}
+  - {bucket: 90 days}
+
+# Shipped list ids, or paths of taxonomy files relative to the profile file.
+taxonomies: [owasp-llm-top10-2025, owasp-agentic-top10-2026]
+
+# Extra rule mappings; they win over what checks declare. Example:
+#   - {check: my.check, match: my-rule-*, dimension: security, effort: S}
+rules: []
+
+# A directory whose templates replace the shipped ones (relative to the profile file).
+templates: null

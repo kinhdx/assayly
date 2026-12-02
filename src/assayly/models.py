@@ -320,12 +320,44 @@ class Target(_Model):
     kind: TargetKind = TargetKind.APP
 
 
+Effort = Literal["S", "M", "L"]
+
+
+class RuleInfo(_Model):
+    """How a check's findings are read in reports: which dimension a rule informs, the effort of a
+    typical fix, and whether the rule reports a gap in coverage rather than a defect."""
+
+    match: str = Field(
+        min_length=1,
+        pattern=r"^[^*]+\*?$|^\*$",
+        description="A rule id, or a prefix ending in '*' that matches every rule id starting "
+        "with it.",
+    )
+    dimension: str | None = Field(
+        default=None, description="Report dimension id, such as 'security'; None for none."
+    )
+    effort: Effort | None = Field(
+        default=None, description="Typical fix effort: S (hours), M (days), L (weeks)."
+    )
+    coverage_gap: bool = Field(
+        default=False,
+        description="The rule reports that part of the target could not be analysed, so the "
+        "check's dimensions are only partly covered.",
+    )
+
+
 class CheckResult(_Model):
     check_id: str
     outcome: CheckOutcome
     message: str | None = None
     finding_count: int = Field(default=0, ge=0)
     tools: list[ToolInfo] = Field(default_factory=list)
+    rules: list[RuleInfo] = Field(
+        default_factory=list, description="The check's rule descriptions, as it declares them."
+    )
+    covers: list[Classification] = Field(
+        default_factory=list, description="Taxonomy items the check looks for."
+    )
 
 
 class AuditRun(_Model):

@@ -33,7 +33,7 @@ uv run assayly doctor   # shows which optional analysers are installed
 ## Usage
 
 ```bash
-uv run assayly run path/to/target                 # writes runs/<tenant>/<run-id>/findings.{json,sarif}
+uv run assayly run path/to/target                 # writes runs/<tenant>/<run-id>/findings.{json,sarif}, report.md
 uv run assayly run path/to/target -c assayly.yaml # settings from a YAML run configuration
 uv run assayly verify runs/<tenant>/<run-id> -t path/to/target  # re-run proof tests after fixing
 uv run assayly schema --out schemas               # export the findings JSON Schema
@@ -41,7 +41,8 @@ uv run assayly schema --out schemas               # export the findings JSON Sch
 
 Run configuration keys (all optional): `tenant_id`, `project`, `target_name`, `target_kind` (`app` or
 `ai_system`), `output_dir`, `enabled_checks`, `disabled_checks`, `allow_network` (default `false`),
-`tool_timeout_seconds`, `automation_token_estimates` and `promptfoo` (see [docs/ai-system-pack.md](docs/ai-system-pack.md)). Command-line options override the file; a relative `output_dir` is relative to the
+`tool_timeout_seconds`, `automation_token_estimates`, `report_profile` (a YAML report profile merged
+over the shipped `src/assayly/reporting/data/profile.yaml`; also `--report-profile`) and `promptfoo` (see [docs/ai-system-pack.md](docs/ai-system-pack.md)). Command-line options override the file; a relative `output_dir` is relative to the
 config file. Keep the output directory outside the target, or later runs will analyse earlier outputs.
 
 In SARIF, findings without evidence are emitted as `kind: review` / `level: none` under a separate

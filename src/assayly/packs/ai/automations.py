@@ -26,7 +26,7 @@ from typing import ClassVar, Literal
 import yaml
 
 from assayly import __version__
-from assayly.checks import Check, CheckContext
+from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import (
     Automation,
     AutomationInventory,
@@ -39,7 +39,7 @@ from assayly.models import (
 )
 from assayly.packs.ai import _cron
 from assayly.packs.ai._automation_sources import Job, Unreadable, find_jobs
-from assayly.packs.ai.mcp_config import llm
+from assayly.taxonomies import llm
 
 TOOL = ToolInfo(name="assayly", version=__version__)
 
@@ -135,6 +135,7 @@ class Analysed:
 
 class AutomationsCheck(Check):
     id = "ai.automations"
+    report_rules, report_covers = declared_rules("assayly.packs.ai", id)
     title = "Scheduled automations and model cost"
     description: ClassVar[str] = (
         "Lists scheduled jobs (GitHub Actions, Vercel, Cloudflare Workers, Kubernetes CronJobs, "
