@@ -29,12 +29,17 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
     "mcp_package_pinned": _MCP_PARTS,
     "mcp_url_https": _MCP_PARTS,
     "mcp_trust_removed": _MCP_PARTS,
+    "dependency_removed": ("assayly.packs.app:_walk", "assayly.packs.app:_deps_reading"),
+    "vulnerable_version_removed": ("assayly.packs.app:_lockfiles",),
 }
 _PRELUDE = "_proof_prelude"
 _PLACEHOLDER = '"__FACTS__"'
-# Imports of the shared parts, which exist only while the templates are linted and tested in
-# this repository; rendering inlines the parts instead.
-_PART_IMPORT = re.compile(r"^from (?:_\w+|__future__) import (?:\([^)]*\)|[^\n]*)\n", re.MULTILINE)
+# Imports of the shared parts (by module name in templates, by full name between parts), which
+# exist only while the code is linted and tested in this repository; rendering inlines the parts.
+_PART_IMPORT = re.compile(
+    r"^from (?:_\w+|__future__|assayly\.packs\.\w+\._\w+) import (?:\([^)]*\)|[^\n]*)\n",
+    re.MULTILINE,
+)
 
 
 @dataclass(frozen=True)

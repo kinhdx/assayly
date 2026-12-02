@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
-import sys
 import tempfile
 from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
@@ -17,14 +15,14 @@ from pydantic import ValidationError
 
 from assayly.checks import CheckContext
 from assayly.models import Classification, Location
+
+# The file walk lives in _walk (embedded in proof tests); re-exported here for the checks.
+from assayly.packs.app._walk import VENDORED_DIRS as VENDORED_DIRS
+from assayly.packs.app._walk import is_reparse_point
+from assayly.packs.app._walk import iter_files as iter_files
 from assayly.runner import ProcessResult
 
 CWE_VERSION = "5.0"
-
-# Directories that hold installed or generated code rather than the target's own source.
-VENDORED_DIRS = frozenset(
-    {".git", "node_modules", ".venv", "venv", "site-packages", "dist", "build", ".next"}
-)
 
 
 class ToolError(RuntimeError):
@@ -112,49 +110,6 @@ def _line(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-def iter_files(target: Path, names: Collection[str] = (), pattern: str = "*") -> Iterator[Path]:
-    """Files under ``target`` matching ``pattern`` (and ``names`` if given), skipping vendored dirs.
-
-    Symlinks and Windows junctions are not followed (``os.walk`` treats junctions as plain
-    directories), so a target cannot point the scan at files outside itself.
-    """
-    real_target = os.path.realpath(target)
-    for root, dirs, filenames in os.walk(target, followlinks=False):
-        dirs[:] = sorted(
-            d
-            for d in dirs
-            if d not in VENDORED_DIRS and _stays_inside(os.path.join(root, d), real_target)
-        )
-        for name in sorted(filenames):
-            path = Path(root) / name
-            if names and name not in names:
-                continue
-            if path.match(pattern) and _stays_inside(str(path), real_target):
-                yield path
-
-
-def _is_reparse_point(path: str) -> bool:
-    """Windows junctions and other reparse points, which ``os.path.islink`` does not report.
-
-    Pruning them also prevents loops through a junction that points back into the target.
-    """
-    if sys.platform != "win32":
-        return False
-    try:
-        attributes = os.lstat(path).st_file_attributes
-    except OSError:
-        return True
-    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-
-
-def _stays_inside(path: str, real_target: str) -> bool:
-    if os.path.islink(path) or _is_reparse_point(path):
-        return False
-    real = os.path.normcase(os.path.realpath(path))
-    base = os.path.normcase(real_target)
-    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)
-
-
 @contextmanager
 def data_file(name: str) -> Iterator[Path]:
     """A file shipped in this pack's ``data`` directory, as a real path for the duration."""
@@ -183,13 +138,13 @@ def links_inside(target: Path) -> list[str]:
     for root, dirs, filenames in os.walk(target, followlinks=False):
         for name in [*dirs, *filenames]:
             path = os.path.join(root, name)
-            if os.path.islink(path) or _is_reparse_point(path):
+            if os.path.islink(path) or is_reparse_point(path):
                 found.append(Path(path).relative_to(target).as_posix())
         dirs[:] = [
             d
             for d in dirs
             if d not in VENDORED_DIRS
             and not os.path.islink(os.path.join(root, d))
-            and not _is_reparse_point(os.path.join(root, d))
+            and not is_reparse_point(os.path.join(root, d))
         ]
     return sorted(found)

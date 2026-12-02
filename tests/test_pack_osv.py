@@ -203,6 +203,9 @@ def test_real_osv_scanner_reports_a_known_vulnerable_pin(
     assert report.run.checks[0].outcome is CheckOutcome.FAILED, report.run.checks[0].message
     assert {f.locations[0].path for f in report.findings} == {"requirements.txt"}
     assert all(f.status is FindingStatus.CONFIRMED for f in report.findings)
+    # The proof reader sees the versions osv-scanner reports, so each finding gets a failing proof.
+    assert len(report.proof_tests) == len(report.findings)
+    assert {t.fails_before_fix for t in report.proof_tests} == {True}
 
 
 @pytest.mark.tools

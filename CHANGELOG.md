@@ -60,7 +60,10 @@ versioning: [SemVer](https://semver.org/).
   errors no longer repeat input values (an invalid tenant id or path is still named), and YAML
   syntax errors give only the line and column.
 - Proof tests: for confirmed findings of `app.supabase-rls` (tables without RLS) and `ai.mcp-config`
-  (literal credentials, unpinned packages, plain-HTTP servers, Gemini `trust`), the run writes a
+  (literal credentials, unpinned packages, plain-HTTP servers, Gemini `trust`), `app.deps-exist`
+  (dependencies missing from the public registry) and `app.osv` (vulnerable versions pinned in
+  `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `poetry.lock`, `uv.lock`, `pdm.lock`,
+  `Pipfile.lock`, `requirements*.txt` or `Cargo.lock`), the run writes a
   standalone `unittest` file that fails while the finding is present, runs it once in an isolated
   interpreter, and records the outcome in `findings.json` (`proof_tests`) and SARIF. New command
   `assayly verify <run dir> --target <project>` re-runs them after a fix, counting only tests that
@@ -68,6 +71,8 @@ versioning: [SemVer](https://semver.org/).
   `findings.json` schema: `proof_tests[].sha256`. See `docs/proof-tests.md`.
 
 ### Fixed
+- `app.deps-exist`: a requirements line with a long run of spaces after the package name took
+  quadratic time to read.
 - `app.supabase-rls`: a `drop table` statement with a long run of spaces inside a quoted name took
   quadratic time (tens of seconds for 32 KB); so did a long run of `$` characters, many statements in
   one file (line counting), dynamic SQL next to many tables, and many renames or drops of tables

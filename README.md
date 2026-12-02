@@ -51,9 +51,10 @@ Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, 
 
 ### Proof tests
 
-For supported confirmed findings (Supabase tables without RLS, and MCP credentials, unpinned
-packages, plain-HTTP servers and Gemini `trust` in JSON or TOML configurations; at most 200 per
-run), the run also writes a standalone
+For supported confirmed findings (Supabase tables without RLS; MCP credentials, unpinned
+packages, plain-HTTP servers and Gemini `trust` in JSON or TOML configurations; dependencies
+missing from the public registry; vulnerable versions pinned in npm, Python and Cargo lockfiles;
+at most 200 per run), the run also writes a standalone
 `unittest` file that fails while the finding is present, runs it once (in an isolated interpreter)
 to confirm that, and lists it in `findings.json`. After fixing, `assayly verify` re-runs them:
 see [docs/proof-tests.md](docs/proof-tests.md).

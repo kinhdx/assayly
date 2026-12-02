@@ -763,7 +763,9 @@ def test_jsonc_rejects_malformed_comments(text: str) -> None:
             "mcpServers": {
                 "x": {
                     "command": "npx",
-                    "args": ["git+https://u:abcdef123456@" + "h" * 500_000 + "/r"],
+                    # 200k: quadratic reading takes minutes, while CI on 3.12 with coverage
+                    # reads 500k in about 15 s.
+                    "args": ["git+https://u:abcdef123456@" + "h" * 200_000 + "/r"],
                 }
             }
         },

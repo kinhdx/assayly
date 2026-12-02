@@ -487,7 +487,7 @@ def test_uv_sources_only_apply_to_the_declaring_project(
     ],
 )
 def test_npm_registry_is_compared_by_exact_host(url: str, private: bool) -> None:
-    from assayly.packs.app.deps import _npm_private_registry
+    from assayly.packs.app._deps_reading import _npm_private_registry
 
     assert _npm_private_registry(f"registry={url}\n") is private
 
@@ -647,7 +647,7 @@ def test_build_system_requirements_are_looked_up(
     ],
 )
 def test_npm_local_tarballs_and_folders_are_not_looked_up(spec: str) -> None:
-    from assayly.packs.app.deps import _npm_registry_name
+    from assayly.packs.app._deps_reading import _npm_registry_name
 
     assert _npm_registry_name("acme-core", spec) is None
     assert _npm_registry_name("react", "^18.2.0") == "react"

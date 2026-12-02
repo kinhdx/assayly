@@ -170,7 +170,10 @@ def verify_run(run_dir: Path, target: Path, runner: Runner, timeout: float) -> l
             sources[test.path] = source
             spec = parse(source, test.path)
             facts = spec.facts if spec else {}
-            reads[test.path] = [str(v) for k, v in facts.items() if k in _PATHS]
+            reads[test.path] = sorted(
+                {str(v) for k, v in facts.items() if k in _PATHS}
+                | {str(v) for v in facts.get("files", ()) if isinstance(v, str)}
+            )
     paths = {p for found in reads.values() for p in found}
     if paths and not any(_present(target, p) for p in paths):
         raise VerifyError(
@@ -190,7 +193,7 @@ def verify_run(run_dir: Path, target: Path, runner: Runner, timeout: float) -> l
     return results
 
 
-_PATHS = ("file", "migrations")  # facts that name a path in the target
+_PATHS = ("file", "migrations")  # facts that name a path in the target ("files": a list of them)
 
 
 def _present(target: Path, rel: str) -> bool:

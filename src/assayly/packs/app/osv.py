@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 
 from assayly.checks import Check, CheckContext
 from assayly.models import Finding, Location, Severity, ToolInfo
+from assayly.packs.app._lockfiles import normalise_version, read_pins, readable, versions_of
 from assayly.packs.app._tools import ToolError, cwe, data_file, load_json, location, run_tool
 
 # 0: no vulnerabilities, 1: vulnerabilities found. 127 (general error) and 128 (nothing to scan,
@@ -76,8 +77,11 @@ class OsvScannerCheck(Check):
         if not isinstance(report, dict) or not isinstance(report.get("results"), list):
             raise ToolError("osv-scanner report has no results list")
         tool = ctx.tool("osv-scanner")
+        pins: dict[str, list[tuple[str, str]] | None] = {}  # each lockfile is parsed once
         findings = [
-            self._finding(ctx, tool, where, package, group, vulns)
+            _with_proof(
+                ctx, self._finding(ctx, tool, where, package, group, vulns), where, package, pins
+            )
             for where, package, group, vulns in _matches(ctx.target, report["results"])
         ]
         if result.returncode == 1 and not findings:
@@ -129,6 +133,51 @@ class OsvScannerCheck(Check):
                 else f"No fixed version of {name} is published; replace it or mitigate."
             ),
         )
+
+
+def _with_proof(
+    ctx: CheckContext,
+    finding: Finding,
+    where: Location,
+    package: dict[str, Any],
+    pins: dict[str, list[tuple[str, str]] | None],
+) -> Finding:
+    """Ask for a proof test when the lockfile's format can be read and it pins name@version.
+
+    A proof that could not see the version in the unfixed file would pass at once and prove
+    nothing, so those findings get none. ``pins`` caches each lockfile's entries (None: unread).
+    """
+    rel = where.path
+    name, version = str(package.get("name")), str(package.get("version"))
+    ecosystem = str(package.get("ecosystem") or "unknown")
+    if rel not in pins:
+        pins[rel] = _read_pins(ctx.target / rel)
+    entries = pins[rel]
+    try:
+        pinned = entries is not None and normalise_version(ecosystem, version) in versions_of(
+            entries, ecosystem, name
+        )
+    except ValueError:
+        return finding
+    if not pinned:
+        return finding
+    return ctx.add_proof(
+        finding,
+        "vulnerable_version_removed",
+        file=rel,
+        ecosystem=ecosystem,
+        name=name,
+        version=version,
+    )
+
+
+def _read_pins(path: Path) -> list[tuple[str, str]] | None:
+    if not readable(path.name):
+        return None
+    try:
+        return read_pins(path.name, path.read_text(encoding="utf-8-sig", errors="replace"))
+    except (OSError, ValueError):
+        return None
 
 
 def _matches(

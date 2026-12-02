@@ -58,8 +58,14 @@ Each test may take `--timeout` seconds (at most 60, the default), and all of the
 - No secret value, canary or reply text is written into a test.
 - A test embeds the check's own reading code, so it reads the files exactly as the check that
   reported the finding: `_sql_replay.py` for Supabase migrations, `_jsonc.py` and
-  `_mcp_reading.py` for MCP configurations (standard library only). Our tests also run each check
-  and its proof test side by side on the same fixtures, before and after a fix.
+  `_mcp_reading.py` for MCP configurations, `_walk.py` and `_deps_reading.py` for dependency
+  manifests (standard library only). Our tests also run each check and its proof test side by side
+  on the same fixtures, before and after a fix.
+- Vulnerable versions are found by osv-scanner, an external tool, so their test cannot embed its
+  reading code. It embeds `_lockfiles.py`, which reads each supported lockfile format by its
+  structure (JSON and TOML locks parsed, `yarn.lock` and requirements files read entry by entry,
+  never by searching the text); the audit uses the same reader to decide whether a finding gets a
+  test.
 
 ## How assayly runs them
 
@@ -88,6 +94,27 @@ say), the run keeps its findings and notes that the proof tests could not be wri
 | `mcp-unpinned-package` | the package the server's runner fetches has an exact version, or the server fetches none (a different unpinned package keeps the test failing, as the audit reports the server) |
 | `mcp-plain-http` | the server's URL (`httpUrl`, `url` or `serverUrl`, else the remote a local proxy names) is not plain `http://` to a remote host |
 | `mcp-confirmations-skipped` | the Gemini CLI server no longer sets `trust: true` |
+| `dependency-not-in-registry` | no manifest in the project declares the package any more, read as the audit reads them (also behind a private registry, which the audit still reports for review) |
+| `vulnerable-dependency` | the lockfile no longer pins that version of the package |
+
+Dependency findings are confirmed only for the public registry: one that a private registry or an
+npm scope could host is for review and gets no test. If a manifest the finding names can no longer
+be parsed, or is now a link or a folder (which the audit does not read), the test is an error; any other manifest that cannot be parsed is skipped, as the audit
+reports it on its own (`manifest-not-readable`). The test does not ask the registry, so a package
+that someone has since published still keeps it failing: remove or rename the dependency.
+
+Vulnerable versions get a test only in `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`,
+`poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock`, `requirements*.txt` (`==` pins) and
+`Cargo.lock`, and only when that reader finds the reported version in the file (otherwise the test
+would pass at once). Names and versions are compared exactly, after the ecosystem's own
+normalisation (PyPI: `Jinja2` is `jinja2`, and every PEP 440 spelling of a version is that
+version: `2.10`, `2.10.0`, `0!2.10`; npm and Cargo: `v1.2.3`, `=1.2.3` and `1.2.3+build` are
+`1.2.3`); an npm or yarn alias counts as the package it installs,
+and an exact pin counts wherever it sits among a requirement's specifiers. A lockfile that cannot
+be read is an error: a JSON or TOML parse error, a `yarn.lock` entry without a well-formed version
+(merge conflict markers, say), a requirements pin without a version, or a requirements file that
+includes another with `-r` (a pin moved there is still installed; such a file gets no test). A removed one passes
+(`fixed: file removed`).
 
 For MCP rules, a removed server or configuration file passes; a file the audit could not read
 (over 1 MB, not UTF-8, not parseable, unexpected shape) is an error, not a fix. Servers in YAML configurations
@@ -105,4 +132,6 @@ secret), and re-detecting them needs the scanner itself.
   table, another server or file) passes the test; the next audit finds it again.
 - A fix made through dynamic SQL is not seen by the static replay: the test keeps failing, as the
   audit keeps the finding for review.
+- A vulnerable-version test checks that the reported version is gone, not that the new one is
+  safe: an upgrade to another affected version passes it, and the next audit reports it.
 - The tests read files; they do not exercise the running application.
