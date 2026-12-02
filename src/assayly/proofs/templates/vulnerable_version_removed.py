@@ -14,6 +14,9 @@ def lockfile_text() -> "str | None":
     inside = os.path.normcase(os.path.realpath(path))
     if not inside.startswith(os.path.normcase(os.path.realpath(target())).rstrip(os.sep) + os.sep):
         raise RuntimeError(f"{FACTS['file']} resolves outside the project")
+    if os.path.lexists(path) and not path.is_file():
+        # A folder (or a broken link) in its place is not a removed lockfile.
+        raise RuntimeError(f"{FACTS['file']} is no longer a file")
     return read_text(FACTS["file"])
 
 

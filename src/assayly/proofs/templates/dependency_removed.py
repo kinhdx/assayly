@@ -17,11 +17,12 @@ def key(ecosystem: str, name: str) -> "tuple[str, str]":
 class DependencyRemoved(unittest.TestCase):
     def test_dependency_is_not_declared(self) -> None:
         unreadable: list[str] = []
+        unwalked: list[str] = []
         wanted = key(FACTS["ecosystem"], FACTS["name"])
         found = sorted(
             {
                 d.path
-                for d in declarations(target(), unreadable)
+                for d in declarations(target(), unreadable, unwalked)
                 if key(d.ecosystem, d.name) == wanted
             }
         )
@@ -38,6 +39,8 @@ class DependencyRemoved(unittest.TestCase):
             )
         ]
         broken = sorted(set(unreadable) & set(FACTS["files"]) | set(skipped))
+        # A folder that cannot be listed may still declare it.
+        broken += sorted(unwalked)
         if broken:
             raise RuntimeError(f"cannot parse {', '.join(broken)}")
         self.assertFalse(

@@ -99,7 +99,8 @@ say), the run keeps its findings and notes that the proof tests could not be wri
 
 Dependency findings are confirmed only for the public registry: one that a private registry or an
 npm scope could host is for review and gets no test. If a manifest the finding names can no longer
-be parsed, or is now a link or a folder (which the audit does not read), the test is an error; any other manifest that cannot be parsed is skipped, as the audit
+be parsed, or is now a link or a folder (which the audit does not read), or a folder of the
+project cannot be listed, the test is an error; any other manifest that cannot be parsed is skipped, as the audit
 reports it on its own (`manifest-not-readable`). The test does not ask the registry, so a package
 that someone has since published still keeps it failing: remove or rename the dependency.
 
@@ -112,7 +113,8 @@ version: `2.10`, `2.10.0`, `0!2.10`; npm and Cargo: `v1.2.3`, `=1.2.3` and `1.2.
 `1.2.3`); an npm or yarn alias counts as the package it installs,
 and an exact pin counts wherever it sits among a requirement's specifiers. A lockfile that cannot
 be read is an error: a JSON or TOML parse error, a `yarn.lock` entry without a well-formed version
-(merge conflict markers, say), a requirements pin without a version, or a requirements file that
+(merge conflict markers, say), a folder in place of the lockfile, a requirements pin without a
+version, or a requirements file that
 includes another with `-r` (a pin moved there is still installed; such a file gets no test). A removed one passes
 (`fixed: file removed`).
 

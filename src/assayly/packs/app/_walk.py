@@ -16,18 +16,38 @@ VENDORED_DIRS = frozenset(
 )
 
 
-def iter_files(target: Path, names: Collection[str] = (), pattern: str = "*") -> Iterator[Path]:
+def iter_files(
+    target: Path,
+    names: Collection[str] = (),
+    pattern: str = "*",
+    unreadable: list[str] | None = None,
+) -> Iterator[Path]:
     """Files under ``target`` matching ``pattern`` (and ``names`` if given), skipping vendored dirs.
 
     Symlinks and Windows junctions are not followed (``os.walk`` treats junctions as plain
-    directories), so a target cannot point the scan at files outside itself.
+    directories), so a target cannot point the scan at files outside itself. Directories that
+    cannot be listed are skipped; their paths go to ``unreadable`` when it is given.
     """
     real_target = os.path.realpath(target)
-    for root, dirs, filenames in os.walk(target, followlinks=False):
+
+    def skipped(error: OSError) -> None:
+        if unreadable is not None:
+            unreadable.append(str(error.filename))
+
+    for root, dirs, filenames in os.walk(target, onerror=skipped, followlinks=False):
+        uninspectable = set()
+        for d in dirs:
+            try:
+                os.lstat(os.path.join(root, d))
+            except OSError as error:  # cannot even be inspected: not read, and said so
+                uninspectable.add(d)
+                skipped(error)
         dirs[:] = sorted(
             d
             for d in dirs
-            if d not in VENDORED_DIRS and _stays_inside(os.path.join(root, d), real_target)
+            if d not in VENDORED_DIRS
+            and d not in uninspectable
+            and _stays_inside(os.path.join(root, d), real_target)
         )
         for name in sorted(filenames):
             path = Path(root) / name
@@ -35,6 +55,24 @@ def iter_files(target: Path, names: Collection[str] = (), pattern: str = "*") ->
                 continue
             if path.match(pattern) and _stays_inside(str(path), real_target):
                 yield path
+
+
+def walkable(target: Path, path: Path) -> bool:
+    """Whether :func:`iter_files` would yield ``path``: a file inside ``target``, reached through
+    no link, junction or vendored folder."""
+    try:
+        parts = Path(os.path.normpath(path)).relative_to(os.path.normpath(target)).parts
+    except ValueError:
+        return False
+    if not parts or any(part in VENDORED_DIRS for part in parts[:-1]):
+        return False
+    real_target = os.path.realpath(target)
+    current = Path(os.path.normpath(target))
+    for part in parts:
+        current = current / part
+        if not _stays_inside(str(current), real_target):
+            return False
+    return current.is_file()
 
 
 def is_reparse_point(path: str) -> bool:

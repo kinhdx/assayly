@@ -71,6 +71,19 @@ versioning: [SemVer](https://semver.org/).
   `findings.json` schema: `proof_tests[].sha256`. See `docs/proof-tests.md`.
 
 ### Fixed
+- `app.deps-exist`: a package of an npm/yarn or uv workspace (its root or a member) still resolves
+  the other members locally, but a same-named dependency anywhere else (another project, a
+  requirements file) is now looked up and reported for review; member patterns, exclusions and
+  `**` are read, and wildcards skip dot folders. `pnpm-workspace.yaml` no longer exempts anything:
+  pnpm 9 links only `workspace:` specs. `workspace = false` in `[tool.uv.sources]` no longer
+  hides a dependency. A private index now applies only to the installs that read it: a public
+  requirements file that shares an included file with a private one is confirmed again. Files
+  included with `-r` are read whatever their name (`base.in`) and however the option is written
+  (`-rbase.txt`). `npmRegistryServer` under `npmScopes` in `.yarnrc.yml` no longer makes
+  unscoped packages private. An `.npmrc` line with a long run of spaces no longer takes quadratic
+  time.
+- Proof tests: a dependency proof is an error when a folder of the project cannot be listed, and
+  a vulnerable-version proof is an error when its lockfile was replaced by a folder.
 - `app.deps-exist`: a requirements line with a long run of spaces after the package name took
   quadratic time to read.
 - `app.supabase-rls`: a `drop table` statement with a long run of spaces inside a quoted name took

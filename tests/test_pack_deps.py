@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -307,11 +308,14 @@ members = ["packages/*"]
     )
     _write(online.target, "packages/b/pyproject.toml", '[project]\nname = "member_b"\n')
     _write(online.target, "requirements.txt", "member-b\nlib@ git+https://example.com/lib.git\n")
-    http = FakeHttp()
+    http = FakeHttp({f"{PYPI}member-b/json": 404})
 
-    _run(online, clock, http)
+    report = _run(online, clock, http)
 
-    assert http.requested == []
+    # pip installs a requirements file from the index, not from the uv workspace: the member's
+    # name is looked up there, and a miss is for review since a project of that name exists.
+    assert http.requested == [f"{PYPI}member-b/json"]
+    assert [f.status for f in report.findings] == [FindingStatus.NEEDS_REVIEW]
 
 
 def test_manifests_with_a_byte_order_mark_are_read(
@@ -651,3 +655,288 @@ def test_npm_local_tarballs_and_folders_are_not_looked_up(spec: str) -> None:
 
     assert _npm_registry_name("acme-core", spec) is None
     assert _npm_registry_name("react", "^18.2.0") == "react"
+
+
+def _status(report: Report, name: str) -> FindingStatus | None:
+    found = [f for f in report.findings if f.title.split(" ")[1] == name]
+    return found[0].status if found else None
+
+
+@pytest.mark.parametrize("pnpm", [False, True])
+def test_only_workspace_members_resolve_locally(
+    online: RunConfig, clock: Iterator[datetime], pnpm: bool
+) -> None:
+    deps = {"lib-a": "1", "lib-b": "1", "lib-c": "1"}
+    if pnpm:
+        _write(
+            online.target,
+            "pnpm-workspace.yaml",
+            "# workspace\npackages:\n  - 'packages/*'\n  - \"!packages/c\"\ncatalog:\n  - x\n",
+        )
+        _package_json(online.target, dependencies=deps)
+    else:
+        _write(
+            online.target,
+            "package.json",
+            json.dumps(
+                {"name": "root", "workspaces": {"packages": ["packages/*"]}, "dependencies": deps}
+            ),
+        )
+        _write(online.target, "packages/c/package.json", json.dumps({"name": "lib-c"}))
+    _write(online.target, "packages/a/package.json", json.dumps({"name": "lib-a"}))
+    _write(online.target, "tools/b/package.json", json.dumps({"name": "lib-b"}))
+    if pnpm:
+        _write(online.target, "packages/c/package.json", json.dumps({"name": "lib-c"}))
+    http = FakeHttp({f"{NPM}lib-a": 404, f"{NPM}lib-b": 404, f"{NPM}lib-c": 404})
+
+    report = _run(online, clock, http)
+
+    # npm links a member; pnpm 9 links only "workspace:" specs, so a plain range goes to the
+    # registry and a miss is for review (a project of that name exists in the tree).
+    assert _status(report, "lib-a") is (FindingStatus.NEEDS_REVIEW if pnpm else None)
+    assert _status(report, "lib-b") is FindingStatus.NEEDS_REVIEW  # outside the workspace
+    assert _status(report, "lib-c") is (FindingStatus.NEEDS_REVIEW if pnpm else None)
+
+
+def test_only_uv_workspace_members_resolve_locally(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        online.target,
+        "pyproject.toml",
+        '[project]\nname = "root"\ndependencies = ["lib-x", "lib-y", "lib-z"]\n'
+        '[tool.uv.workspace]\nmembers = ["libs/*"]\nexclude = ["libs/z"]\n',
+    )
+    for rel, name in (("libs/x", "lib-x"), ("other/y", "lib-y"), ("libs/z", "lib-z")):
+        _write(online.target, f"{rel}/pyproject.toml", f'[project]\nname = "{name}"\n')
+    http = FakeHttp({f"{PYPI}{n}/json": 404 for n in ("lib-x", "lib-y", "lib-z")})
+
+    report = _run(online, clock, http)
+
+    assert _status(report, "lib-x") is None
+    assert _status(report, "lib-y") is FindingStatus.NEEDS_REVIEW
+    assert _status(report, "lib-z") is FindingStatus.NEEDS_REVIEW
+
+
+def test_uv_source_with_workspace_false_is_looked_up(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        online.target,
+        "pyproject.toml",
+        '[project]\nname = "app"\ndependencies = ["ghost-package"]\n'
+        "[tool.uv.sources]\nghost-package = { workspace = false }\n",
+    )
+    http = FakeHttp({f"{PYPI}ghost-package/json": 404})
+
+    assert _status(_run(online, clock, http), "ghost-package") is FindingStatus.CONFIRMED
+
+
+def test_a_private_index_applies_only_to_the_installs_that_read_it(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(online.target, "requirements-a.txt", "ghost-a==1\n-r common.txt\n")
+    _write(
+        online.target,
+        "requirements-b.txt",
+        "--index-url https://pypi.internal.example/simple\n-r common.txt\n",
+    )
+    _write(online.target, "common.txt", "ghost-c==1\n")
+    http = FakeHttp({f"{PYPI}ghost-a/json": 404, f"{PYPI}ghost-c/json": 404})
+
+    report = _run(online, clock, http)
+
+    assert _status(report, "ghost-a") is FindingStatus.CONFIRMED
+    assert _status(report, "ghost-c") is FindingStatus.NEEDS_REVIEW  # also read with the index
+
+
+def test_included_requirement_files_of_any_name_are_read(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(online.target, "requirements.txt", "-r base.in\n")
+    _write(online.target, "base.in", "ghost-package==1\n")
+    http = FakeHttp({f"{PYPI}ghost-package/json": 404})
+
+    assert _status(_run(online, clock, http), "ghost-package") is FindingStatus.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    ("yarnrc", "status"),
+    [
+        (
+            "npmScopes:\n  acme:\n    npmRegistryServer: 'https://npm.internal.example'\n",
+            FindingStatus.CONFIRMED,
+        ),
+        ("npmRegistryServer: 'https://npm.internal.example'\n", FindingStatus.NEEDS_REVIEW),
+        ('"npmRegistryServer": "https://npm.internal.example"\n', FindingStatus.NEEDS_REVIEW),
+        ("'npmRegistryServer': 'https://npm.internal.example'\n", FindingStatus.NEEDS_REVIEW),
+    ],
+)
+def test_a_scoped_yarn_registry_does_not_make_unscoped_packages_private(
+    online: RunConfig, clock: Iterator[datetime], yarnrc: str, status: FindingStatus
+) -> None:
+    _write(online.target, ".yarnrc.yml", yarnrc)
+    _package_json(online.target, dependencies={"ghost-lib": "1"})
+    http = FakeHttp({f"{NPM}ghost-lib": 404})
+
+    assert _status(_run(online, clock, http), "ghost-lib") is status
+
+
+def test_unlisted_directories_are_reported_to_the_caller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from assayly.packs.app._deps_reading import declarations as read
+
+    _write(tmp_path, "locked/package.json", json.dumps({"dependencies": {"x": "1"}}))
+    real_scandir = os.scandir
+
+    def scandir(path: Any = ".") -> Any:
+        if str(path).endswith("locked"):
+            raise PermissionError(13, "denied", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    unwalked: list[str] = []
+
+    assert list(read(tmp_path, unwalked=unwalked)) == []
+    assert unwalked == ["locked"]
+
+
+def test_registry_settings_and_workspace_globs_are_read_in_polynomial_time(tmp_path: Path) -> None:
+    import time
+
+    from assayly.packs.app._deps_reading import _glob, _npm_private_registry
+
+    started = time.monotonic()
+    _npm_private_registry("registry" + " " * 200_000 + "\n")
+    _glob(["a"] * 300 + ["c"], ["**", "a"] * 300 + ["b"])
+    assert time.monotonic() - started < 15  # quadratic or exponential: minutes
+
+
+def test_a_workspace_member_name_is_looked_up_from_outside_the_workspace(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        online.target,
+        "ws/package.json",
+        json.dumps({"name": "ws", "workspaces": ["packages/*", "packages/.tmp"]}),
+    )
+    _write(online.target, "ws/packages/u/package.json", json.dumps({"name": "acme-utils"}))
+    _write(online.target, "ws/packages/.tmp/package.json", json.dumps({"name": "dot-lib"}))
+    _write(
+        online.target,
+        "ws/packages/v/package.json",
+        json.dumps({"name": "v", "dependencies": {"acme-utils": "1", "hidden-lib": "1"}}),
+    )
+    _write(online.target, "ws/packages/.hidden/package.json", json.dumps({"name": "hidden-lib"}))
+    _package_json(online.target, "app/package.json", dependencies={"acme-utils": "^1"})
+    http = FakeHttp({f"{NPM}acme-utils": 404, f"{NPM}hidden-lib": 404})
+
+    report = _run(online, clock, http)
+
+    [finding] = [f for f in report.findings if "acme-utils" in f.title]
+    assert finding.locations[0].path == "app/package.json"  # not linked from inside ws/
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+    # "packages/*" does not match a folder whose name starts with a dot.
+    assert _status(report, "hidden-lib") is FindingStatus.NEEDS_REVIEW
+
+
+def test_a_uv_member_name_in_a_requirements_file_is_looked_up(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        online.target,
+        "pyproject.toml",
+        '[project]\nname = "root"\ndependencies = ["mylib"]\n'
+        '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
+    )
+    _write(online.target, "libs/mylib/pyproject.toml", '[project]\nname = "mylib"\n')
+    _write(online.target, "requirements.txt", "mylib==1\n")
+    http = FakeHttp({f"{PYPI}mylib/json": 404})
+
+    [finding] = _run(online, clock, http).findings
+
+    assert finding.locations[0].path == "requirements.txt"
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+
+
+@pytest.mark.parametrize(
+    "include", ["-rbase.txt", "-r sub/../base.txt", "--requirement = base.txt"]
+)
+def test_include_spellings_are_followed(
+    online: RunConfig, clock: Iterator[datetime], include: str
+) -> None:
+    _write(online.target, "requirements.txt", include + "\n")
+    _write(online.target, "sub/keep.txt", "")
+    _write(online.target, "base.txt", "ghost-package==1\n")
+    http = FakeHttp({f"{PYPI}ghost-package/json": 404})
+
+    assert _status(_run(online, clock, http), "ghost-package") is FindingStatus.CONFIRMED
+
+
+def test_an_include_outside_the_target_is_not_followed(tmp_path: Path) -> None:
+    from assayly.packs.app._deps_reading import declarations as read
+
+    _write(tmp_path, "outside.txt", "ghost-package==1\n")
+    _write(tmp_path, "t/requirements.txt", "-r ../outside.txt\n-r .venv/pins.txt\n")
+    # Installed trees are skipped by the walk, and an include does not bring them back.
+    _write(tmp_path, "t/.venv/pins.txt", "ghost-package==1\n")
+
+    assert list(read(tmp_path / "t")) == []
+
+
+def test_npm_workspace_patterns_expand_braces(online: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(
+        online.target,
+        "package.json",
+        json.dumps(
+            {
+                "name": "root",
+                "workspaces": ["packages/{api,web}"],
+                "dependencies": {"lib-api": "1", "lib-web": "1", "lib-cli": "1"},
+            }
+        ),
+    )
+    for folder in ("api", "web", "cli"):
+        _write(
+            online.target, f"packages/{folder}/package.json", json.dumps({"name": f"lib-{folder}"})
+        )
+    http = FakeHttp({f"{NPM}lib-{f}": 404 for f in ("api", "web", "cli")})
+
+    report = _run(online, clock, http)
+
+    assert _status(report, "lib-api") is None
+    assert _status(report, "lib-web") is None
+    assert _status(report, "lib-cli") is FindingStatus.NEEDS_REVIEW  # not matched by the braces
+
+
+def test_brace_expansion_is_bounded() -> None:
+    from assayly.packs.app._deps_reading import _braces
+
+    assert sorted(_braces("x{a,b}{c,d}")) == ["xac", "xad", "xbc", "xbd"]
+    assert sorted(_braces("@(api|web)")) == ["api", "web"]  # npm extglob "exactly one of"
+    assert _braces("{a,b}" * 10) == ["{a,b}" * 10]  # 1024 alternatives: kept literally
+
+
+def test_folders_that_cannot_be_inspected_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from assayly.packs.app._walk import iter_files
+
+    _write(tmp_path, "odd/package.json", "{}")
+    real_lstat = os.lstat
+
+    def lstat(path: Any, *args: Any, **kwargs: Any) -> Any:
+        if str(path).endswith("odd"):
+            raise PermissionError(13, "denied", str(path))
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    unreadable: list[str] = []
+
+    assert list(iter_files(tmp_path, unreadable=unreadable)) == []
+    assert [Path(p).name for p in unreadable] == ["odd"]

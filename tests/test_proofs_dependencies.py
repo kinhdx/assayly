@@ -412,6 +412,13 @@ def test_an_unreadable_lockfile_is_an_error_not_a_fix(tmp_path: Path, file: str,
     assert _outcome(tmp_path, "vulnerable_version_removed", **facts) is Outcome.ERROR
 
 
+def test_a_lockfile_replaced_by_a_folder_is_an_error_not_a_fix(tmp_path: Path) -> None:
+    (tmp_path / "package-lock.json").mkdir()
+    facts = {"file": "package-lock.json", "ecosystem": "npm", "name": "x", "version": "1"}
+
+    assert _outcome(tmp_path, "vulnerable_version_removed", **facts) is Outcome.ERROR
+
+
 def test_versions_are_compared_exactly() -> None:
     text = "pkg==1.2.30\n"
 
