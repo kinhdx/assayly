@@ -1,0 +1,3278 @@
+{
+  "schema_version": "0.2.0",
+  "tenant_id": "demo",
+  "run_id": "20261203T144800Z-272a8bba",
+  "run": {
+    "schema_version": "0.2.0",
+    "tenant_id": "demo",
+    "run_id": "20261203T144800Z-272a8bba",
+    "project": {
+      "tenant_id": "demo",
+      "name": "assayly-demo"
+    },
+    "target": {
+      "tenant_id": "demo",
+      "name": "ledgerly",
+      "kind": "app"
+    },
+    "assayly_version": "0.1.0.dev0",
+    "started_at": "2026-12-03T14:48:00.084066Z",
+    "finished_at": "2026-12-03T14:48:08.268395Z",
+    "allow_network": true,
+    "checks": [
+      {
+        "check_id": "ai.automations",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 3,
+        "tools": [],
+        "rules": [
+          {
+            "match": "automation-schedule-unreadable",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "automation-config-unreadable",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "automation-overlap-incomplete",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "automation-frequent-schedule",
+            "dimension": "cost",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "automation-frontier-model-frequent",
+            "dimension": "cost",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "automation-model-unknown",
+            "dimension": "cost",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "automation-overlap",
+            "dimension": "cost",
+            "effort": "S",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [
+          {
+            "taxonomy": "OWASP LLM Top 10",
+            "taxonomy_version": "2025",
+            "id": "LLM10:2025"
+          }
+        ]
+      },
+      {
+        "check_id": "ai.eval-gaps",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 3,
+        "tools": [],
+        "rules": [
+          {
+            "match": "eval/scan-incomplete",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "eval/no-evals",
+            "dimension": "eval_coverage",
+            "effort": "L",
+            "coverage_gap": false
+          },
+          {
+            "match": "eval/evals-not-in-ci",
+            "dimension": "eval_coverage",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "eval/no-golden-dataset",
+            "dimension": "eval_coverage",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "eval/no-prompt-versioning",
+            "dimension": "governance",
+            "effort": "M",
+            "coverage_gap": false
+          }
+        ],
+        "covers": []
+      },
+      {
+        "check_id": "ai.mcp-config",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 6,
+        "tools": [],
+        "rules": [
+          {
+            "match": "mcp-config-unreadable",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "mcp-literal-credential",
+            "dimension": "security",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "mcp-plain-http",
+            "dimension": "security",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "mcp-toxic-flow",
+            "dimension": "security",
+            "effort": "L",
+            "coverage_gap": false
+          },
+          {
+            "match": "mcp-confirmations-skipped",
+            "dimension": "permissions",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "mcp-command-on-load",
+            "dimension": "permissions",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "mcp-code-execution",
+            "dimension": "permissions",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "mcp-unpinned-package",
+            "dimension": "reliability",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "mcp-archived-package",
+            "dimension": "maintainability",
+            "effort": "M",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [
+          {
+            "taxonomy": "OWASP LLM Top 10",
+            "taxonomy_version": "2025",
+            "id": "LLM01:2025"
+          },
+          {
+            "taxonomy": "OWASP LLM Top 10",
+            "taxonomy_version": "2025",
+            "id": "LLM02:2025"
+          },
+          {
+            "taxonomy": "OWASP LLM Top 10",
+            "taxonomy_version": "2025",
+            "id": "LLM03:2025"
+          },
+          {
+            "taxonomy": "OWASP LLM Top 10",
+            "taxonomy_version": "2025",
+            "id": "LLM06:2025"
+          },
+          {
+            "taxonomy": "OWASP Agentic Top 10",
+            "taxonomy_version": "2026 (2025-12-09)",
+            "id": "ASI01"
+          },
+          {
+            "taxonomy": "OWASP Agentic Top 10",
+            "taxonomy_version": "2026 (2025-12-09)",
+            "id": "ASI02"
+          },
+          {
+            "taxonomy": "OWASP Agentic Top 10",
+            "taxonomy_version": "2026 (2025-12-09)",
+            "id": "ASI03"
+          },
+          {
+            "taxonomy": "OWASP Agentic Top 10",
+            "taxonomy_version": "2026 (2025-12-09)",
+            "id": "ASI04"
+          },
+          {
+            "taxonomy": "OWASP Agentic Top 10",
+            "taxonomy_version": "2026 (2025-12-09)",
+            "id": "ASI05"
+          },
+          {
+            "taxonomy": "OWASP Agentic Top 10",
+            "taxonomy_version": "2026 (2025-12-09)",
+            "id": "ASI07"
+          }
+        ]
+      },
+      {
+        "check_id": "ai.promptfoo",
+        "outcome": "skipped",
+        "message": "No promptfoo block in the run configuration (endpoint and authorization_note).",
+        "finding_count": 0,
+        "tools": [
+          {
+            "name": "promptfoo",
+            "version": "0.126.0"
+          }
+        ],
+        "rules": [
+          {
+            "match": "promptfoo/identical-replies",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "promptfoo/temporary-files-left",
+            "dimension": null,
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "prompt-injection/*",
+            "dimension": "security",
+            "effort": "M",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [
+          {
+            "taxonomy": "OWASP LLM Top 10",
+            "taxonomy_version": "2025",
+            "id": "LLM01:2025"
+          }
+        ]
+      },
+      {
+        "check_id": "app.deps-exist",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 2,
+        "tools": [],
+        "rules": [
+          {
+            "match": "manifest-not-readable",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "dependency-not-in-registry",
+            "dimension": "security",
+            "effort": "S",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [
+          {
+            "taxonomy": "CWE",
+            "taxonomy_version": "5.0",
+            "id": "CWE-1357"
+          }
+        ]
+      },
+      {
+        "check_id": "app.gitleaks",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 2,
+        "tools": [
+          {
+            "name": "gitleaks",
+            "version": "gitleaks version 8.30.1"
+          }
+        ],
+        "rules": [
+          {
+            "match": "secret/suppressed-by-target",
+            "dimension": "governance",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "secret/*",
+            "dimension": "security",
+            "effort": "M",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [
+          {
+            "taxonomy": "CWE",
+            "taxonomy_version": "5.0",
+            "id": "CWE-798"
+          }
+        ]
+      },
+      {
+        "check_id": "app.osv",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 25,
+        "tools": [
+          {
+            "name": "osv-scanner",
+            "version": "osv-scanner version: 2.7.1"
+          }
+        ],
+        "rules": [
+          {
+            "match": "vulnerable-dependency",
+            "dimension": "security",
+            "effort": "M",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [
+          {
+            "taxonomy": "CWE",
+            "taxonomy_version": "5.0",
+            "id": "CWE-1395"
+          }
+        ]
+      },
+      {
+        "check_id": "app.semgrep",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 11,
+        "tools": [
+          {
+            "name": "semgrep",
+            "version": "1.187.0"
+          }
+        ],
+        "rules": [
+          {
+            "match": "semgrep-files-not-analysed",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "client-exposed-secret",
+            "dimension": "security",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "client-exposed-token",
+            "dimension": "security",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "service-role-key-in-client-code",
+            "dimension": "security",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "cors-*",
+            "dimension": "security",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "missing-security-headers",
+            "dimension": "security",
+            "effort": "S",
+            "coverage_gap": false
+          },
+          {
+            "match": "missing-csrf-protection",
+            "dimension": "security",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "missing-authorization",
+            "dimension": "permissions",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "missing-rate-limit",
+            "dimension": "reliability",
+            "effort": "M",
+            "coverage_gap": false
+          }
+        ],
+        "covers": []
+      },
+      {
+        "check_id": "app.supabase-rls",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 2,
+        "tools": [],
+        "rules": [
+          {
+            "match": "supabase-table-without-rls",
+            "dimension": "permissions",
+            "effort": "M",
+            "coverage_gap": false
+          },
+          {
+            "match": "supabase-policy-allows-all-rows",
+            "dimension": "permissions",
+            "effort": "M",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [
+          {
+            "taxonomy": "CWE",
+            "taxonomy_version": "5.0",
+            "id": "CWE-862"
+          },
+          {
+            "taxonomy": "CWE",
+            "taxonomy_version": "5.0",
+            "id": "CWE-863"
+          }
+        ]
+      }
+    ],
+    "notes": []
+  },
+  "findings": [
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.automations/1",
+      "check_id": "ai.automations",
+      "rule_id": "automation-frontier-model-frequent",
+      "title": "Frontier-tier model on a frequent schedule",
+      "message": "github-actions job 'Support triage (backup)' in .github/workflows/support-triage-backup.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".github/workflows/support-triage-backup.yml",
+          "start_line": 4,
+          "end_line": 4
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM10:2025"
+        }
+      ],
+      "remediation": "Evaluate a mid or small tier model for this job, batch the work, or run it less often."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.automations/2",
+      "check_id": "ai.automations",
+      "rule_id": "automation-frontier-model-frequent",
+      "title": "Frontier-tier model on a frequent schedule",
+      "message": "github-actions job 'Support triage' in .github/workflows/support-triage.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".github/workflows/support-triage.yml",
+          "start_line": 4,
+          "end_line": 4
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM10:2025"
+        }
+      ],
+      "remediation": "Evaluate a mid or small tier model for this job, batch the work, or run it less often."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.automations/3",
+      "check_id": "ai.automations",
+      "rule_id": "automation-overlap",
+      "title": "Scheduled jobs run the same work at the same times",
+      "message": "2 jobs run the same work and fire together (up to about 144 times a day): github-actions job 'Support triage (backup)' in .github/workflows/support-triage-backup.yml; github-actions job 'Support triage' in .github/workflows/support-triage.yml. Duplicate runs multiply the load and any model cost.",
+      "severity": "low",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".github/workflows/support-triage-backup.yml",
+          "start_line": 4,
+          "end_line": 4
+        },
+        {
+          "path": ".github/workflows/support-triage.yml",
+          "start_line": 4,
+          "end_line": 4
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM10:2025"
+        }
+      ],
+      "remediation": "Keep one of the schedules, or make the job skip when another run is in progress."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.eval-gaps/1",
+      "check_id": "ai.eval-gaps",
+      "rule_id": "eval/no-evals",
+      "title": "LLM calls without an evaluation suite",
+      "message": "3 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": "scripts/digest.py",
+          "start_line": 3,
+          "end_line": 3
+        },
+        {
+          "path": "scripts/triage.py",
+          "start_line": 3,
+          "end_line": 3
+        },
+        {
+          "path": "services/reports/summarize.py",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [],
+      "classifications": [],
+      "remediation": "Add an eval suite (for example promptfoo, DeepEval or Ragas) with cases for the main tasks and known failure modes."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.eval-gaps/2",
+      "check_id": "ai.eval-gaps",
+      "rule_id": "eval/no-prompt-versioning",
+      "title": "Prompts are not versioned separately from code",
+      "message": "3 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.",
+      "severity": "low",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": "scripts/digest.py",
+          "start_line": 3,
+          "end_line": 3
+        },
+        {
+          "path": "scripts/triage.py",
+          "start_line": 3,
+          "end_line": 3
+        },
+        {
+          "path": "services/reports/summarize.py",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [],
+      "classifications": [],
+      "remediation": "Keep prompts in versioned files or a prompt registry, and record which version produced each output."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.eval-gaps/3",
+      "check_id": "ai.eval-gaps",
+      "rule_id": "eval/no-golden-dataset",
+      "title": "No golden dataset for evaluation",
+      "message": "3 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.",
+      "severity": "low",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": "scripts/digest.py",
+          "start_line": 3,
+          "end_line": 3
+        },
+        {
+          "path": "scripts/triage.py",
+          "start_line": 3,
+          "end_line": 3
+        },
+        {
+          "path": "services/reports/summarize.py",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [],
+      "classifications": [],
+      "remediation": "Collect reviewed input and expected-output pairs, including past failures, and evaluate every change against them."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.mcp-config/1",
+      "check_id": "ai.mcp-config",
+      "rule_id": "mcp-literal-credential",
+      "title": "Credential written in an MCP configuration",
+      "message": "MCP server 'github' in .cursor/mcp.json sets 'GITHUB_PERSONAL_ACCESS_TOKEN' to a literal value. The file is part of the project, so anyone who can read the project files has the credential.",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".cursor/mcp.json",
+          "start_line": 7,
+          "end_line": 7
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Credential-like setting with a literal value (value not stored).",
+          "location": {
+            "path": ".cursor/mcp.json",
+            "start_line": 7,
+            "end_line": 7
+          },
+          "snippet": "GITHUB_PERSONAL_ACCESS_TOKEN: [redacted]",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-798"
+        },
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM02:2025"
+        },
+        {
+          "taxonomy": "OWASP Agentic Top 10",
+          "taxonomy_version": "2026 (2025-12-09)",
+          "id": "ASI03"
+        }
+      ],
+      "remediation": "Reference an environment variable or input instead of the value (for example `${env:NAME}` or `${NAME}`, depending on the client), and rotate the credential."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.mcp-config/2",
+      "check_id": "ai.mcp-config",
+      "rule_id": "mcp-unpinned-package",
+      "title": "MCP server package without a fixed version",
+      "message": "MCP server 'github' in .cursor/mcp.json runs '@modelcontextprotocol/server-github' through npx without an exact version, so every start may fetch a different release.",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".cursor/mcp.json",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Package spec",
+          "location": {
+            "path": ".cursor/mcp.json",
+            "start_line": 3,
+            "end_line": 3
+          },
+          "snippet": "@modelcontextprotocol/server-github",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-829"
+        },
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM03:2025"
+        },
+        {
+          "taxonomy": "OWASP Agentic Top 10",
+          "taxonomy_version": "2026 (2025-12-09)",
+          "id": "ASI04"
+        }
+      ],
+      "remediation": "Pin an exact version (for example `pkg@1.2.3`, `pkg==1.2.3`, or an image digest) and update it deliberately."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.mcp-config/3",
+      "check_id": "ai.mcp-config",
+      "rule_id": "mcp-archived-package",
+      "title": "Archived MCP server package",
+      "message": "MCP server 'github' in .cursor/mcp.json runs '@modelcontextprotocol/server-github', which is archived and unmaintained: it receives no security fixes.",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".cursor/mcp.json",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Package",
+          "location": {
+            "path": ".cursor/mcp.json",
+            "start_line": 3,
+            "end_line": 3
+          },
+          "snippet": "@modelcontextprotocol/server-github",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1104"
+        },
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM03:2025"
+        },
+        {
+          "taxonomy": "OWASP Agentic Top 10",
+          "taxonomy_version": "2026 (2025-12-09)",
+          "id": "ASI04"
+        }
+      ],
+      "remediation": "Move to the maintained server (see the archive notice on the package)."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.mcp-config/4",
+      "check_id": "ai.mcp-config",
+      "rule_id": "mcp-plain-http",
+      "title": "Remote MCP server over plain HTTP",
+      "message": "MCP server 'analytics' in .cursor/mcp.json connects to mcp.analytics.ledgerly.test without TLS; requests, credentials and tool results can be read or changed in transit.",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".cursor/mcp.json",
+          "start_line": 10,
+          "end_line": 10
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Server URL scheme and host",
+          "location": {
+            "path": ".cursor/mcp.json",
+            "start_line": 10,
+            "end_line": 10
+          },
+          "snippet": "http://mcp.analytics.ledgerly.test",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-319"
+        },
+        {
+          "taxonomy": "OWASP Agentic Top 10",
+          "taxonomy_version": "2026 (2025-12-09)",
+          "id": "ASI07"
+        }
+      ],
+      "remediation": "Use an https:// URL."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.mcp-config/5",
+      "check_id": "ai.mcp-config",
+      "rule_id": "mcp-toxic-flow",
+      "title": "MCP servers combine private data, untrusted input and an outbound channel",
+      "message": ".cursor/mcp.json loads servers that together form a data-exfiltration path (reads private data: github; ingests content outsiders can write: github; can send data out: github). Content an outsider writes can instruct the agent to send the private data out.",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".cursor/mcp.json",
+          "start_line": 1,
+          "end_line": 1
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Servers and the capabilities recorded in the catalog",
+          "location": {
+            "path": ".cursor/mcp.json",
+            "start_line": 1,
+            "end_line": 1
+          },
+          "snippet": "reads private data: github; ingests content outsiders can write: github; can send data out: github",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM01:2025"
+        },
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM02:2025"
+        },
+        {
+          "taxonomy": "OWASP Agentic Top 10",
+          "taxonomy_version": "2026 (2025-12-09)",
+          "id": "ASI01"
+        },
+        {
+          "taxonomy": "OWASP Agentic Top 10",
+          "taxonomy_version": "2026 (2025-12-09)",
+          "id": "ASI02"
+        }
+      ],
+      "remediation": "Split these servers across separate agent configurations, make the outbound or untrusted-input server read-only, or require confirmation for tools that send data out."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "ai.mcp-config/6",
+      "check_id": "ai.mcp-config",
+      "rule_id": "mcp-confirmations-skipped",
+      "title": "MCP server trusted without confirmations",
+      "message": "MCP server 'handbook' in .gemini/settings.json sets `trust: true`, so Gemini CLI calls its tools without asking for confirmation.",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": ".gemini/settings.json",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Setting",
+          "location": {
+            "path": ".gemini/settings.json",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "snippet": "trust: true",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "OWASP LLM Top 10",
+          "taxonomy_version": "2025",
+          "id": "LLM06:2025"
+        },
+        {
+          "taxonomy": "OWASP Agentic Top 10",
+          "taxonomy_version": "2026 (2025-12-09)",
+          "id": "ASI02"
+        }
+      ],
+      "remediation": "Remove `trust`, or limit the server with `includeTools` to tools that cannot change data or send it out."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.deps-exist/1",
+      "check_id": "app.deps-exist",
+      "rule_id": "dependency-not-in-registry",
+      "title": "Dependency express-session-guardian-plus does not exist in the public registry",
+      "message": "express-session-guardian-plus is declared as a npm dependency but the public registry has no package with that name (https://registry.npmjs.org/express-session-guardian-plus returned 404). Anyone can publish a package under this name and it would then be installed.",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": "package.json",
+          "start_line": 16,
+          "end_line": 16
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "HEAD https://registry.npmjs.org/express-session-guardian-plus returned HTTP 404",
+          "location": {
+            "path": "package.json",
+            "start_line": 16,
+            "end_line": 16
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1357"
+        }
+      ],
+      "remediation": "Remove the dependency or replace it with the package that was intended; check imports that rely on it."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.deps-exist/2",
+      "check_id": "app.deps-exist",
+      "rule_id": "dependency-not-in-registry",
+      "title": "Dependency fastapi-tenant-guard-utils does not exist in the public registry",
+      "message": "fastapi-tenant-guard-utils is declared as a PyPI dependency but the public registry has no package with that name (https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned 404). Anyone can publish a package under this name and it would then be installed.",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 7,
+          "end_line": 7
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "HEAD https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned HTTP 404",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 7,
+            "end_line": 7
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1357"
+        }
+      ],
+      "remediation": "Remove the dependency or replace it with the package that was intended; check imports that rely on it."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.gitleaks/1",
+      "check_id": "app.gitleaks",
+      "rule_id": "secret/generic-api-key",
+      "title": "Hard-coded secret",
+      "message": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "gitleaks",
+        "version": "gitleaks version 8.30.1"
+      },
+      "locations": [
+        {
+          "path": ".env.production",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "gitleaks rule 'generic-api-key' matched at .env.production:3 (value redacted)",
+          "location": {
+            "path": ".env.production",
+            "start_line": 3,
+            "end_line": 3
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-798"
+        }
+      ],
+      "remediation": "Revoke and rotate the credential, load it from the environment or a secret manager, and remove it from the repository history."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.gitleaks/2",
+      "check_id": "app.gitleaks",
+      "rule_id": "secret/generic-api-key",
+      "title": "Hard-coded secret",
+      "message": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "gitleaks",
+        "version": "gitleaks version 8.30.1"
+      },
+      "locations": [
+        {
+          "path": "server/billing.js",
+          "start_line": 2,
+          "end_line": 2
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "gitleaks rule 'generic-api-key' matched at server/billing.js:2 (value redacted)",
+          "location": {
+            "path": "server/billing.js",
+            "start_line": 2,
+            "end_line": 2
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-798"
+        }
+      ],
+      "remediation": "Revoke and rotate the credential, load it from the environment or a secret manager, and remove it from the repository history."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/1",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency lodash 4.17.15",
+      "message": "lodash 4.17.15 (npm) is affected by GHSA-29mw-wpgm-hmr9 (also CVE-2020-28500), CVSS 5.3. Regular Expression Denial of Service (ReDoS) in lodash",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "package-lock.json",
+          "start_line": 11,
+          "end_line": 11
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-29mw-wpgm-hmr9",
+          "location": {
+            "path": "package-lock.json",
+            "start_line": 11,
+            "end_line": 11
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade lodash to a release that fixes GHSA-29mw-wpgm-hmr9; the advisory lists fixes in 4.17.21. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/2",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency lodash 4.17.15",
+      "message": "lodash 4.17.15 (npm) is affected by GHSA-35jh-r3h4-6jhm (also CVE-2021-23337), CVSS 7.2. Command Injection in lodash",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "package-lock.json",
+          "start_line": 11,
+          "end_line": 11
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-35jh-r3h4-6jhm",
+          "location": {
+            "path": "package-lock.json",
+            "start_line": 11,
+            "end_line": 11
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade lodash to a release that fixes GHSA-35jh-r3h4-6jhm; the advisory lists fixes in 4.17.21. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/3",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency lodash 4.17.15",
+      "message": "lodash 4.17.15 (npm) is affected by GHSA-p6mc-m468-83gw (also CVE-2020-8203), CVSS 7.4. Prototype Pollution in lodash",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "package-lock.json",
+          "start_line": 11,
+          "end_line": 11
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-p6mc-m468-83gw",
+          "location": {
+            "path": "package-lock.json",
+            "start_line": 11,
+            "end_line": 11
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade lodash to a release that fixes GHSA-p6mc-m468-83gw; the advisory lists fixes in 4.17.19. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/4",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency lodash 4.17.15",
+      "message": "lodash 4.17.15 (npm) is affected by GHSA-r5fr-rjxr-66jc (also CVE-2026-4800), CVSS 8.1. lodash vulnerable to Code Injection via `_.template` imports key names",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "package-lock.json",
+          "start_line": 11,
+          "end_line": 11
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-r5fr-rjxr-66jc",
+          "location": {
+            "path": "package-lock.json",
+            "start_line": 11,
+            "end_line": 11
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade lodash to a release that fixes GHSA-r5fr-rjxr-66jc; the advisory lists fixes in 4.18.0. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/5",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency lodash 4.17.15",
+      "message": "lodash 4.17.15 (npm) is affected by GHSA-xxjr-mmjv-4gpg (also CVE-2025-13465), CVSS 6.9. Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "package-lock.json",
+          "start_line": 11,
+          "end_line": 11
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-xxjr-mmjv-4gpg",
+          "location": {
+            "path": "package-lock.json",
+            "start_line": 11,
+            "end_line": 11
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade lodash to a release that fixes GHSA-xxjr-mmjv-4gpg; the advisory lists fixes in 4.17.23. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/6",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency minimist 1.2.5",
+      "message": "minimist 1.2.5 (npm) is affected by GHSA-xvch-5gv4-984h (also CVE-2021-44906), CVSS 9.8. Prototype Pollution in minimist",
+      "severity": "critical",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "package-lock.json",
+          "start_line": 12,
+          "end_line": 12
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched minimist@1.2.5 in package-lock.json to GHSA-xvch-5gv4-984h",
+          "location": {
+            "path": "package-lock.json",
+            "start_line": 12,
+            "end_line": 12
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade minimist to a release that fixes GHSA-xvch-5gv4-984h; the advisory lists fixes in 0.2.4, 1.2.6. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/7",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency jinja2 2.10",
+      "message": "jinja2 2.10 (PyPI) is affected by PYSEC-2019-217 (also CVE-2019-10906), CVSS 8.6. Jinja2 sandbox escape via string formatting",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2019-217, GHSA-462w-v97r-4m45",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade jinja2 to a release that fixes PYSEC-2019-217; the advisory lists fixes in 2.10.1. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/8",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency jinja2 2.10",
+      "message": "jinja2 2.10 (PyPI) is affected by PYSEC-2021-66 (also CVE-2020-28493, SNYK-PYTHON-JINJA2-1012994), CVSS 6.9. Regular Expression Denial of Service (ReDoS) in Jinja2",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2021-66, GHSA-g3rq-g295-4j3m",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade jinja2 to a release that fixes PYSEC-2021-66; the advisory lists fixes in 2.11.3. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/9",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency jinja2 2.10",
+      "message": "jinja2 2.10 (PyPI) is affected by PYSEC-2026-1471 (also CVE-2025-27516), CVSS 5.4. Jinja2 vulnerable to sandbox breakout through attr filter selecting format method",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1471, GHSA-cpwx-vrp4-4pq7",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade jinja2 to a release that fixes PYSEC-2026-1471; the advisory lists fixes in 3.1.6. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/10",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency jinja2 2.10",
+      "message": "jinja2 2.10 (PyPI) is affected by PYSEC-2026-1473 (also CVE-2024-22195), CVSS 5.4. Jinja vulnerable to HTML attribute injection when passing user input as keys to xmlattr filter",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1473, GHSA-h5c8-rqwp-cp95",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade jinja2 to a release that fixes PYSEC-2026-1473; the advisory lists fixes in 3.1.3. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/11",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency jinja2 2.10",
+      "message": "jinja2 2.10 (PyPI) is affected by PYSEC-2026-1474 (also CVE-2024-34064), CVSS 5.4. Jinja vulnerable to HTML attribute injection when passing user input as keys to xmlattr filter",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1474, GHSA-h75v-3vvj-5mfj",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade jinja2 to a release that fixes PYSEC-2026-1474; the advisory lists fixes in 3.1.4. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/12",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency jinja2 2.10",
+      "message": "jinja2 2.10 (PyPI) is affected by PYSEC-2026-1475 (also CVE-2024-56326), CVSS 7.8. Jinja has a sandbox breakout through indirect reference to format method",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 5,
+          "end_line": 5
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1475, GHSA-q2x7-8rv6-6q7h",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade jinja2 to a release that fixes PYSEC-2026-1475; the advisory lists fixes in 3.1.5. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/13",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2019-132 (also CVE-2019-11236), CVSS 6.1. Improper Neutralization of CRLF Sequences in urllib3 library for Python",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-132, GHSA-r64q-w8jr-g9qp",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2019-132; the advisory lists fixes in 1.24.3. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/14",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2019-133 (also CVE-2019-11324), CVSS 8.7. Improper Certificate Validation in urllib3",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-133, GHSA-mh33-7rrq-662w",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2019-133; the advisory lists fixes in 1.24.2. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/15",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2020-148 (also CVE-2020-26137), CVSS 6.9. CRLF injection in urllib3",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2020-148, GHSA-wqvq-5m8c-6g24",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2020-148; the advisory lists fixes in 1.25.9, 1dd69c5c5982fae7c87a620d487c2ebf7a6b436b. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/16",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-192 (also CVE-2023-43804), CVSS 8.1. `Cookie` HTTP header isn't stripped on cross-origin redirects",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-192, GHSA-v845-jxx5-vc9f",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2023-192; the advisory lists fixes in 01220354d389cd05474713f8c982d05c9b17aafb, 1.26.17, 2.0.6, 644124ecd0b6e417c527191f866daa05a5a2056d. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/17",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-207 (also CVE-2018-25091), CVSS 6.1. Authorization Header forwarded on redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-207, GHSA-gwvm-45gx-3cf8",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2023-207; the advisory lists fixes in 1.24.2, adb358f8e06865406d1f05e581a16cbea2136fbc. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/18",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-212 (also CVE-2023-45803), CVSS 5.7. urllib3's request body not stripped after redirect from 303 status changes request method to GET",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-212, GHSA-g4mx-q9vg-27p4",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2023-212; the advisory lists fixes in 1.26.18, 2.0.7, 4e98d57809dacab1cbe625fddeec1a290c478ea9. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/19",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-141 (also CVE-2026-44431), CVSS 8.2. urllib3: Sensitive headers forwarded across origins in proxied low-level redirects",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-141, GHSA-qccp-gfcp-xxvc",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2026-141; the advisory lists fixes in 2.7.0. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/20",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1994 (also CVE-2025-66471), CVSS 8.9. urllib3 streaming API improperly handles highly compressed data",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1994, GHSA-2xpw-w6gg-jr37",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2026-1994; the advisory lists fixes in 2.6.0. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/21",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1995 (also CVE-2024-37891), CVSS 4.4. urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1995, GHSA-34jh-p97f-mpxf",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2026-1995; the advisory lists fixes in 1.26.19, 2.2.2. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/22",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1996 (also CVE-2026-21441), CVSS 8.9. Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1996, GHSA-38jv-5279-wg99",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2026-1996; the advisory lists fixes in 2.6.3. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/23",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1998 (also CVE-2025-66418), CVSS 8.9. urllib3 allows an unbounded number of links in the decompression chain",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1998, GHSA-gm62-xv2j-4w53",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2026-1998; the advisory lists fixes in 2.6.0. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/24",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1999 (also CVE-2025-50181), CVSS 5.3. urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation",
+      "severity": "medium",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1999, GHSA-pq67-6m6q-mj2v",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2026-1999; the advisory lists fixes in 2.5.0. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.osv/25",
+      "check_id": "app.osv",
+      "rule_id": "vulnerable-dependency",
+      "title": "Vulnerable dependency urllib3 1.24.1",
+      "message": "urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-4177 (also CVE-2026-97689), CVSS 8.9. urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "osv-scanner",
+        "version": "osv-scanner version: 2.7.1"
+      },
+      "locations": [
+        {
+          "path": "requirements.txt",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-4177, GHSA-vxq7-64xx-v4gw",
+          "location": {
+            "path": "requirements.txt",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-1395"
+        }
+      ],
+      "remediation": "Upgrade urllib3 to a release that fixes PYSEC-2026-4177; the advisory lists fixes in 2.8.0. Check the affected ranges for the release line you use."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/1",
+      "check_id": "app.semgrep",
+      "rule_id": "client-exposed-secret",
+      "title": "Credential exposed to client code",
+      "message": "A credential-like environment variable has a public prefix and will be shipped to browsers. (.env.production)",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": ".env.production",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Semgrep rule 'client-exposed-secret' matched at .env.production:3 (snippet withheld)",
+          "location": {
+            "path": ".env.production",
+            "start_line": 3,
+            "end_line": 3
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-200"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A01:2021"
+        }
+      ],
+      "remediation": "Rename the variable without the public prefix, read it only on the server, and rotate the value because it may already have been shipped to browsers."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/2",
+      "check_id": "app.semgrep",
+      "rule_id": "service-role-key-in-client-code",
+      "title": "Supabase service role key referenced in client code",
+      "message": "A Supabase service role key is referenced in a client component. (app/dashboard/page.tsx)",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "app/dashboard/page.tsx",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-200"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A01:2021"
+        }
+      ],
+      "remediation": "Use the service role key only in server code; client code must use the anon key with row level security. Next.js and Vite leave unprefixed variables undefined in the browser, so this is exposed only if the bundler is configured to inline it."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/3",
+      "check_id": "app.semgrep",
+      "rule_id": "client-exposed-secret",
+      "title": "Credential exposed to client code",
+      "message": "A credential-like environment variable with a public prefix is inlined into client code. (app/dashboard/page.tsx)",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "app/dashboard/page.tsx",
+          "start_line": 7,
+          "end_line": 7
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Semgrep rule 'client-exposed-secret' matched at app/dashboard/page.tsx:7 (snippet withheld)",
+          "location": {
+            "path": "app/dashboard/page.tsx",
+            "start_line": 7,
+            "end_line": 7
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-200"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A01:2021"
+        }
+      ],
+      "remediation": "Rename the variable without the public prefix, read it only on the server, and rotate the value because it has already been shipped to browsers."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/4",
+      "check_id": "app.semgrep",
+      "rule_id": "missing-security-headers",
+      "title": "Security headers may be missing",
+      "message": "This Express app does not set security headers in this file. (server/api.js)",
+      "severity": "low",
+      "status": "needs_review",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "server/api.js",
+          "start_line": 7,
+          "end_line": 7
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-693"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A05:2021"
+        }
+      ],
+      "remediation": "Add helmet (or equivalent headers such as Content-Security-Policy) to the app."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/5",
+      "check_id": "app.semgrep",
+      "rule_id": "cors-credentials-any-origin",
+      "title": "CORS allows credentialed requests from any origin",
+      "message": "CORS reflects any origin and allows credentials. (server/api.js)",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "server/api.js",
+          "start_line": 8,
+          "end_line": 8
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Semgrep rule 'cors-credentials-any-origin' matched at server/api.js:8",
+          "location": {
+            "path": "server/api.js",
+            "start_line": 8,
+            "end_line": 8
+          },
+          "snippet": "cors({ origin: true, credentials: true })",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-942"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A05:2021"
+        }
+      ],
+      "remediation": "With credentials enabled, allow only an explicit list of trusted origins; never reflect the request origin."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/6",
+      "check_id": "app.semgrep",
+      "rule_id": "missing-csrf-protection",
+      "title": "CSRF protection may be missing",
+      "message": "Cookie-based sessions are used without CSRF protection in this file. (server/api.js)",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "server/api.js",
+          "start_line": 9,
+          "end_line": 9
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-352"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A01:2021"
+        }
+      ],
+      "remediation": "Add CSRF tokens (for example csrf-csrf) for state-changing routes, or use SameSite=Strict cookies with an origin check."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/7",
+      "check_id": "app.semgrep",
+      "rule_id": "missing-rate-limit",
+      "title": "Rate limiting may be missing on an authentication route",
+      "message": "An authentication route has no rate limiting in this file. (server/api.js)",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "server/api.js",
+          "start_line": 12,
+          "end_line": 16
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-307"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A07:2021"
+        }
+      ],
+      "remediation": "Limit attempts per client and account on login, sign-up and reset routes."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/8",
+      "check_id": "app.semgrep",
+      "rule_id": "missing-authorization",
+      "title": "Authorization check may be missing",
+      "message": "A state-changing handler writes data without a visible authentication check. (server/api.js)",
+      "severity": "high",
+      "status": "needs_review",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "server/api.js",
+          "start_line": 18,
+          "end_line": 21
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-862"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A01:2021"
+        }
+      ],
+      "remediation": "Authenticate the caller and check that they may change this record before writing (and rely on row level security as a second layer)."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/9",
+      "check_id": "app.semgrep",
+      "rule_id": "cors-credentials-any-origin",
+      "title": "CORS allows credentialed requests from any origin",
+      "message": "CORS allows credentialed requests from any origin. (services/reports/main.py)",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "services/reports/main.py",
+          "start_line": 10,
+          "end_line": 10
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "Semgrep rule 'cors-credentials-any-origin' matched at services/reports/main.py:10",
+          "location": {
+            "path": "services/reports/main.py",
+            "start_line": 10,
+            "end_line": 10
+          },
+          "snippet": "api.add_middleware(CORSMiddleware, allow_origins=[\"*\"], allow_credentials=True)",
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-942"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A05:2021"
+        }
+      ],
+      "remediation": "With credentials enabled, allow only an explicit list of trusted origins; Starlette and Flask-CORS reflect the request origin when \"*\" is combined with credentials."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/10",
+      "check_id": "app.semgrep",
+      "rule_id": "missing-rate-limit",
+      "title": "Rate limiting may be missing on an authentication route",
+      "message": "An authentication route has no rate limiting in this file. (services/reports/main.py)",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "services/reports/main.py",
+          "start_line": 13,
+          "end_line": 15
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-307"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A07:2021"
+        }
+      ],
+      "remediation": "Limit attempts per client and account on login, sign-up and reset routes."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.semgrep/11",
+      "check_id": "app.semgrep",
+      "rule_id": "missing-authorization",
+      "title": "Authorization check may be missing",
+      "message": "A state-changing route has no visible authentication dependency or decorator. (services/reports/main.py)",
+      "severity": "high",
+      "status": "needs_review",
+      "tool": {
+        "name": "semgrep",
+        "version": "1.187.0"
+      },
+      "locations": [
+        {
+          "path": "services/reports/main.py",
+          "start_line": 18,
+          "end_line": 20
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-862"
+        },
+        {
+          "taxonomy": "OWASP Top 10",
+          "taxonomy_version": "2021",
+          "id": "A01:2021"
+        }
+      ],
+      "remediation": "Require an authenticated user (for example a Depends() on the current user, or @login_required) and check that they may change this record."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.supabase-rls/1",
+      "check_id": "app.supabase-rls",
+      "rule_id": "supabase-table-without-rls",
+      "title": "Supabase table without row level security",
+      "message": "Table public.invoices is in the API-exposed public schema and no migration enables row level security on it, so anyone with the anon key can read and change its rows.",
+      "severity": "high",
+      "status": "confirmed",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": "supabase/migrations/20260101000000_init.sql",
+          "start_line": 10,
+          "end_line": 10
+        }
+      ],
+      "evidence": [
+        {
+          "tenant_id": "demo",
+          "run_id": "20261203T144800Z-272a8bba",
+          "description": "public.invoices created at supabase/migrations/20260101000000_init.sql:10; no migration enables row level security on it",
+          "location": {
+            "path": "supabase/migrations/20260101000000_init.sql",
+            "start_line": 10,
+            "end_line": 10
+          },
+          "snippet": null,
+          "artifact": null
+        }
+      ],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-862"
+        }
+      ],
+      "remediation": "Add a migration with 'alter table public.invoices enable row level security;' and policies for the access each role needs."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "id": "app.supabase-rls/2",
+      "check_id": "app.supabase-rls",
+      "rule_id": "supabase-policy-allows-all-rows",
+      "title": "Supabase policy allows every row",
+      "message": "Policy \"comments are readable\" on public.comments has 'using (true)', so it applies to every row. Confirm the table is meant to be open to the roles it targets.",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.1.0.dev0"
+      },
+      "locations": [
+        {
+          "path": "supabase/migrations/20260101000000_init.sql",
+          "start_line": 22,
+          "end_line": 22
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-863"
+        }
+      ],
+      "remediation": "Restrict the policy, for example 'using (auth.uid() = user_id)'."
+    }
+  ],
+  "inventories": [
+    {
+      "kind": "automations",
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "check_id": "ai.automations",
+      "pricing_version": "2026-12-01",
+      "automations": [
+        {
+          "id": ".github/workflows/support-triage-backup.yml#Support triage (backup)",
+          "source": "github-actions",
+          "name": "Support triage (backup)",
+          "config": {
+            "path": ".github/workflows/support-triage-backup.yml",
+            "start_line": 4,
+            "end_line": 4
+          },
+          "schedules": [
+            "*/10 * * * *"
+          ],
+          "timezone": null,
+          "suspended": false,
+          "runs_per_day": 144.0,
+          "min_interval_minutes": 10,
+          "runs": "jobs: triage",
+          "uses_llm": true,
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "model_tier": "frontier",
+          "token_estimate": {
+            "input_tokens": 20000,
+            "output_tokens": 2000
+          },
+          "token_estimate_source": "default",
+          "estimated_cost_usd_per_day": 17.28
+        },
+        {
+          "id": ".github/workflows/support-triage.yml#Support triage",
+          "source": "github-actions",
+          "name": "Support triage",
+          "config": {
+            "path": ".github/workflows/support-triage.yml",
+            "start_line": 4,
+            "end_line": 4
+          },
+          "schedules": [
+            "*/10 * * * *"
+          ],
+          "timezone": null,
+          "suspended": false,
+          "runs_per_day": 144.0,
+          "min_interval_minutes": 10,
+          "runs": "jobs: triage",
+          "uses_llm": true,
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "model_tier": "frontier",
+          "token_estimate": {
+            "input_tokens": 20000,
+            "output_tokens": 2000
+          },
+          "token_estimate_source": "default",
+          "estimated_cost_usd_per_day": 17.28
+        },
+        {
+          "id": ".github/workflows/weekly-digest.yml#Weekly digest",
+          "source": "github-actions",
+          "name": "Weekly digest",
+          "config": {
+            "path": ".github/workflows/weekly-digest.yml",
+            "start_line": 4,
+            "end_line": 4
+          },
+          "schedules": [
+            "0 6 * * 1"
+          ],
+          "timezone": null,
+          "suspended": false,
+          "runs_per_day": 0.1424,
+          "min_interval_minutes": 10080,
+          "runs": "jobs: digest",
+          "uses_llm": true,
+          "models": [
+            "gpt-5-nano"
+          ],
+          "model_tier": "small",
+          "token_estimate": {
+            "input_tokens": 20000,
+            "output_tokens": 2000
+          },
+          "token_estimate_source": "default",
+          "estimated_cost_usd_per_day": 0.0003
+        }
+      ]
+    },
+    {
+      "kind": "connectors",
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "check_id": "ai.mcp-config",
+      "catalog_version": "2026-11-30",
+      "connectors": [
+        {
+          "client": "cursor",
+          "name": "github",
+          "config": {
+            "path": ".cursor/mcp.json",
+            "start_line": 3,
+            "end_line": 3
+          },
+          "transport": "stdio",
+          "command": "npx",
+          "package": "@modelcontextprotocol/server-github",
+          "pinned": false,
+          "url_host": null,
+          "env_keys": [
+            "GITHUB_PERSONAL_ACCESS_TOKEN"
+          ],
+          "header_keys": [],
+          "disabled": false,
+          "limited": false,
+          "catalog_id": "github",
+          "capabilities": [
+            "reads_private",
+            "reads_untrusted",
+            "sends_outbound",
+            "writes"
+          ]
+        },
+        {
+          "client": "cursor",
+          "name": "analytics",
+          "config": {
+            "path": ".cursor/mcp.json",
+            "start_line": 10,
+            "end_line": 10
+          },
+          "transport": "http",
+          "command": null,
+          "package": null,
+          "pinned": null,
+          "url_host": "mcp.analytics.ledgerly.test",
+          "env_keys": [],
+          "header_keys": [],
+          "disabled": false,
+          "limited": false,
+          "catalog_id": null,
+          "capabilities": []
+        },
+        {
+          "client": "gemini-cli",
+          "name": "handbook",
+          "config": {
+            "path": ".gemini/settings.json",
+            "start_line": 3,
+            "end_line": 3
+          },
+          "transport": "http",
+          "command": null,
+          "package": null,
+          "pinned": null,
+          "url_host": "handbook.ledgerly.test",
+          "env_keys": [],
+          "header_keys": [],
+          "disabled": false,
+          "limited": false,
+          "catalog_id": null,
+          "capabilities": []
+        },
+        {
+          "client": "vscode",
+          "name": "docs",
+          "config": {
+            "path": ".vscode/mcp.json",
+            "start_line": 4,
+            "end_line": 4
+          },
+          "transport": "stdio",
+          "command": "npx",
+          "package": "@modelcontextprotocol/server-filesystem@2025.8.21",
+          "pinned": true,
+          "url_host": null,
+          "env_keys": [],
+          "header_keys": [],
+          "disabled": false,
+          "limited": false,
+          "catalog_id": "filesystem",
+          "capabilities": [
+            "reads_private",
+            "writes"
+          ]
+        }
+      ]
+    }
+  ],
+  "proof_tests": [
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/6",
+      "framework": "unittest",
+      "path": "proof-001-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a66b74b2c2897f28dda9ef9d33b730ae0e8d61765ee6ce2fc9bcdd9ccfbe65f5"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "ai.mcp-config/1",
+      "framework": "unittest",
+      "path": "proof-002-mcp-credential-reference.py",
+      "fails_before_fix": true,
+      "sha256": "b393c685f1f0276811515eb64559cb4b620fd1c23a1a8610f361faf9dee8394d"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.deps-exist/1",
+      "framework": "unittest",
+      "path": "proof-003-dependency-removed.py",
+      "fails_before_fix": true,
+      "sha256": "2f312994cb435112356c42f146c07b4cbec992028bd1471d3626c8dcf6dbb803"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.deps-exist/2",
+      "framework": "unittest",
+      "path": "proof-004-dependency-removed.py",
+      "fails_before_fix": true,
+      "sha256": "63a9458e2a0ed771fa7f752886feb24d540b2d3d67837b142be7d0f334347824"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/2",
+      "framework": "unittest",
+      "path": "proof-005-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "d86a984c9a7c1c5a572d9877d5bdb9da6cb77fd525eaac53850111b7c1d46943"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/3",
+      "framework": "unittest",
+      "path": "proof-006-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "d86a984c9a7c1c5a572d9877d5bdb9da6cb77fd525eaac53850111b7c1d46943"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/4",
+      "framework": "unittest",
+      "path": "proof-007-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "d86a984c9a7c1c5a572d9877d5bdb9da6cb77fd525eaac53850111b7c1d46943"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/7",
+      "framework": "unittest",
+      "path": "proof-008-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "31fa59c7e6b7338d97c9af936864112241139918c875bac4144e27134fe31ae1"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/12",
+      "framework": "unittest",
+      "path": "proof-009-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "31fa59c7e6b7338d97c9af936864112241139918c875bac4144e27134fe31ae1"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/14",
+      "framework": "unittest",
+      "path": "proof-010-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/16",
+      "framework": "unittest",
+      "path": "proof-011-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/19",
+      "framework": "unittest",
+      "path": "proof-012-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/20",
+      "framework": "unittest",
+      "path": "proof-013-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/22",
+      "framework": "unittest",
+      "path": "proof-014-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/23",
+      "framework": "unittest",
+      "path": "proof-015-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/25",
+      "framework": "unittest",
+      "path": "proof-016-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.supabase-rls/1",
+      "framework": "unittest",
+      "path": "proof-017-supabase-rls-enabled.py",
+      "fails_before_fix": true,
+      "sha256": "e37e5490cae222765ade4b77b3e6ebdfaeb1a6040f42cf6f690087ee9a862c32"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "ai.mcp-config/2",
+      "framework": "unittest",
+      "path": "proof-018-mcp-package-pinned.py",
+      "fails_before_fix": true,
+      "sha256": "f970530192f0395a5960ffe7bf44456c15322c633456cba54becb28a1f6da640"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "ai.mcp-config/4",
+      "framework": "unittest",
+      "path": "proof-019-mcp-url-https.py",
+      "fails_before_fix": true,
+      "sha256": "06ce046cf4617a66609d79ceb8556e341bee496c1eeee015bf724558356fe30e"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "ai.mcp-config/6",
+      "framework": "unittest",
+      "path": "proof-020-mcp-trust-removed.py",
+      "fails_before_fix": true,
+      "sha256": "b5091975af700ba374ecc9eac40927afc9f4f3432422a50b1499fb86e0fc7ce8"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/1",
+      "framework": "unittest",
+      "path": "proof-021-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "d86a984c9a7c1c5a572d9877d5bdb9da6cb77fd525eaac53850111b7c1d46943"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/5",
+      "framework": "unittest",
+      "path": "proof-022-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "d86a984c9a7c1c5a572d9877d5bdb9da6cb77fd525eaac53850111b7c1d46943"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/8",
+      "framework": "unittest",
+      "path": "proof-023-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "31fa59c7e6b7338d97c9af936864112241139918c875bac4144e27134fe31ae1"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/9",
+      "framework": "unittest",
+      "path": "proof-024-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "31fa59c7e6b7338d97c9af936864112241139918c875bac4144e27134fe31ae1"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/10",
+      "framework": "unittest",
+      "path": "proof-025-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "31fa59c7e6b7338d97c9af936864112241139918c875bac4144e27134fe31ae1"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/11",
+      "framework": "unittest",
+      "path": "proof-026-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "31fa59c7e6b7338d97c9af936864112241139918c875bac4144e27134fe31ae1"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/13",
+      "framework": "unittest",
+      "path": "proof-027-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/15",
+      "framework": "unittest",
+      "path": "proof-028-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/17",
+      "framework": "unittest",
+      "path": "proof-029-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/18",
+      "framework": "unittest",
+      "path": "proof-030-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/21",
+      "framework": "unittest",
+      "path": "proof-031-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261203T144800Z-272a8bba",
+      "finding_id": "app.osv/24",
+      "framework": "unittest",
+      "path": "proof-032-vulnerable-version-removed.py",
+      "fails_before_fix": true,
+      "sha256": "a71a27b8ac62fbac0acbdeeb6f26a4ec4a78008b9db5d515004ce4e828c22bfd"
+    }
+  ]
+}

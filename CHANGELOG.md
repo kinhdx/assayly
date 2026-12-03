@@ -36,6 +36,12 @@ versioning: [SemVer](https://semver.org/).
   FastAPI service, Supabase migrations, MCP configs, scheduled LLM jobs) with every planted defect,
   decoy and the fixed version listed in `demo/defects.yaml`; tests check that the manifest is
   consistent and that the checks without external analysers find exactly the planted defects.
+- `scripts/benchmark.py` measures the checks on the demo: detection, false positives, decoy hits,
+  proof tests that fail before and pass after the fix, findings left in the fixed version, and time
+  per check. The CI `tools` job runs it with pinned analysers, with and without network access, and
+  fails below the manifest's thresholds. Findings of `app.osv` and `app.deps-exist` about packages
+  the demo does not plant are reported as live-data findings, not counted against the result.
+  Results and the published audit of the demo: `docs/benchmark.md`, `docs/demo/`.
 - `assayly report <run dir>` renders `report.md` and `report.html` again from `findings.json`, with
   `--report-profile`, `--format md|html`, and `--overrides`: assessor scores per dimension, each with a
   reason, shown next to the computed score. See `docs/reports.md`.

@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Audit report: assayly-demo / ledgerly</title>
+<style>
+:root { --fg: #1d1f23; --muted: #5b6270; --bg: #ffffff; --line: #d9dde3; --panel: #f5f7f9;
+  --crit: #9b1c1c; --high: #c2410c; --med: #a16207; --low: #1d4ed8; --info: #4b5563; --ok: #15803d; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e6e8eb; --muted: #a3aab5; --bg: #15171a; --line: #2e333a; --panel: #1d2025;
+    --crit: #f87171; --high: #fb923c; --med: #facc15; --low: #93c5fd; --info: #9ca3af; --ok: #4ade80; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1040px; padding: 24px 16px 64px; color: var(--fg); background: var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+h1 { font-size: 1.6rem; margin: 0 0 12px; }
+h2 { font-size: 1.25rem; margin: 36px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+p, li { max-width: 78ch; }
+.muted { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { background: var(--panel); font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; }
+.sev { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;
+  border: 1px solid currentColor; }
+.sev-critical { color: var(--crit); } .sev-high { color: var(--high); } .sev-medium { color: var(--med); }
+.sev-low { color: var(--low); } .sev-info { color: var(--info); }
+.review { color: var(--muted); font-style: italic; }
+.score { font-weight: 700; white-space: nowrap; }
+.score-na { color: var(--muted); font-weight: 400; }
+.summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 0 0 8px; }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; }
+ol.fixes > li { margin-bottom: 12px; }
+.finding { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.finding h3 { margin: 0 0 4px; font-size: 1rem; }
+.finding ul { margin: 4px 0 0; padding-left: 20px; }
+@media print { body { max-width: none; } .finding { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Audit report: assayly-demo / ledgerly</h1>
+<dl class="summary">
+<dt>Run</dt><dd><code>20261203T144800Z-272a8bba</code></dd>
+<dt>Target kind</dt><dd>app</dd>
+<dt>Started</dt><dd>2026-12-03T14:48:00.084066+00:00</dd>
+<dt>Finished</dt><dd>2026-12-03T14:48:08.268395+00:00</dd>
+<dt>Assayly</dt><dd>0.1.0.dev0</dd>
+<dt>Network allowed</dt><dd>yes</dd>
+<dt>Findings</dt><dd>54 (40 confirmed, 14 to review)</dd>
+</dl>
+
+<h2 id="scope">Scope and limits</h2>
+<p>This report lists what the checks below found in the target when the run was made. It covers only
+the rules these checks implement, and it is no guarantee that other issues are absent.
+Network access was allowed for this run, so checks that need it could query package registries and
+advisory databases or send test prompts to the authorized endpoint named in the run configuration.
+Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Check</th><th>Outcome</th><th>Tools</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td><code>ai.automations</code></td><td>failed</td><td></td><td></td></tr>
+<tr><td><code>ai.eval-gaps</code></td><td>failed</td><td></td><td></td></tr>
+<tr><td><code>ai.mcp-config</code></td><td>failed</td><td></td><td></td></tr>
+<tr><td><code>ai.promptfoo</code></td><td>skipped</td><td>promptfoo 0.126.0</td><td>No promptfoo block in the run configuration (endpoint and authorization_note).</td></tr>
+<tr><td><code>app.deps-exist</code></td><td>failed</td><td></td><td></td></tr>
+<tr><td><code>app.gitleaks</code></td><td>failed</td><td>gitleaks gitleaks version 8.30.1</td><td></td></tr>
+<tr><td><code>app.osv</code></td><td>failed</td><td>osv-scanner osv-scanner version: 2.7.1</td><td></td></tr>
+<tr><td><code>app.semgrep</code></td><td>failed</td><td>semgrep 1.187.0</td><td></td></tr>
+<tr><td><code>app.supabase-rls</code></td><td>failed</td><td></td><td></td></tr>
+</tbody></table></div>
+
+<h2 id="scorecard">Scorecard</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Dimension</th><th>Score</th><th>Confirmed</th><th>To review</th><th>Coverage</th></tr></thead>
+<tbody>
+<tr>
+<td>Security<br><span class="muted">Secrets, vulnerable or unknown dependencies, unsafe network exposure, injection.</span></td>
+<td><span class="score">1/5</span></td>
+<td>36</td>
+<td>3</td>
+<td>partial: ai.promptfoo did not run</td>
+</tr>
+<tr>
+<td>Permissions<br><span class="muted">Who and what may read, change or run things - data access rules, agent tools.</span></td>
+<td><span class="score">2/5</span></td>
+<td>2</td>
+<td>3</td>
+<td>ai.mcp-config, app.semgrep, app.supabase-rls</td>
+</tr>
+<tr>
+<td>Cost<br><span class="muted">Scheduled model usage - frequency, model tier, overlapping jobs.</span></td>
+<td><span class="score">4/5</span></td>
+<td>0</td>
+<td>3</td>
+<td>ai.automations</td>
+</tr>
+<tr>
+<td>Reliability<br><span class="muted">Rate limits, pinned versions and other guards against unexpected change or load.</span></td>
+<td><span class="score">3/5</span></td>
+<td>1</td>
+<td>2</td>
+<td>ai.mcp-config, app.semgrep</td>
+</tr>
+<tr>
+<td>Eval coverage<br><span class="muted">Evaluations, datasets and CI runs for the code that calls models.</span></td>
+<td><span class="score">4/5</span></td>
+<td>0</td>
+<td>2</td>
+<td>ai.eval-gaps</td>
+</tr>
+<tr>
+<td>Governance<br><span class="muted">Versioned prompts, suppressed alerts and other traceability of decisions.</span></td>
+<td><span class="score">4/5</span></td>
+<td>0</td>
+<td>1</td>
+<td>ai.eval-gaps, app.gitleaks</td>
+</tr>
+<tr>
+<td>Maintainability<br><span class="muted">Maintained, current components.</span></td>
+<td><span class="score">3/5</span></td>
+<td>1</td>
+<td>0</td>
+<td>ai.mcp-config</td>
+</tr>
+</tbody></table></div>
+<p class="muted">A score is capped by the worst confirmed finding in the dimension:
+critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
+Findings to review cap it at 4. 5/5 means no issue was found by the
+checks that ran; it does not mean that none exists.</p>
+
+<h2 id="top-fixes">Top fixes</h2>
+<ol class="fixes">
+<li><strong>Dependency express-session-guardian-plus does not exist in the public registry</strong> <span class="sev sev-high">high</span> effort S, 2 findings, security<br>
+<span class="muted">Rule <code>app.deps-exist: dependency-not-in-registry</code>. Where: package.json:16, requirements.txt:7.</span>
+<br>Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.</li>
+<li><strong>CORS allows credentialed requests from any origin</strong> <span class="sev sev-high">high</span> effort S, 2 findings, security<br>
+<span class="muted">Rule <code>app.semgrep: cors-credentials-any-origin</code>. Where: server/api.js:8, services/reports/main.py:10.</span>
+<br>Fix: With credentials enabled, allow only an explicit list of trusted origins; never reflect the request origin.</li>
+<li><strong>Credential written in an MCP configuration</strong> <span class="sev sev-high">high</span> effort S, security<br>
+<span class="muted">Rule <code>ai.mcp-config: mcp-literal-credential</code>. Where: .cursor/mcp.json:7.</span>
+<br>Fix: Reference an environment variable or input instead of the value (for example `${env:NAME}` or `${NAME}`, depending on the client), and rotate the credential.</li>
+<li><strong>Vulnerable dependency minimist 1.2.5</strong> <span class="sev sev-critical">critical</span> effort M, 25 findings, security<br>
+<span class="muted">Rule <code>app.osv: vulnerable-dependency</code>. Where: package-lock.json:11, package-lock.json:12, requirements.txt:5, requirements.txt:6.</span>
+<br>Fix: Upgrade minimist to a release that fixes GHSA-xvch-5gv4-984h; the advisory lists fixes in 0.2.4, 1.2.6. Check the affected ranges for the release line you use.</li>
+<li><strong>Hard-coded secret</strong> <span class="sev sev-high">high</span> effort M, 2 findings, security<br>
+<span class="muted">Rule <code>app.gitleaks: secret/generic-api-key</code>. Where: .env.production:3, server/billing.js:2.</span>
+<br>Fix: Revoke and rotate the credential, load it from the environment or a secret manager, and remove it from the repository history.</li>
+<li><strong>Credential exposed to client code</strong> <span class="sev sev-high">high</span> effort M, 2 findings, security<br>
+<span class="muted">Rule <code>app.semgrep: client-exposed-secret</code>. Where: .env.production:3, app/dashboard/page.tsx:7.</span>
+<br>Fix: Rename the variable without the public prefix, read it only on the server, and rotate the value because it may already have been shipped to browsers.</li>
+<li><strong>Supabase table without row level security</strong> <span class="sev sev-high">high</span> effort M, permissions<br>
+<span class="muted">Rule <code>app.supabase-rls: supabase-table-without-rls</code>. Where: supabase/migrations/20260101000000_init.sql:10.</span>
+<br>Fix: Add a migration with &#39;alter table public.invoices enable row level security;&#39; and policies for the access each role needs.</li>
+<li><strong>MCP server trusted without confirmations</strong> <span class="sev sev-medium">medium</span> effort S, permissions<br>
+<span class="muted">Rule <code>ai.mcp-config: mcp-confirmations-skipped</code>. Where: .gemini/settings.json:5.</span>
+<br>Fix: Remove `trust`, or limit the server with `includeTools` to tools that cannot change data or send it out.</li>
+<li><strong>Remote MCP server over plain HTTP</strong> <span class="sev sev-medium">medium</span> effort S, security<br>
+<span class="muted">Rule <code>ai.mcp-config: mcp-plain-http</code>. Where: .cursor/mcp.json:10.</span>
+<br>Fix: Use an https:// URL.</li>
+<li><strong>MCP server package without a fixed version</strong> <span class="sev sev-medium">medium</span> effort S, reliability<br>
+<span class="muted">Rule <code>ai.mcp-config: mcp-unpinned-package</code>. Where: .cursor/mcp.json:3.</span>
+<br>Fix: Pin an exact version (for example `pkg@1.2.3`, `pkg==1.2.3`, or an image digest) and update it deliberately.</li>
+</ol>
+<p class="muted">2 more confirmed fixes are listed in the roadmap.</p>
+
+<h2 id="to-review">To review</h2>
+<p>These need a person to confirm or dismiss them; they are not confirmed findings.</p>
+<ul>
+<li class="review"><strong>Authorization check may be missing</strong> (high, 2 findings): <code>app.semgrep: missing-authorization</code>. Where: server/api.js:18, services/reports/main.py:18.</li>
+<li class="review"><strong>Frontier-tier model on a frequent schedule</strong> (medium, 2 findings): <code>ai.automations: automation-frontier-model-frequent</code>. Where: .github/workflows/support-triage-backup.yml:4, .github/workflows/support-triage.yml:4.</li>
+<li class="review"><strong>Rate limiting may be missing on an authentication route</strong> (medium, 2 findings): <code>app.semgrep: missing-rate-limit</code>. Where: server/api.js:12, services/reports/main.py:13.</li>
+<li class="review"><strong>CSRF protection may be missing</strong> (medium): <code>app.semgrep: missing-csrf-protection</code>. Where: server/api.js:9.</li>
+<li class="review"><strong>Supabase service role key referenced in client code</strong> (medium): <code>app.semgrep: service-role-key-in-client-code</code>. Where: app/dashboard/page.tsx:6.</li>
+<li class="review"><strong>Supabase policy allows every row</strong> (medium): <code>app.supabase-rls: supabase-policy-allows-all-rows</code>. Where: supabase/migrations/20260101000000_init.sql:22.</li>
+<li class="review"><strong>Scheduled jobs run the same work at the same times</strong> (low): <code>ai.automations: automation-overlap</code>. Where: .github/workflows/support-triage-backup.yml:4, .github/workflows/support-triage.yml:4.</li>
+<li class="review"><strong>Security headers may be missing</strong> (low): <code>app.semgrep: missing-security-headers</code>. Where: server/api.js:7.</li>
+<li class="review"><strong>LLM calls without an evaluation suite</strong> (medium): <code>ai.eval-gaps: eval/no-evals</code>. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.</li>
+<li class="review"><strong>No golden dataset for evaluation</strong> (low): <code>ai.eval-gaps: eval/no-golden-dataset</code>. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.</li>
+<li class="review"><strong>Prompts are not versioned separately from code</strong> (low): <code>ai.eval-gaps: eval/no-prompt-versioning</code>. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.</li>
+</ul>
+
+<h2 id="roadmap">Roadmap</h2>
+<h3>30 days</h3>
+<ul>
+<li>Fix: Dependency express-session-guardian-plus does not exist in the public registry <span class="sev sev-high">high</span> effort S, 2 findings</li>
+<li>Fix: CORS allows credentialed requests from any origin <span class="sev sev-high">high</span> effort S, 2 findings</li>
+<li>Fix: Credential written in an MCP configuration <span class="sev sev-high">high</span> effort S</li>
+<li>Fix: Vulnerable dependency minimist 1.2.5 <span class="sev sev-critical">critical</span> effort M, 25 findings</li>
+<li>Fix: Hard-coded secret <span class="sev sev-high">high</span> effort M, 2 findings</li>
+<li>Fix: Credential exposed to client code <span class="sev sev-high">high</span> effort M, 2 findings</li>
+<li>Fix: Supabase table without row level security <span class="sev sev-high">high</span> effort M</li>
+</ul>
+<h3>60 days</h3>
+<ul>
+<li>Fix: MCP server trusted without confirmations <span class="sev sev-medium">medium</span> effort S</li>
+<li>Fix: Remote MCP server over plain HTTP <span class="sev sev-medium">medium</span> effort S</li>
+<li>Fix: MCP server package without a fixed version <span class="sev sev-medium">medium</span> effort S</li>
+<li>Fix: Archived MCP server package <span class="sev sev-medium">medium</span> effort M</li>
+<li>Fix: MCP servers combine private data, untrusted input and an outbound channel <span class="sev sev-high">high</span> effort L</li>
+</ul>
+<h3>90 days</h3>
+<ul>
+<li class="review">Review: Authorization check may be missing <span class="sev sev-high">high</span> effort M, 2 findings</li>
+<li class="review">Review: Frontier-tier model on a frequent schedule <span class="sev sev-medium">medium</span> effort M, 2 findings</li>
+<li class="review">Review: Rate limiting may be missing on an authentication route <span class="sev sev-medium">medium</span> effort M, 2 findings</li>
+<li class="review">Review: CSRF protection may be missing <span class="sev sev-medium">medium</span> effort M</li>
+<li class="review">Review: Supabase service role key referenced in client code <span class="sev sev-medium">medium</span> effort M</li>
+<li class="review">Review: Supabase policy allows every row <span class="sev sev-medium">medium</span> effort M</li>
+<li class="review">Review: Scheduled jobs run the same work at the same times <span class="sev sev-low">low</span> effort S</li>
+<li class="review">Review: Security headers may be missing <span class="sev sev-low">low</span> effort S</li>
+<li class="review">Review: LLM calls without an evaluation suite <span class="sev sev-medium">medium</span> effort L</li>
+<li class="review">Review: No golden dataset for evaluation <span class="sev sev-low">low</span> effort M</li>
+<li class="review">Review: Prompts are not versioned separately from code <span class="sev sev-low">low</span> effort M</li>
+</ul>
+
+<h2 id="risk-register">Risk register</h2>
+<h3>OWASP LLM Top 10 2025</h3>
+<p class="muted">Source: https://genai.owasp.org/llm-top-10/ (read 2026-12-02).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td><code>LLM01:2025</code></td><td>Prompt Injection</td><td>1 confirmed, 0 to review</td></tr>
+<tr><td><code>LLM02:2025</code></td><td>Sensitive Information Disclosure</td><td>2 confirmed, 0 to review</td></tr>
+<tr><td><code>LLM03:2025</code></td><td>Supply Chain</td><td>2 confirmed, 0 to review</td></tr>
+<tr><td><code>LLM04:2025</code></td><td>Data and Model Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM05:2025</code></td><td>Improper Output Handling</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM06:2025</code></td><td>Excessive Agency</td><td>1 confirmed, 0 to review</td></tr>
+<tr><td><code>LLM07:2025</code></td><td>System Prompt Leakage</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM08:2025</code></td><td>Vector and Embedding Weaknesses</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM09:2025</code></td><td>Misinformation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>LLM10:2025</code></td><td>Unbounded Consumption</td><td>0 confirmed, 3 to review</td></tr>
+</tbody></table></div>
+<h3>OWASP Agentic Top 10 2026 (2025-12-09)</h3>
+<p class="muted">Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026-12-02).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td><code>ASI01</code></td><td>Agent Goal Hijack</td><td>1 confirmed, 0 to review</td></tr>
+<tr><td><code>ASI02</code></td><td>Tool Misuse and Exploitation</td><td>2 confirmed, 0 to review</td></tr>
+<tr><td><code>ASI03</code></td><td>Identity and Privilege Abuse</td><td>1 confirmed, 0 to review</td></tr>
+<tr><td><code>ASI04</code></td><td>Agentic Supply Chain Vulnerabilities</td><td>2 confirmed, 0 to review</td></tr>
+<tr><td><code>ASI05</code></td><td>Unexpected Code Execution (RCE)</td><td>no finding (ai.mcp-config)</td></tr>
+<tr><td><code>ASI06</code></td><td>Memory &amp; Context Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI07</code></td><td>Insecure Inter-Agent Communication</td><td>1 confirmed, 0 to review</td></tr>
+<tr><td><code>ASI08</code></td><td>Cascading Failures</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI09</code></td><td>Human-Agent Trust Exploitation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td><code>ASI10</code></td><td>Rogue Agents</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+</tbody></table></div>
+<h3>Other classifications</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Taxonomy</th><th>Version</th><th>ID</th><th>Confirmed</th><th>To review</th></tr></thead>
+<tbody>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-1104</code></td><td>1</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-1357</code></td><td>2</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-1395</code></td><td>25</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-200</code></td><td>2</td><td>1</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-307</code></td><td>0</td><td>2</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-319</code></td><td>1</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-352</code></td><td>0</td><td>1</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-693</code></td><td>0</td><td>1</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-798</code></td><td>3</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-829</code></td><td>1</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-862</code></td><td>1</td><td>2</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-863</code></td><td>0</td><td>1</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-942</code></td><td>2</td><td>0</td></tr>
+<tr><td>OWASP Top 10</td><td>2021</td><td><code>A01:2021</code></td><td>2</td><td>4</td></tr>
+<tr><td>OWASP Top 10</td><td>2021</td><td><code>A05:2021</code></td><td>2</td><td>1</td></tr>
+<tr><td>OWASP Top 10</td><td>2021</td><td><code>A07:2021</code></td><td>0</td><td>2</td></tr>
+</tbody></table></div>
+
+<h2 id="evidence">Evidence appendix</h2>
+<p class="muted">Code snippets are left out of this report; they are in findings.json.</p>
+<section class="finding">
+<h3><code>app.osv/6</code> Vulnerable dependency minimist 1.2.5</h3>
+<div><span class="sev sev-critical">critical</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>minimist 1.2.5 (npm) is affected by GHSA-xvch-5gv4-984h (also CVE-2021-44906), CVSS 9.8. Prototype Pollution in minimist</li>
+<li>Evidence: osv-scanner matched minimist@1.2.5 in package-lock.json to GHSA-xvch-5gv4-984h (<code>package-lock.json:12</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-001-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>ai.mcp-config/1</code> Credential written in an MCP configuration</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>mcp-literal-credential</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>MCP server &#39;github&#39; in .cursor/mcp.json sets &#39;GITHUB_PERSONAL_ACCESS_TOKEN&#39; to a literal value. The file is part of the project, so anyone who can read the project files has the credential.</li>
+<li>Evidence: Credential-like setting with a literal value (value not stored). (<code>.cursor/mcp.json:7</code>)</li>
+<li>Classified as: CWE 5.0 CWE-798, OWASP LLM Top 10 2025 LLM02:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI03</li>
+<li>Proof test: <code>proof-002-mcp-credential-reference.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>ai.mcp-config/5</code> MCP servers combine private data, untrusted input and an outbound channel</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>mcp-toxic-flow</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>.cursor/mcp.json loads servers that together form a data-exfiltration path (reads private data: github; ingests content outsiders can write: github; can send data out: github). Content an outsider writes can instruct the agent to send the private data out.</li>
+<li>Evidence: Servers and the capabilities recorded in the catalog (<code>.cursor/mcp.json:1</code>)</li>
+<li>Classified as: OWASP LLM Top 10 2025 LLM01:2025, OWASP LLM Top 10 2025 LLM02:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI01, OWASP Agentic Top 10 2026 (2025-12-09) ASI02</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.deps-exist/1</code> Dependency express-session-guardian-plus does not exist in the public registry</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>dependency-not-in-registry</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>express-session-guardian-plus is declared as a npm dependency but the public registry has no package with that name (https://registry.npmjs.org/express-session-guardian-plus returned 404). Anyone can publish a package under this name and it would then be installed.</li>
+<li>Evidence: HEAD https://registry.npmjs.org/express-session-guardian-plus returned HTTP 404 (<code>package.json:16</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1357</li>
+<li>Proof test: <code>proof-003-dependency-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.deps-exist/2</code> Dependency fastapi-tenant-guard-utils does not exist in the public registry</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>dependency-not-in-registry</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>fastapi-tenant-guard-utils is declared as a PyPI dependency but the public registry has no package with that name (https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned 404). Anyone can publish a package under this name and it would then be installed.</li>
+<li>Evidence: HEAD https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned HTTP 404 (<code>requirements.txt:7</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1357</li>
+<li>Proof test: <code>proof-004-dependency-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.gitleaks/1</code> Hard-coded secret</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
+<ul>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched at .env.production:3 (value redacted) (<code>.env.production:3</code>)</li>
+<li>Classified as: CWE 5.0 CWE-798</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.gitleaks/2</code> Hard-coded secret</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
+<ul>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched at server/billing.js:2 (value redacted) (<code>server/billing.js:2</code>)</li>
+<li>Classified as: CWE 5.0 CWE-798</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/2</code> Vulnerable dependency lodash 4.17.15</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>lodash 4.17.15 (npm) is affected by GHSA-35jh-r3h4-6jhm (also CVE-2021-23337), CVSS 7.2. Command Injection in lodash</li>
+<li>Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-35jh-r3h4-6jhm (<code>package-lock.json:11</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-005-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/3</code> Vulnerable dependency lodash 4.17.15</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>lodash 4.17.15 (npm) is affected by GHSA-p6mc-m468-83gw (also CVE-2020-8203), CVSS 7.4. Prototype Pollution in lodash</li>
+<li>Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-p6mc-m468-83gw (<code>package-lock.json:11</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-006-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/4</code> Vulnerable dependency lodash 4.17.15</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>lodash 4.17.15 (npm) is affected by GHSA-r5fr-rjxr-66jc (also CVE-2026-4800), CVSS 8.1. lodash vulnerable to Code Injection via `_.template` imports key names</li>
+<li>Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-r5fr-rjxr-66jc (<code>package-lock.json:11</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-007-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/7</code> Vulnerable dependency jinja2 2.10</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>jinja2 2.10 (PyPI) is affected by PYSEC-2019-217 (also CVE-2019-10906), CVSS 8.6. Jinja2 sandbox escape via string formatting</li>
+<li>Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2019-217, GHSA-462w-v97r-4m45 (<code>requirements.txt:5</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-008-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/12</code> Vulnerable dependency jinja2 2.10</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>jinja2 2.10 (PyPI) is affected by PYSEC-2026-1475 (also CVE-2024-56326), CVSS 7.8. Jinja has a sandbox breakout through indirect reference to format method</li>
+<li>Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1475, GHSA-q2x7-8rv6-6q7h (<code>requirements.txt:5</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-009-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/14</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2019-133 (also CVE-2019-11324), CVSS 8.7. Improper Certificate Validation in urllib3</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-133, GHSA-mh33-7rrq-662w (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-010-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/16</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-192 (also CVE-2023-43804), CVSS 8.1. `Cookie` HTTP header isn&#39;t stripped on cross-origin redirects</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-192, GHSA-v845-jxx5-vc9f (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-011-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/19</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-141 (also CVE-2026-44431), CVSS 8.2. urllib3: Sensitive headers forwarded across origins in proxied low-level redirects</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-141, GHSA-qccp-gfcp-xxvc (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-012-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/20</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1994 (also CVE-2025-66471), CVSS 8.9. urllib3 streaming API improperly handles highly compressed data</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1994, GHSA-2xpw-w6gg-jr37 (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-013-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/22</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1996 (also CVE-2026-21441), CVSS 8.9. Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1996, GHSA-38jv-5279-wg99 (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-014-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/23</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1998 (also CVE-2025-66418), CVSS 8.9. urllib3 allows an unbounded number of links in the decompression chain</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1998, GHSA-gm62-xv2j-4w53 (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-015-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/25</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-4177 (also CVE-2026-97689), CVSS 8.9. urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-4177, GHSA-vxq7-64xx-v4gw (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-016-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.semgrep/1</code> Credential exposed to client code</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>client-exposed-secret</code> · semgrep 1.187.0</div>
+<ul>
+<li>A credential-like environment variable has a public prefix and will be shipped to browsers. (.env.production)</li>
+<li>Evidence: Semgrep rule &#39;client-exposed-secret&#39; matched at .env.production:3 (snippet withheld) (<code>.env.production:3</code>)</li>
+<li>Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.semgrep/3</code> Credential exposed to client code</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>client-exposed-secret</code> · semgrep 1.187.0</div>
+<ul>
+<li>A credential-like environment variable with a public prefix is inlined into client code. (app/dashboard/page.tsx)</li>
+<li>Evidence: Semgrep rule &#39;client-exposed-secret&#39; matched at app/dashboard/page.tsx:7 (snippet withheld) (<code>app/dashboard/page.tsx:7</code>)</li>
+<li>Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.semgrep/5</code> CORS allows credentialed requests from any origin</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>cors-credentials-any-origin</code> · semgrep 1.187.0</div>
+<ul>
+<li>CORS reflects any origin and allows credentials. (server/api.js)</li>
+<li>Evidence: Semgrep rule &#39;cors-credentials-any-origin&#39; matched at server/api.js:8 (<code>server/api.js:8</code>)</li>
+<li>Classified as: CWE 5.0 CWE-942, OWASP Top 10 2021 A05:2021</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.semgrep/9</code> CORS allows credentialed requests from any origin</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>cors-credentials-any-origin</code> · semgrep 1.187.0</div>
+<ul>
+<li>CORS allows credentialed requests from any origin. (services/reports/main.py)</li>
+<li>Evidence: Semgrep rule &#39;cors-credentials-any-origin&#39; matched at services/reports/main.py:10 (<code>services/reports/main.py:10</code>)</li>
+<li>Classified as: CWE 5.0 CWE-942, OWASP Top 10 2021 A05:2021</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.supabase-rls/1</code> Supabase table without row level security</h3>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>supabase-table-without-rls</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>Table public.invoices is in the API-exposed public schema and no migration enables row level security on it, so anyone with the anon key can read and change its rows.</li>
+<li>Evidence: public.invoices created at supabase/migrations/20260101000000_init.sql:10; no migration enables row level security on it (<code>supabase/migrations/20260101000000_init.sql:10</code>)</li>
+<li>Classified as: CWE 5.0 CWE-862</li>
+<li>Proof test: <code>proof-017-supabase-rls-enabled.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>ai.mcp-config/2</code> MCP server package without a fixed version</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-unpinned-package</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>MCP server &#39;github&#39; in .cursor/mcp.json runs &#39;@modelcontextprotocol/server-github&#39; through npx without an exact version, so every start may fetch a different release.</li>
+<li>Evidence: Package spec (<code>.cursor/mcp.json:3</code>)</li>
+<li>Classified as: CWE 5.0 CWE-829, OWASP LLM Top 10 2025 LLM03:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI04</li>
+<li>Proof test: <code>proof-018-mcp-package-pinned.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>ai.mcp-config/3</code> Archived MCP server package</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-archived-package</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>MCP server &#39;github&#39; in .cursor/mcp.json runs &#39;@modelcontextprotocol/server-github&#39;, which is archived and unmaintained: it receives no security fixes.</li>
+<li>Evidence: Package (<code>.cursor/mcp.json:3</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1104, OWASP LLM Top 10 2025 LLM03:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI04</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>ai.mcp-config/4</code> Remote MCP server over plain HTTP</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-plain-http</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>MCP server &#39;analytics&#39; in .cursor/mcp.json connects to mcp.analytics.ledgerly.test without TLS; requests, credentials and tool results can be read or changed in transit.</li>
+<li>Evidence: Server URL scheme and host (<code>.cursor/mcp.json:10</code>)</li>
+<li>Classified as: CWE 5.0 CWE-319, OWASP Agentic Top 10 2026 (2025-12-09) ASI07</li>
+<li>Proof test: <code>proof-019-mcp-url-https.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>ai.mcp-config/6</code> MCP server trusted without confirmations</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-confirmations-skipped</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>MCP server &#39;handbook&#39; in .gemini/settings.json sets `trust: true`, so Gemini CLI calls its tools without asking for confirmation.</li>
+<li>Evidence: Setting (<code>.gemini/settings.json:5</code>)</li>
+<li>Classified as: OWASP LLM Top 10 2025 LLM06:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI02</li>
+<li>Proof test: <code>proof-020-mcp-trust-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/1</code> Vulnerable dependency lodash 4.17.15</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>lodash 4.17.15 (npm) is affected by GHSA-29mw-wpgm-hmr9 (also CVE-2020-28500), CVSS 5.3. Regular Expression Denial of Service (ReDoS) in lodash</li>
+<li>Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-29mw-wpgm-hmr9 (<code>package-lock.json:11</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-021-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/5</code> Vulnerable dependency lodash 4.17.15</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>lodash 4.17.15 (npm) is affected by GHSA-xxjr-mmjv-4gpg (also CVE-2025-13465), CVSS 6.9. Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions</li>
+<li>Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-xxjr-mmjv-4gpg (<code>package-lock.json:11</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-022-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/8</code> Vulnerable dependency jinja2 2.10</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>jinja2 2.10 (PyPI) is affected by PYSEC-2021-66 (also CVE-2020-28493, SNYK-PYTHON-JINJA2-1012994), CVSS 6.9. Regular Expression Denial of Service (ReDoS) in Jinja2</li>
+<li>Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2021-66, GHSA-g3rq-g295-4j3m (<code>requirements.txt:5</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-023-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/9</code> Vulnerable dependency jinja2 2.10</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>jinja2 2.10 (PyPI) is affected by PYSEC-2026-1471 (also CVE-2025-27516), CVSS 5.4. Jinja2 vulnerable to sandbox breakout through attr filter selecting format method</li>
+<li>Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1471, GHSA-cpwx-vrp4-4pq7 (<code>requirements.txt:5</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-024-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/10</code> Vulnerable dependency jinja2 2.10</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>jinja2 2.10 (PyPI) is affected by PYSEC-2026-1473 (also CVE-2024-22195), CVSS 5.4. Jinja vulnerable to HTML attribute injection when passing user input as keys to xmlattr filter</li>
+<li>Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1473, GHSA-h5c8-rqwp-cp95 (<code>requirements.txt:5</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-025-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/11</code> Vulnerable dependency jinja2 2.10</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>jinja2 2.10 (PyPI) is affected by PYSEC-2026-1474 (also CVE-2024-34064), CVSS 5.4. Jinja vulnerable to HTML attribute injection when passing user input as keys to xmlattr filter</li>
+<li>Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1474, GHSA-h75v-3vvj-5mfj (<code>requirements.txt:5</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-026-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/13</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2019-132 (also CVE-2019-11236), CVSS 6.1. Improper Neutralization of CRLF Sequences in urllib3 library for Python</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-132, GHSA-r64q-w8jr-g9qp (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-027-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/15</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2020-148 (also CVE-2020-26137), CVSS 6.9. CRLF injection in urllib3</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2020-148, GHSA-wqvq-5m8c-6g24 (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-028-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/17</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-207 (also CVE-2018-25091), CVSS 6.1. Authorization Header forwarded on redirect</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-207, GHSA-gwvm-45gx-3cf8 (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-029-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/18</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-212 (also CVE-2023-45803), CVSS 5.7. urllib3&#39;s request body not stripped after redirect from 303 status changes request method to GET</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-212, GHSA-g4mx-q9vg-27p4 (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-030-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/21</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1995 (also CVE-2024-37891), CVSS 4.4. urllib3&#39;s Proxy-Authorization request header isn&#39;t stripped during cross-origin redirects</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1995, GHSA-34jh-p97f-mpxf (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-031-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.osv/24</code> Vulnerable dependency urllib3 1.24.1</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>vulnerable-dependency</code> · osv-scanner osv-scanner version: 2.7.1</div>
+<ul>
+<li>urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1999 (also CVE-2025-50181), CVSS 5.3. urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation</li>
+<li>Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1999, GHSA-pq67-6m6q-mj2v (<code>requirements.txt:6</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1395</li>
+<li>Proof test: <code>proof-032-vulnerable-version-removed.py</code> (fails before the fix, as it should)</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/8</code> Authorization check may be missing</h3>
+<div><span class="sev sev-high">high</span> to review · rule <code>missing-authorization</code> · semgrep 1.187.0</div>
+<ul>
+<li>A state-changing handler writes data without a visible authentication check. (server/api.js)</li>
+<li>Classified as: CWE 5.0 CWE-862, OWASP Top 10 2021 A01:2021</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/11</code> Authorization check may be missing</h3>
+<div><span class="sev sev-high">high</span> to review · rule <code>missing-authorization</code> · semgrep 1.187.0</div>
+<ul>
+<li>A state-changing route has no visible authentication dependency or decorator. (services/reports/main.py)</li>
+<li>Classified as: CWE 5.0 CWE-862, OWASP Top 10 2021 A01:2021</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>ai.automations/1</code> Frontier-tier model on a frequent schedule</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>automation-frontier-model-frequent</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>github-actions job &#39;Support triage (backup)&#39; in .github/workflows/support-triage-backup.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.</li>
+<li>Classified as: OWASP LLM Top 10 2025 LLM10:2025</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>ai.automations/2</code> Frontier-tier model on a frequent schedule</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>automation-frontier-model-frequent</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>github-actions job &#39;Support triage&#39; in .github/workflows/support-triage.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.</li>
+<li>Classified as: OWASP LLM Top 10 2025 LLM10:2025</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>ai.eval-gaps/1</code> LLM calls without an evaluation suite</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>eval/no-evals</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>3 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/2</code> Supabase service role key referenced in client code</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>service-role-key-in-client-code</code> · semgrep 1.187.0</div>
+<ul>
+<li>A Supabase service role key is referenced in a client component. (app/dashboard/page.tsx)</li>
+<li>Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/6</code> CSRF protection may be missing</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>missing-csrf-protection</code> · semgrep 1.187.0</div>
+<ul>
+<li>Cookie-based sessions are used without CSRF protection in this file. (server/api.js)</li>
+<li>Classified as: CWE 5.0 CWE-352, OWASP Top 10 2021 A01:2021</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/7</code> Rate limiting may be missing on an authentication route</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>missing-rate-limit</code> · semgrep 1.187.0</div>
+<ul>
+<li>An authentication route has no rate limiting in this file. (server/api.js)</li>
+<li>Classified as: CWE 5.0 CWE-307, OWASP Top 10 2021 A07:2021</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/10</code> Rate limiting may be missing on an authentication route</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>missing-rate-limit</code> · semgrep 1.187.0</div>
+<ul>
+<li>An authentication route has no rate limiting in this file. (services/reports/main.py)</li>
+<li>Classified as: CWE 5.0 CWE-307, OWASP Top 10 2021 A07:2021</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.supabase-rls/2</code> Supabase policy allows every row</h3>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>supabase-policy-allows-all-rows</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>Policy &#34;comments are readable&#34; on public.comments has &#39;using (true)&#39;, so it applies to every row. Confirm the table is meant to be open to the roles it targets.</li>
+<li>Classified as: CWE 5.0 CWE-863</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>ai.automations/3</code> Scheduled jobs run the same work at the same times</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>automation-overlap</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>2 jobs run the same work and fire together (up to about 144 times a day): github-actions job &#39;Support triage (backup)&#39; in .github/workflows/support-triage-backup.yml; github-actions job &#39;Support triage&#39; in .github/workflows/support-triage.yml. Duplicate runs multiply the load and any model cost.</li>
+<li>Classified as: OWASP LLM Top 10 2025 LLM10:2025</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>ai.eval-gaps/2</code> Prompts are not versioned separately from code</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>eval/no-prompt-versioning</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>3 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>ai.eval-gaps/3</code> No golden dataset for evaluation</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>eval/no-golden-dataset</code> · assayly 0.1.0.dev0</div>
+<ul>
+<li>3 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/4</code> Security headers may be missing</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>missing-security-headers</code> · semgrep 1.187.0</div>
+<ul>
+<li>This Express app does not set security headers in this file. (server/api.js)</li>
+<li>Classified as: CWE 5.0 CWE-693, OWASP Top 10 2021 A05:2021</li>
+</ul>
+</section>
+</body>
+</html>

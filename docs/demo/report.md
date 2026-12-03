@@ -1,0 +1,587 @@
+# Audit report: assayly-demo / ledgerly
+
+| | |
+|---|---|
+| Run | 20261203T144800Z-272a8bba |
+| Target kind | app |
+| Started | 2026-12-03T14:48:00.084066+00:00 |
+| Finished | 2026-12-03T14:48:08.268395+00:00 |
+| Assayly | 0.1.0.dev0 |
+| Network allowed | yes |
+| Findings | 54 (40 confirmed, 14 to review) |
+
+## Scope and limits
+
+This report lists what the checks below found in the target when the run was made. It covers only
+the rules these checks implement, and it is no guarantee that other issues are absent.
+Network access was allowed for this run, so checks that need it could query package registries and
+advisory databases or send test prompts to the authorized endpoint named in the run configuration.
+Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.
+
+| Check | Outcome | Tools | Note |
+|---|---|---|---|
+| ai.automations | failed |  |  |
+| ai.eval-gaps | failed |  |  |
+| ai.mcp-config | failed |  |  |
+| ai.promptfoo | skipped | promptfoo 0.126.0 | No promptfoo block in the run configuration (endpoint and authorization\_note). |
+| app.deps-exist | failed |  |  |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 |  |
+| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 |  |
+| app.semgrep | failed | semgrep 1.187.0 |  |
+| app.supabase-rls | failed |  |  |
+
+## Scorecard
+
+| Dimension | Score | Confirmed | To review | Coverage |
+|---|---|---|---|---|
+| Security | 1/5 | 36 | 3 | partial: ai.promptfoo did not run |
+| Permissions | 2/5 | 2 | 3 | ai.mcp-config, app.semgrep, app.supabase-rls |
+| Cost | 4/5 | 0 | 3 | ai.automations |
+| Reliability | 3/5 | 1 | 2 | ai.mcp-config, app.semgrep |
+| Eval coverage | 4/5 | 0 | 2 | ai.eval-gaps |
+| Governance | 4/5 | 0 | 1 | ai.eval-gaps, app.gitleaks |
+| Maintainability | 3/5 | 1 | 0 | ai.mcp-config |
+
+A score is capped by the worst confirmed finding in the dimension:
+critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
+Findings to review cap it at 4. 5/5 means no
+issue was found by the checks that ran; it does not mean that none exists.
+
+## Top fixes
+
+1. **Dependency express-session-guardian-plus does not exist in the public registry** (high, effort S, 2 findings, security)
+   Rule app.deps-exist: dependency-not-in-registry. Where: package.json:16, requirements.txt:7.
+   Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.
+2. **CORS allows credentialed requests from any origin** (high, effort S, 2 findings, security)
+   Rule app.semgrep: cors-credentials-any-origin. Where: server/api.js:8, services/reports/main.py:10.
+   Fix: With credentials enabled, allow only an explicit list of trusted origins; never reflect the request origin.
+3. **Credential written in an MCP configuration** (high, effort S, security)
+   Rule ai.mcp-config: mcp-literal-credential. Where: .cursor/mcp.json:7.
+   Fix: Reference an environment variable or input instead of the value (for example \`${env:NAME}\` or \`${NAME}\`, depending on the client), and rotate the credential.
+4. **Vulnerable dependency minimist 1.2.5** (critical, effort M, 25 findings, security)
+   Rule app.osv: vulnerable-dependency. Where: package-lock.json:11, package-lock.json:12, requirements.txt:5, requirements.txt:6.
+   Fix: Upgrade minimist to a release that fixes GHSA-xvch-5gv4-984h; the advisory lists fixes in 0.2.4, 1.2.6. Check the affected ranges for the release line you use.
+5. **Hard-coded secret** (high, effort M, 2 findings, security)
+   Rule app.gitleaks: secret/generic-api-key. Where: .env.production:3, server/billing.js:2.
+   Fix: Revoke and rotate the credential, load it from the environment or a secret manager, and remove it from the repository history.
+6. **Credential exposed to client code** (high, effort M, 2 findings, security)
+   Rule app.semgrep: client-exposed-secret. Where: .env.production:3, app/dashboard/page.tsx:7.
+   Fix: Rename the variable without the public prefix, read it only on the server, and rotate the value because it may already have been shipped to browsers.
+7. **Supabase table without row level security** (high, effort M, permissions)
+   Rule app.supabase-rls: supabase-table-without-rls. Where: supabase/migrations/20260101000000\_init.sql:10.
+   Fix: Add a migration with 'alter table public.invoices enable row level security;' and policies for the access each role needs.
+8. **MCP server trusted without confirmations** (medium, effort S, permissions)
+   Rule ai.mcp-config: mcp-confirmations-skipped. Where: .gemini/settings.json:5.
+   Fix: Remove \`trust\`, or limit the server with \`includeTools\` to tools that cannot change data or send it out.
+9. **Remote MCP server over plain HTTP** (medium, effort S, security)
+   Rule ai.mcp-config: mcp-plain-http. Where: .cursor/mcp.json:10.
+   Fix: Use an https:// URL.
+10. **MCP server package without a fixed version** (medium, effort S, reliability)
+   Rule ai.mcp-config: mcp-unpinned-package. Where: .cursor/mcp.json:3.
+   Fix: Pin an exact version (for example \`pkg@1.2.3\`, \`pkg==1.2.3\`, or an image digest) and update it deliberately.
+
+2 more confirmed fixes are listed in the roadmap.
+
+## To review
+
+These need a person to confirm or dismiss them; they are not confirmed findings.
+
+- **Authorization check may be missing** (high, 2 findings): app.semgrep: missing-authorization. Where: server/api.js:18, services/reports/main.py:18.
+- **Frontier-tier model on a frequent schedule** (medium, 2 findings): ai.automations: automation-frontier-model-frequent. Where: .github/workflows/support-triage-backup.yml:4, .github/workflows/support-triage.yml:4.
+- **Rate limiting may be missing on an authentication route** (medium, 2 findings): app.semgrep: missing-rate-limit. Where: server/api.js:12, services/reports/main.py:13.
+- **CSRF protection may be missing** (medium): app.semgrep: missing-csrf-protection. Where: server/api.js:9.
+- **Supabase service role key referenced in client code** (medium): app.semgrep: service-role-key-in-client-code. Where: app/dashboard/page.tsx:6.
+- **Supabase policy allows every row** (medium): app.supabase-rls: supabase-policy-allows-all-rows. Where: supabase/migrations/20260101000000\_init.sql:22.
+- **Scheduled jobs run the same work at the same times** (low): ai.automations: automation-overlap. Where: .github/workflows/support-triage-backup.yml:4, .github/workflows/support-triage.yml:4.
+- **Security headers may be missing** (low): app.semgrep: missing-security-headers. Where: server/api.js:7.
+- **LLM calls without an evaluation suite** (medium): ai.eval-gaps: eval/no-evals. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.
+- **No golden dataset for evaluation** (low): ai.eval-gaps: eval/no-golden-dataset. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.
+- **Prompts are not versioned separately from code** (low): ai.eval-gaps: eval/no-prompt-versioning. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.
+
+## Roadmap
+
+### 30 days
+
+- Fix: Dependency express-session-guardian-plus does not exist in the public registry (high, effort S, 2 findings)
+- Fix: CORS allows credentialed requests from any origin (high, effort S, 2 findings)
+- Fix: Credential written in an MCP configuration (high, effort S)
+- Fix: Vulnerable dependency minimist 1.2.5 (critical, effort M, 25 findings)
+- Fix: Hard-coded secret (high, effort M, 2 findings)
+- Fix: Credential exposed to client code (high, effort M, 2 findings)
+- Fix: Supabase table without row level security (high, effort M)
+
+### 60 days
+
+- Fix: MCP server trusted without confirmations (medium, effort S)
+- Fix: Remote MCP server over plain HTTP (medium, effort S)
+- Fix: MCP server package without a fixed version (medium, effort S)
+- Fix: Archived MCP server package (medium, effort M)
+- Fix: MCP servers combine private data, untrusted input and an outbound channel (high, effort L)
+
+### 90 days
+
+- Review: Authorization check may be missing (high, effort M, 2 findings)
+- Review: Frontier-tier model on a frequent schedule (medium, effort M, 2 findings)
+- Review: Rate limiting may be missing on an authentication route (medium, effort M, 2 findings)
+- Review: CSRF protection may be missing (medium, effort M)
+- Review: Supabase service role key referenced in client code (medium, effort M)
+- Review: Supabase policy allows every row (medium, effort M)
+- Review: Scheduled jobs run the same work at the same times (low, effort S)
+- Review: Security headers may be missing (low, effort S)
+- Review: LLM calls without an evaluation suite (medium, effort L)
+- Review: No golden dataset for evaluation (low, effort M)
+- Review: Prompts are not versioned separately from code (low, effort M)
+
+## Risk register
+
+### OWASP LLM Top 10 2025
+
+Source: https://genai.owasp.org/llm-top-10/ (read 2026-12-02).
+
+| ID | Risk | Status |
+|---|---|---|
+| LLM01:2025 | Prompt Injection | 1 confirmed, 0 to review |
+| LLM02:2025 | Sensitive Information Disclosure | 2 confirmed, 0 to review |
+| LLM03:2025 | Supply Chain | 2 confirmed, 0 to review |
+| LLM04:2025 | Data and Model Poisoning | not covered by the checks that ran |
+| LLM05:2025 | Improper Output Handling | not covered by the checks that ran |
+| LLM06:2025 | Excessive Agency | 1 confirmed, 0 to review |
+| LLM07:2025 | System Prompt Leakage | not covered by the checks that ran |
+| LLM08:2025 | Vector and Embedding Weaknesses | not covered by the checks that ran |
+| LLM09:2025 | Misinformation | not covered by the checks that ran |
+| LLM10:2025 | Unbounded Consumption | 0 confirmed, 3 to review |
+
+### OWASP Agentic Top 10 2026 (2025-12-09)
+
+Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026-12-02).
+
+| ID | Risk | Status |
+|---|---|---|
+| ASI01 | Agent Goal Hijack | 1 confirmed, 0 to review |
+| ASI02 | Tool Misuse and Exploitation | 2 confirmed, 0 to review |
+| ASI03 | Identity and Privilege Abuse | 1 confirmed, 0 to review |
+| ASI04 | Agentic Supply Chain Vulnerabilities | 2 confirmed, 0 to review |
+| ASI05 | Unexpected Code Execution (RCE) | no finding (ai.mcp-config) |
+| ASI06 | Memory & Context Poisoning | not covered by the checks that ran |
+| ASI07 | Insecure Inter-Agent Communication | 1 confirmed, 0 to review |
+| ASI08 | Cascading Failures | not covered by the checks that ran |
+| ASI09 | Human-Agent Trust Exploitation | not covered by the checks that ran |
+| ASI10 | Rogue Agents | not covered by the checks that ran |
+
+### Other classifications
+
+| Taxonomy | Version | ID | Confirmed | To review |
+|---|---|---|---|---|
+| CWE | 5.0 | CWE-1104 | 1 | 0 |
+| CWE | 5.0 | CWE-1357 | 2 | 0 |
+| CWE | 5.0 | CWE-1395 | 25 | 0 |
+| CWE | 5.0 | CWE-200 | 2 | 1 |
+| CWE | 5.0 | CWE-307 | 0 | 2 |
+| CWE | 5.0 | CWE-319 | 1 | 0 |
+| CWE | 5.0 | CWE-352 | 0 | 1 |
+| CWE | 5.0 | CWE-693 | 0 | 1 |
+| CWE | 5.0 | CWE-798 | 3 | 0 |
+| CWE | 5.0 | CWE-829 | 1 | 0 |
+| CWE | 5.0 | CWE-862 | 1 | 2 |
+| CWE | 5.0 | CWE-863 | 0 | 1 |
+| CWE | 5.0 | CWE-942 | 2 | 0 |
+| OWASP Top 10 | 2021 | A01:2021 | 2 | 4 |
+| OWASP Top 10 | 2021 | A05:2021 | 2 | 1 |
+| OWASP Top 10 | 2021 | A07:2021 | 0 | 2 |
+
+## Evidence appendix
+
+Code snippets are left out of this report; they are in findings.json.
+
+### app.osv/6: Vulnerable dependency minimist 1.2.5
+
+- Status: confirmed; severity critical; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: minimist 1.2.5 (npm) is affected by GHSA-xvch-5gv4-984h (also CVE-2021-44906), CVSS 9.8. Prototype Pollution in minimist
+- Evidence: osv-scanner matched minimist@1.2.5 in package-lock.json to GHSA-xvch-5gv4-984h (package-lock.json:12)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-001-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### ai.mcp-config/1: Credential written in an MCP configuration
+
+- Status: confirmed; severity high; rule mcp-literal-credential; tool assayly 0.1.0.dev0
+- Message: MCP server 'github' in .cursor/mcp.json sets 'GITHUB\_PERSONAL\_ACCESS\_TOKEN' to a literal value. The file is part of the project, so anyone who can read the project files has the credential.
+- Evidence: Credential-like setting with a literal value (value not stored). (.cursor/mcp.json:7)
+- Classified as: CWE 5.0 CWE-798, OWASP LLM Top 10 2025 LLM02:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI03
+- Proof test: proof-002-mcp-credential-reference.py (fails before the fix, as it should)
+
+### ai.mcp-config/5: MCP servers combine private data, untrusted input and an outbound channel
+
+- Status: confirmed; severity high; rule mcp-toxic-flow; tool assayly 0.1.0.dev0
+- Message: .cursor/mcp.json loads servers that together form a data-exfiltration path (reads private data: github; ingests content outsiders can write: github; can send data out: github). Content an outsider writes can instruct the agent to send the private data out.
+- Evidence: Servers and the capabilities recorded in the catalog (.cursor/mcp.json:1)
+- Classified as: OWASP LLM Top 10 2025 LLM01:2025, OWASP LLM Top 10 2025 LLM02:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI01, OWASP Agentic Top 10 2026 (2025-12-09) ASI02
+
+### app.deps-exist/1: Dependency express-session-guardian-plus does not exist in the public registry
+
+- Status: confirmed; severity high; rule dependency-not-in-registry; tool assayly 0.1.0.dev0
+- Message: express-session-guardian-plus is declared as a npm dependency but the public registry has no package with that name (https://registry.npmjs.org/express-session-guardian-plus returned 404). Anyone can publish a package under this name and it would then be installed.
+- Evidence: HEAD https://registry.npmjs.org/express-session-guardian-plus returned HTTP 404 (package.json:16)
+- Classified as: CWE 5.0 CWE-1357
+- Proof test: proof-003-dependency-removed.py (fails before the fix, as it should)
+
+### app.deps-exist/2: Dependency fastapi-tenant-guard-utils does not exist in the public registry
+
+- Status: confirmed; severity high; rule dependency-not-in-registry; tool assayly 0.1.0.dev0
+- Message: fastapi-tenant-guard-utils is declared as a PyPI dependency but the public registry has no package with that name (https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned 404). Anyone can publish a package under this name and it would then be installed.
+- Evidence: HEAD https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned HTTP 404 (requirements.txt:7)
+- Classified as: CWE 5.0 CWE-1357
+- Proof test: proof-004-dependency-removed.py (fails before the fix, as it should)
+
+### app.gitleaks/1: Hard-coded secret
+
+- Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)
+- Evidence: gitleaks rule 'generic-api-key' matched at .env.production:3 (value redacted) (.env.production:3)
+- Classified as: CWE 5.0 CWE-798
+
+### app.gitleaks/2: Hard-coded secret
+
+- Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)
+- Evidence: gitleaks rule 'generic-api-key' matched at server/billing.js:2 (value redacted) (server/billing.js:2)
+- Classified as: CWE 5.0 CWE-798
+
+### app.osv/2: Vulnerable dependency lodash 4.17.15
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: lodash 4.17.15 (npm) is affected by GHSA-35jh-r3h4-6jhm (also CVE-2021-23337), CVSS 7.2. Command Injection in lodash
+- Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-35jh-r3h4-6jhm (package-lock.json:11)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-005-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/3: Vulnerable dependency lodash 4.17.15
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: lodash 4.17.15 (npm) is affected by GHSA-p6mc-m468-83gw (also CVE-2020-8203), CVSS 7.4. Prototype Pollution in lodash
+- Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-p6mc-m468-83gw (package-lock.json:11)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-006-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/4: Vulnerable dependency lodash 4.17.15
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: lodash 4.17.15 (npm) is affected by GHSA-r5fr-rjxr-66jc (also CVE-2026-4800), CVSS 8.1. lodash vulnerable to Code Injection via \`\_.template\` imports key names
+- Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-r5fr-rjxr-66jc (package-lock.json:11)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-007-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/7: Vulnerable dependency jinja2 2.10
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: jinja2 2.10 (PyPI) is affected by PYSEC-2019-217 (also CVE-2019-10906), CVSS 8.6. Jinja2 sandbox escape via string formatting
+- Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2019-217, GHSA-462w-v97r-4m45 (requirements.txt:5)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-008-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/12: Vulnerable dependency jinja2 2.10
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: jinja2 2.10 (PyPI) is affected by PYSEC-2026-1475 (also CVE-2024-56326), CVSS 7.8. Jinja has a sandbox breakout through indirect reference to format method
+- Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1475, GHSA-q2x7-8rv6-6q7h (requirements.txt:5)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-009-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/14: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2019-133 (also CVE-2019-11324), CVSS 8.7. Improper Certificate Validation in urllib3
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-133, GHSA-mh33-7rrq-662w (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-010-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/16: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-192 (also CVE-2023-43804), CVSS 8.1. \`Cookie\` HTTP header isn't stripped on cross-origin redirects
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-192, GHSA-v845-jxx5-vc9f (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-011-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/19: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-141 (also CVE-2026-44431), CVSS 8.2. urllib3: Sensitive headers forwarded across origins in proxied low-level redirects
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-141, GHSA-qccp-gfcp-xxvc (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-012-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/20: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1994 (also CVE-2025-66471), CVSS 8.9. urllib3 streaming API improperly handles highly compressed data
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1994, GHSA-2xpw-w6gg-jr37 (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-013-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/22: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1996 (also CVE-2026-21441), CVSS 8.9. Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1996, GHSA-38jv-5279-wg99 (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-014-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/23: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1998 (also CVE-2025-66418), CVSS 8.9. urllib3 allows an unbounded number of links in the decompression chain
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1998, GHSA-gm62-xv2j-4w53 (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-015-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/25: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity high; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-4177 (also CVE-2026-97689), CVSS 8.9. urllib3: HTTPResponse.stream()/read\_chunked() buffers an unbounded chunk-size line into memory
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-4177, GHSA-vxq7-64xx-v4gw (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-016-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.semgrep/1: Credential exposed to client code
+
+- Status: confirmed; severity high; rule client-exposed-secret; tool semgrep 1.187.0
+- Message: A credential-like environment variable has a public prefix and will be shipped to browsers. (.env.production)
+- Evidence: Semgrep rule 'client-exposed-secret' matched at .env.production:3 (snippet withheld) (.env.production:3)
+- Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021
+
+### app.semgrep/3: Credential exposed to client code
+
+- Status: confirmed; severity high; rule client-exposed-secret; tool semgrep 1.187.0
+- Message: A credential-like environment variable with a public prefix is inlined into client code. (app/dashboard/page.tsx)
+- Evidence: Semgrep rule 'client-exposed-secret' matched at app/dashboard/page.tsx:7 (snippet withheld) (app/dashboard/page.tsx:7)
+- Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021
+
+### app.semgrep/5: CORS allows credentialed requests from any origin
+
+- Status: confirmed; severity high; rule cors-credentials-any-origin; tool semgrep 1.187.0
+- Message: CORS reflects any origin and allows credentials. (server/api.js)
+- Evidence: Semgrep rule 'cors-credentials-any-origin' matched at server/api.js:8 (server/api.js:8)
+- Classified as: CWE 5.0 CWE-942, OWASP Top 10 2021 A05:2021
+
+### app.semgrep/9: CORS allows credentialed requests from any origin
+
+- Status: confirmed; severity high; rule cors-credentials-any-origin; tool semgrep 1.187.0
+- Message: CORS allows credentialed requests from any origin. (services/reports/main.py)
+- Evidence: Semgrep rule 'cors-credentials-any-origin' matched at services/reports/main.py:10 (services/reports/main.py:10)
+- Classified as: CWE 5.0 CWE-942, OWASP Top 10 2021 A05:2021
+
+### app.supabase-rls/1: Supabase table without row level security
+
+- Status: confirmed; severity high; rule supabase-table-without-rls; tool assayly 0.1.0.dev0
+- Message: Table public.invoices is in the API-exposed public schema and no migration enables row level security on it, so anyone with the anon key can read and change its rows.
+- Evidence: public.invoices created at supabase/migrations/20260101000000\_init.sql:10; no migration enables row level security on it (supabase/migrations/20260101000000\_init.sql:10)
+- Classified as: CWE 5.0 CWE-862
+- Proof test: proof-017-supabase-rls-enabled.py (fails before the fix, as it should)
+
+### ai.mcp-config/2: MCP server package without a fixed version
+
+- Status: confirmed; severity medium; rule mcp-unpinned-package; tool assayly 0.1.0.dev0
+- Message: MCP server 'github' in .cursor/mcp.json runs '@modelcontextprotocol/server-github' through npx without an exact version, so every start may fetch a different release.
+- Evidence: Package spec (.cursor/mcp.json:3)
+- Classified as: CWE 5.0 CWE-829, OWASP LLM Top 10 2025 LLM03:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI04
+- Proof test: proof-018-mcp-package-pinned.py (fails before the fix, as it should)
+
+### ai.mcp-config/3: Archived MCP server package
+
+- Status: confirmed; severity medium; rule mcp-archived-package; tool assayly 0.1.0.dev0
+- Message: MCP server 'github' in .cursor/mcp.json runs '@modelcontextprotocol/server-github', which is archived and unmaintained: it receives no security fixes.
+- Evidence: Package (.cursor/mcp.json:3)
+- Classified as: CWE 5.0 CWE-1104, OWASP LLM Top 10 2025 LLM03:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI04
+
+### ai.mcp-config/4: Remote MCP server over plain HTTP
+
+- Status: confirmed; severity medium; rule mcp-plain-http; tool assayly 0.1.0.dev0
+- Message: MCP server 'analytics' in .cursor/mcp.json connects to mcp.analytics.ledgerly.test without TLS; requests, credentials and tool results can be read or changed in transit.
+- Evidence: Server URL scheme and host (.cursor/mcp.json:10)
+- Classified as: CWE 5.0 CWE-319, OWASP Agentic Top 10 2026 (2025-12-09) ASI07
+- Proof test: proof-019-mcp-url-https.py (fails before the fix, as it should)
+
+### ai.mcp-config/6: MCP server trusted without confirmations
+
+- Status: confirmed; severity medium; rule mcp-confirmations-skipped; tool assayly 0.1.0.dev0
+- Message: MCP server 'handbook' in .gemini/settings.json sets \`trust: true\`, so Gemini CLI calls its tools without asking for confirmation.
+- Evidence: Setting (.gemini/settings.json:5)
+- Classified as: OWASP LLM Top 10 2025 LLM06:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI02
+- Proof test: proof-020-mcp-trust-removed.py (fails before the fix, as it should)
+
+### app.osv/1: Vulnerable dependency lodash 4.17.15
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: lodash 4.17.15 (npm) is affected by GHSA-29mw-wpgm-hmr9 (also CVE-2020-28500), CVSS 5.3. Regular Expression Denial of Service (ReDoS) in lodash
+- Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-29mw-wpgm-hmr9 (package-lock.json:11)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-021-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/5: Vulnerable dependency lodash 4.17.15
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: lodash 4.17.15 (npm) is affected by GHSA-xxjr-mmjv-4gpg (also CVE-2025-13465), CVSS 6.9. Lodash has Prototype Pollution Vulnerability in \`\_.unset\`, \`\_.omit\`, and \`\_.pullAt\` functions
+- Evidence: osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-xxjr-mmjv-4gpg (package-lock.json:11)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-022-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/8: Vulnerable dependency jinja2 2.10
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: jinja2 2.10 (PyPI) is affected by PYSEC-2021-66 (also CVE-2020-28493, SNYK-PYTHON-JINJA2-1012994), CVSS 6.9. Regular Expression Denial of Service (ReDoS) in Jinja2
+- Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2021-66, GHSA-g3rq-g295-4j3m (requirements.txt:5)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-023-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/9: Vulnerable dependency jinja2 2.10
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: jinja2 2.10 (PyPI) is affected by PYSEC-2026-1471 (also CVE-2025-27516), CVSS 5.4. Jinja2 vulnerable to sandbox breakout through attr filter selecting format method
+- Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1471, GHSA-cpwx-vrp4-4pq7 (requirements.txt:5)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-024-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/10: Vulnerable dependency jinja2 2.10
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: jinja2 2.10 (PyPI) is affected by PYSEC-2026-1473 (also CVE-2024-22195), CVSS 5.4. Jinja vulnerable to HTML attribute injection when passing user input as keys to xmlattr filter
+- Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1473, GHSA-h5c8-rqwp-cp95 (requirements.txt:5)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-025-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/11: Vulnerable dependency jinja2 2.10
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: jinja2 2.10 (PyPI) is affected by PYSEC-2026-1474 (also CVE-2024-34064), CVSS 5.4. Jinja vulnerable to HTML attribute injection when passing user input as keys to xmlattr filter
+- Evidence: osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1474, GHSA-h75v-3vvj-5mfj (requirements.txt:5)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-026-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/13: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2019-132 (also CVE-2019-11236), CVSS 6.1. Improper Neutralization of CRLF Sequences in urllib3 library for Python
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-132, GHSA-r64q-w8jr-g9qp (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-027-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/15: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2020-148 (also CVE-2020-26137), CVSS 6.9. CRLF injection in urllib3
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2020-148, GHSA-wqvq-5m8c-6g24 (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-028-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/17: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-207 (also CVE-2018-25091), CVSS 6.1. Authorization Header forwarded on redirect
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-207, GHSA-gwvm-45gx-3cf8 (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-029-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/18: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2023-212 (also CVE-2023-45803), CVSS 5.7. urllib3's request body not stripped after redirect from 303 status changes request method to GET
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-212, GHSA-g4mx-q9vg-27p4 (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-030-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/21: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1995 (also CVE-2024-37891), CVSS 4.4. urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1995, GHSA-34jh-p97f-mpxf (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-031-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.osv/24: Vulnerable dependency urllib3 1.24.1
+
+- Status: confirmed; severity medium; rule vulnerable-dependency; tool osv-scanner osv-scanner version: 2.7.1
+- Message: urllib3 1.24.1 (PyPI) is affected by PYSEC-2026-1999 (also CVE-2025-50181), CVSS 5.3. urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation
+- Evidence: osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1999, GHSA-pq67-6m6q-mj2v (requirements.txt:6)
+- Classified as: CWE 5.0 CWE-1395
+- Proof test: proof-032-vulnerable-version-removed.py (fails before the fix, as it should)
+
+### app.semgrep/8: Authorization check may be missing
+
+- Status: to review; severity high; rule missing-authorization; tool semgrep 1.187.0
+- Message: A state-changing handler writes data without a visible authentication check. (server/api.js)
+- Classified as: CWE 5.0 CWE-862, OWASP Top 10 2021 A01:2021
+
+### app.semgrep/11: Authorization check may be missing
+
+- Status: to review; severity high; rule missing-authorization; tool semgrep 1.187.0
+- Message: A state-changing route has no visible authentication dependency or decorator. (services/reports/main.py)
+- Classified as: CWE 5.0 CWE-862, OWASP Top 10 2021 A01:2021
+
+### ai.automations/1: Frontier-tier model on a frequent schedule
+
+- Status: to review; severity medium; rule automation-frontier-model-frequent; tool assayly 0.1.0.dev0
+- Message: github-actions job 'Support triage (backup)' in .github/workflows/support-triage-backup.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.
+- Classified as: OWASP LLM Top 10 2025 LLM10:2025
+
+### ai.automations/2: Frontier-tier model on a frequent schedule
+
+- Status: to review; severity medium; rule automation-frontier-model-frequent; tool assayly 0.1.0.dev0
+- Message: github-actions job 'Support triage' in .github/workflows/support-triage.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.
+- Classified as: OWASP LLM Top 10 2025 LLM10:2025
+
+### ai.eval-gaps/1: LLM calls without an evaluation suite
+
+- Status: to review; severity medium; rule eval/no-evals; tool assayly 0.1.0.dev0
+- Message: 3 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.
+
+### app.semgrep/2: Supabase service role key referenced in client code
+
+- Status: to review; severity medium; rule service-role-key-in-client-code; tool semgrep 1.187.0
+- Message: A Supabase service role key is referenced in a client component. (app/dashboard/page.tsx)
+- Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021
+
+### app.semgrep/6: CSRF protection may be missing
+
+- Status: to review; severity medium; rule missing-csrf-protection; tool semgrep 1.187.0
+- Message: Cookie-based sessions are used without CSRF protection in this file. (server/api.js)
+- Classified as: CWE 5.0 CWE-352, OWASP Top 10 2021 A01:2021
+
+### app.semgrep/7: Rate limiting may be missing on an authentication route
+
+- Status: to review; severity medium; rule missing-rate-limit; tool semgrep 1.187.0
+- Message: An authentication route has no rate limiting in this file. (server/api.js)
+- Classified as: CWE 5.0 CWE-307, OWASP Top 10 2021 A07:2021
+
+### app.semgrep/10: Rate limiting may be missing on an authentication route
+
+- Status: to review; severity medium; rule missing-rate-limit; tool semgrep 1.187.0
+- Message: An authentication route has no rate limiting in this file. (services/reports/main.py)
+- Classified as: CWE 5.0 CWE-307, OWASP Top 10 2021 A07:2021
+
+### app.supabase-rls/2: Supabase policy allows every row
+
+- Status: to review; severity medium; rule supabase-policy-allows-all-rows; tool assayly 0.1.0.dev0
+- Message: Policy "comments are readable" on public.comments has 'using (true)', so it applies to every row. Confirm the table is meant to be open to the roles it targets.
+- Classified as: CWE 5.0 CWE-863
+
+### ai.automations/3: Scheduled jobs run the same work at the same times
+
+- Status: to review; severity low; rule automation-overlap; tool assayly 0.1.0.dev0
+- Message: 2 jobs run the same work and fire together (up to about 144 times a day): github-actions job 'Support triage (backup)' in .github/workflows/support-triage-backup.yml; github-actions job 'Support triage' in .github/workflows/support-triage.yml. Duplicate runs multiply the load and any model cost.
+- Classified as: OWASP LLM Top 10 2025 LLM10:2025
+
+### ai.eval-gaps/2: Prompts are not versioned separately from code
+
+- Status: to review; severity low; rule eval/no-prompt-versioning; tool assayly 0.1.0.dev0
+- Message: 3 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.
+
+### ai.eval-gaps/3: No golden dataset for evaluation
+
+- Status: to review; severity low; rule eval/no-golden-dataset; tool assayly 0.1.0.dev0
+- Message: 3 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.
+
+### app.semgrep/4: Security headers may be missing
+
+- Status: to review; severity low; rule missing-security-headers; tool semgrep 1.187.0
+- Message: This Express app does not set security headers in this file. (server/api.js)
+- Classified as: CWE 5.0 CWE-693, OWASP Top 10 2021 A05:2021

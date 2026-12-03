@@ -7,6 +7,17 @@ import shutil
 from pathlib import Path
 
 import pytest
+from demo_manifest import (
+    MANIFEST as MANIFEST_PATH,
+)
+from demo_manifest import (
+    build_fixed_tree,
+    finding_paths,
+    hits_decoy,
+    load_manifest,
+    matches,
+    rule_matches,
+)
 
 from assayly.checks import discover_checks
 from assayly.config import RunConfig
@@ -16,17 +27,6 @@ from assayly.proofs.run import Verdict, verify_run
 from assayly.runner import LocalRunner
 from assayly.storage import LocalStorage
 from conftest import needs_tool
-from demo_support import (
-    MANIFEST as MANIFEST_PATH,
-)
-from demo_support import (
-    build_fixed_tree,
-    finding_paths,
-    hits_decoy,
-    load_manifest,
-    matches,
-    rule_matches,
-)
 
 if not MANIFEST_PATH.is_file():  # a source distribution leaves the demo out
     pytest.skip("the demo project is not present", allow_module_level=True)
@@ -156,3 +156,47 @@ def test_semgrep_and_gitleaks_find_exactly_the_planted_defects(tmp_path: Path) -
 def test_semgrep_and_gitleaks_find_nothing_in_the_fixed_tree(tmp_path: Path) -> None:
     fixed = build_fixed_tree(MANIFEST, tmp_path / "fixed")
     _assert_clean(_audit(fixed, tmp_path / "runs", ANALYSERS, dict(os.environ)), ANALYSERS)
+
+
+def test_the_benchmark_passes_offline_and_writes_its_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    import benchmark
+
+    # Only the checks that need no analyser: installed analysers of other versions could
+    # change the findings. The CI tools job runs the benchmark with the pinned ones.
+    monkeypatch.setenv("PATH", "")
+    assert benchmark.main(["--out", str(tmp_path)]) == 0
+    result = json.loads((tmp_path / "benchmark.json").read_text(encoding="utf-8"))
+    summary = result["summary"]
+    assert summary["found"] == summary["expectations"] > 0
+    assert summary["proofs_fixed"] == summary["proofs_expected"] > 0
+    assert result["below_thresholds"] == []
+    for name in ("benchmark.md", "findings.json", "report.md", "report.html"):
+        assert (tmp_path / name).is_file()
+
+
+def test_the_benchmark_names_each_threshold_it_misses() -> None:
+    import benchmark
+
+    summary = {
+        "detection": 0.5,
+        "false_positives": 2,
+        "decoy_hits": 1,
+        "proofs_fixed": 1,
+        "proofs_expected": 2,
+        "fixed_tree_findings": 3,
+        "fixed_tree_checks_not_ran": ["app.semgrep"],
+    }
+    result = {
+        "summary": summary,
+        "checks": {"app.osv": {"outcome": "error"}},
+        "load_errors": ["cannot load check entry point 'x'"],
+    }
+    thresholds = {"detection": 1.0, "false_positives": 0, "decoy_hits": 0}
+    problems = benchmark.failures(result, thresholds)
+    assert len(problems) == 8
+    assert "app.osv" in problems[-3] and "failed to load" in problems[-2]
+    assert "app.semgrep" in problems[-1]

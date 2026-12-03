@@ -12,8 +12,8 @@ Assayly reviews two kinds of targets:
 Every finding carries reproducible evidence, and where possible a generated test that fails until the issue
 is fixed.
 
-> Status: pre-alpha. The core (run orchestration, JSON and SARIF output) is in place; check packs are being
-> built. See [roadmap](#roadmap).
+> Status: pre-alpha. All v0.1 phases are in place: core, app and AI-system check packs, proof tests,
+> reports, and a benchmarked demo. See [roadmap](#roadmap) and the [benchmark](docs/benchmark.md).
 
 ## Principles
 
@@ -21,6 +21,18 @@ is fixed.
 - **Evidence over opinion.** A finding without reproducible evidence is not reported as confirmed.
 - **Static first.** Dynamic tests run only against systems you own or are authorized in writing to test.
 - **Honest scope.** Assayly is not a penetration test, a certification, or a compliance opinion.
+
+## Scope and limits
+
+- Assayly reads files. It runs no target code, starts no MCP server and runs no scheduled job; the
+  only dynamic test (`ai.promptfoo`) needs an authorized staging endpoint and an explicit opt-in.
+- It reports what its checks implement. An empty result means these checks found nothing, not that
+  nothing is wrong; every report states which checks ran, which were skipped and why.
+- Findings without reproducible evidence are "for review", never confirmed, and never fail a CI
+  gate. Static rules miss what they cannot see: configuration in other repositories or services,
+  runtime behaviour, code generated at build time.
+- Measured on a demo project with known defects: [docs/benchmark.md](docs/benchmark.md), with the
+  published audit in [docs/demo](docs/demo/). Each pack's documentation lists its own limits.
 
 ## Install (development)
 
@@ -121,7 +133,7 @@ provider you name.
 | AI-system pack | Connector permission matrix, toxic data flows, automation overlap and cost, evaluation gaps |
 | Proof tests | Generated failing tests per finding (unittest, file-based; tests against a running app later) |
 | Reports | Scored rubric, prioritized fixes, risk register mapped to OWASP, evidence appendix |
-| Demo | Intentionally flawed sample app with a published audit and detection numbers |
+| Demo | Intentionally flawed sample app with a published audit and detection numbers ([benchmark](docs/benchmark.md)) |
 
 Detailed phases: [`docs/roadmap.md`](docs/roadmap.md). Architecture decisions: [`docs/adr`](docs/adr).
 

@@ -77,3 +77,16 @@ jobs:
       - run: uv sync --locked
       # Includes `semgrep --test` over tests/semgrep, so every rule annotation is checked.
       - run: uv run pytest -m tools --no-cov -rs
+      # The demo benchmark: detection, false positives, decoys, proof tests and the fixed tree,
+      # gated on the thresholds in demo/defects.yaml. The network run adds app.osv and
+      # app.deps-exist, whose results depend on live advisories and registries.
+      - name: Benchmark on the demo (local files and analysers)
+        run: uv run python scripts/benchmark.py --out bench/offline
+      - name: Benchmark on the demo (with network)
+        run: uv run python scripts/benchmark.py --out bench/network --network
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-benchmark
+          path: bench/
+          if-no-files-found: ignore

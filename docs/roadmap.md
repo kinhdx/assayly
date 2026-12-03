@@ -28,7 +28,7 @@ competing with commercial SAST engines.
 | 3 | AI-system pack | MCP/connector config parse (no server execution) -> permission matrix + toxic flows (private data + outbound channel); scheduled automation inventory -> overlap, frequency, model tier, cost; eval-gap checklist; opt-in promptfoo prompt-injection pack against an authorized staging endpoint | done |
 | 4 | Proof tests | per-finding test templates (`unittest`, static: they read the project's files; tests against a running app and Playwright deferred); confirm they fail; re-run after fix (`assayly verify`) | done |
 | 5 | Reports | rubric 0-5 on 7 dimensions (security, permissions, cost, reliability, eval coverage, governance, maintainability); top-10 fixes by severity x effort; risk register mapped to OWASP LLM Top 10 2025 and OWASP Agentic Top 10 (pin versions); evidence appendix; 30/60/90 roadmap; HTML via templates | done |
-| 6 | Demo + benchmark | intentionally flawed sample app (own code, documented planted defects), published audit, detection / false-positive / runtime numbers | |
+| 6 | Demo + benchmark | intentionally flawed sample app (own code, documented planted defects), published audit, detection / false-positive / runtime numbers | done |
 
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.

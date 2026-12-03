@@ -15,7 +15,7 @@ import yaml
 
 from assayly.models import Finding
 
-DEMO = Path(__file__).resolve().parent.parent / "demo"
+DEMO = Path(__file__).resolve().parent.parent / "demo"  # scripts/ and demo/ share the repo root
 MANIFEST = DEMO / "defects.yaml"
 
 

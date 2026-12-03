@@ -84,6 +84,8 @@ exclude = ["src/assayly/proofs/templates/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# scripts/demo_manifest.py is shared by the demo tests and scripts/benchmark.py.
+pythonpath = ["scripts"]
 addopts = "-q --cov=assayly --cov-report=term-missing"
 markers = ["tools: runs a real external analyser; skipped when it is not installed"]
 
