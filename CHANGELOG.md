@@ -20,7 +20,7 @@ versioning: [SemVer](https://semver.org/).
 - YAML run configuration and `assayly run <target>`, writing `findings.json` and SARIF 2.1.0 `findings.sarif`.
 - `report.md`, a human report written by `assayly run`: scope and limits, a 0-5 score per dimension
   (security, permissions, cost, reliability, eval coverage, governance, maintainability; "not assessed"
-  when no check for it ran), top fixes grouped per rule and ranked by severity x effort, findings to
+  when no check for it ran), top fixes grouped per check, rule and title (one fix per vulnerable package) and ranked by severity x effort, findings to
   review kept apart, a 30/60/90-day roadmap, a risk register for OWASP LLM Top 10 2025 and OWASP Agentic
   Top 10 2026, and an evidence appendix without code snippets. Dimensions, scoring, weights, buckets,
   taxonomies, rule mappings and templates come from a report profile (YAML), not code: `assayly run

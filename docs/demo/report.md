@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Run | 20261203T144800Z-272a8bba |
+| Run | 20261203T154604Z-823a6102 |
 | Target kind | app |
-| Started | 2026-12-03T14:48:00.084066+00:00 |
-| Finished | 2026-12-03T14:48:08.268395+00:00 |
+| Started | 2026-12-03T15:46:04.186096+00:00 |
+| Finished | 2026-12-03T15:46:15.751145+00:00 |
 | Assayly | 0.1.0.dev0 |
 | Network allowed | yes |
 | Findings | 54 (40 confirmed, 14 to review) |
@@ -49,38 +49,38 @@ issue was found by the checks that ran; it does not mean that none exists.
 
 ## Top fixes
 
-1. **Dependency express-session-guardian-plus does not exist in the public registry** (high, effort S, 2 findings, security)
-   Rule app.deps-exist: dependency-not-in-registry. Where: package.json:16, requirements.txt:7.
-   Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.
-2. **CORS allows credentialed requests from any origin** (high, effort S, 2 findings, security)
+1. **CORS allows credentialed requests from any origin** (high, effort S, 2 findings, security)
    Rule app.semgrep: cors-credentials-any-origin. Where: server/api.js:8, services/reports/main.py:10.
    Fix: With credentials enabled, allow only an explicit list of trusted origins; never reflect the request origin.
-3. **Credential written in an MCP configuration** (high, effort S, security)
+2. **Credential written in an MCP configuration** (high, effort S, security)
    Rule ai.mcp-config: mcp-literal-credential. Where: .cursor/mcp.json:7.
-   Fix: Reference an environment variable or input instead of the value (for example \`${env:NAME}\` or \`${NAME}\`, depending on the client), and rotate the credential.
-4. **Vulnerable dependency minimist 1.2.5** (critical, effort M, 25 findings, security)
-   Rule app.osv: vulnerable-dependency. Where: package-lock.json:11, package-lock.json:12, requirements.txt:5, requirements.txt:6.
+   Fix: Reference an environment variable or input instead of the value (for example `${env:NAME}` or `${NAME}`, depending on the client), and rotate the credential.
+3. **Dependency express-session-guardian-plus does not exist in the public registry** (high, effort S, security)
+   Rule app.deps-exist: dependency-not-in-registry. Where: package.json:16.
+   Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.
+4. **Dependency fastapi-tenant-guard-utils does not exist in the public registry** (high, effort S, security)
+   Rule app.deps-exist: dependency-not-in-registry. Where: requirements.txt:7.
+   Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.
+5. **Vulnerable dependency minimist 1.2.5** (critical, effort M, security)
+   Rule app.osv: vulnerable-dependency. Where: package-lock.json:12.
    Fix: Upgrade minimist to a release that fixes GHSA-xvch-5gv4-984h; the advisory lists fixes in 0.2.4, 1.2.6. Check the affected ranges for the release line you use.
-5. **Hard-coded secret** (high, effort M, 2 findings, security)
+6. **Vulnerable dependency urllib3 1.24.1** (high, effort M, 13 findings, security)
+   Rule app.osv: vulnerable-dependency. Where: requirements.txt:6.
+   Fix: Upgrade urllib3 to a release that fixes PYSEC-2019-133; the advisory lists fixes in 1.24.2. Check the affected ranges for the release line you use.
+7. **Vulnerable dependency jinja2 2.10** (high, effort M, 6 findings, security)
+   Rule app.osv: vulnerable-dependency. Where: requirements.txt:5.
+   Fix: Upgrade jinja2 to a release that fixes PYSEC-2019-217; the advisory lists fixes in 2.10.1. Check the affected ranges for the release line you use.
+8. **Vulnerable dependency lodash 4.17.15** (high, effort M, 5 findings, security)
+   Rule app.osv: vulnerable-dependency. Where: package-lock.json:11.
+   Fix: Upgrade lodash to a release that fixes GHSA-35jh-r3h4-6jhm; the advisory lists fixes in 4.17.21. Check the affected ranges for the release line you use.
+9. **Hard-coded secret** (high, effort M, 2 findings, security)
    Rule app.gitleaks: secret/generic-api-key. Where: .env.production:3, server/billing.js:2.
    Fix: Revoke and rotate the credential, load it from the environment or a secret manager, and remove it from the repository history.
-6. **Credential exposed to client code** (high, effort M, 2 findings, security)
+10. **Credential exposed to client code** (high, effort M, 2 findings, security)
    Rule app.semgrep: client-exposed-secret. Where: .env.production:3, app/dashboard/page.tsx:7.
    Fix: Rename the variable without the public prefix, read it only on the server, and rotate the value because it may already have been shipped to browsers.
-7. **Supabase table without row level security** (high, effort M, permissions)
-   Rule app.supabase-rls: supabase-table-without-rls. Where: supabase/migrations/20260101000000\_init.sql:10.
-   Fix: Add a migration with 'alter table public.invoices enable row level security;' and policies for the access each role needs.
-8. **MCP server trusted without confirmations** (medium, effort S, permissions)
-   Rule ai.mcp-config: mcp-confirmations-skipped. Where: .gemini/settings.json:5.
-   Fix: Remove \`trust\`, or limit the server with \`includeTools\` to tools that cannot change data or send it out.
-9. **Remote MCP server over plain HTTP** (medium, effort S, security)
-   Rule ai.mcp-config: mcp-plain-http. Where: .cursor/mcp.json:10.
-   Fix: Use an https:// URL.
-10. **MCP server package without a fixed version** (medium, effort S, reliability)
-   Rule ai.mcp-config: mcp-unpinned-package. Where: .cursor/mcp.json:3.
-   Fix: Pin an exact version (for example \`pkg@1.2.3\`, \`pkg==1.2.3\`, or an image digest) and update it deliberately.
 
-2 more confirmed fixes are listed in the roadmap.
+6 more confirmed fixes are listed in the roadmap.
 
 ## To review
 
@@ -102,10 +102,14 @@ These need a person to confirm or dismiss them; they are not confirmed findings.
 
 ### 30 days
 
-- Fix: Dependency express-session-guardian-plus does not exist in the public registry (high, effort S, 2 findings)
 - Fix: CORS allows credentialed requests from any origin (high, effort S, 2 findings)
 - Fix: Credential written in an MCP configuration (high, effort S)
-- Fix: Vulnerable dependency minimist 1.2.5 (critical, effort M, 25 findings)
+- Fix: Dependency express-session-guardian-plus does not exist in the public registry (high, effort S)
+- Fix: Dependency fastapi-tenant-guard-utils does not exist in the public registry (high, effort S)
+- Fix: Vulnerable dependency minimist 1.2.5 (critical, effort M)
+- Fix: Vulnerable dependency urllib3 1.24.1 (high, effort M, 13 findings)
+- Fix: Vulnerable dependency jinja2 2.10 (high, effort M, 6 findings)
+- Fix: Vulnerable dependency lodash 4.17.15 (high, effort M, 5 findings)
 - Fix: Hard-coded secret (high, effort M, 2 findings)
 - Fix: Credential exposed to client code (high, effort M, 2 findings)
 - Fix: Supabase table without row level security (high, effort M)

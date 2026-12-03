@@ -65,8 +65,9 @@ exclude = ["demo"]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
-# Semgrep rule fixtures and the demo project are deliberately flawed targets, not product code.
-extend-exclude = ["tests/semgrep", "demo"]
+# Semgrep rule fixtures and the demo project are deliberately flawed targets, and docs/demo holds
+# proof tests generated for it: none of them is product code.
+extend-exclude = ["tests/semgrep", "demo", "docs/demo"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]

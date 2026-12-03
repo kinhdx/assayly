@@ -138,7 +138,7 @@ checks that ran; it does not mean that none exists.</p>
 {% for group in view.top_fixes %}
 <li><strong>{{ group.title }}</strong> <span class="sev sev-{{ group.severity.value }}">{{ group.severity.value }}</span> effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}{{ ", " ~ group.dimension if group.dimension }}<br>
 <span class="muted">Rule <code>{{ group.check_id }}: {{ group.rule_id }}</code>. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.</span>
-{% if group.remediation %}<br>Fix: {{ group.remediation }}{% endif %}
+{% if group.remediation %}<br>Fix: {{ group.remediation | code }}{% endif %}
 </li>
 {% endfor %}
 </ol>

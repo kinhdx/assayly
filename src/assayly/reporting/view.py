@@ -87,7 +87,11 @@ class DimensionScore:
 
 @dataclass(frozen=True)
 class FixGroup:
-    """Findings of one rule of one check with one status: one fix."""
+    """Findings of one check and rule with one status and one title: one fix.
+
+    The title names what the finding is about (a package and version, a table, a setting), so
+    two vulnerable packages are two fixes while 30 locations of one problem are one.
+    """
 
     check_id: str
     rule_id: str
@@ -168,21 +172,25 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
     known_dimensions = {d.id for d in profile.dimensions}
     outcome = {c.check_id: c.outcome for c in checks}
 
-    grouped: dict[tuple[str, str, FindingStatus], list[Finding]] = defaultdict(list)
+    grouped: dict[tuple[str, str, FindingStatus, str], list[Finding]] = defaultdict(list)
     for finding in report.findings:
-        grouped[(finding.check_id, finding.rule_id, finding.status)].append(finding)
+        grouped[(finding.check_id, finding.rule_id, finding.status, finding.title)].append(finding)
 
     groups: list[FixGroup] = []
-    gaps: list[FixGroup] = []
+    gap_items: dict[tuple[str, str, FindingStatus], list[Finding]] = defaultdict(list)
     incomplete: set[str] = set()
-    for (check_id, rule_id, status), items in grouped.items():
+    for (check_id, rule_id, status, _title), items in grouped.items():
         rule = resolver.resolve(check_id, rule_id)
-        group = _group(profile, check_id, rule_id, status, items, rule, known_dimensions)
         if rule is not None and rule.coverage_gap:
-            gaps.append(group)
+            # Gaps describe coverage, not fixes: one line per rule, whatever the titles.
+            gap_items[(check_id, rule_id, status)].extend(items)
             incomplete.add(check_id)
         else:
-            groups.append(group)
+            groups.append(_group(profile, check_id, rule_id, status, items, rule, known_dimensions))
+    gaps = [
+        _group(profile, c, r, s, items, resolver.resolve(c, r), known_dimensions)
+        for (c, r, s), items in gap_items.items()
+    ]
     groups.sort(key=_rank)
     gaps.sort(key=_rank)
     groups = [_with_bucket(profile, g) for g in groups]
@@ -211,7 +219,7 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
         review_count=len(review),
         roadmap=tuple((name, tuple(items)) for name, items in buckets.items() if items),
         coverage_gaps=tuple(gaps),
-        unscored=tuple(g for g in groups if g.unscored),
+        unscored=_per_rule(g for g in groups if g.unscored),
         register=tuple(_register(t, report, outcome, incomplete) for t in profile.taxonomies),
         other_classifications=_others(report.findings, profile.taxonomies),
         appendix=tuple(
@@ -267,8 +275,28 @@ def _locations(items: list[Finding]) -> list[str]:
     return [f"{path}:{line}" if line else path for path, line in sorted(seen)]
 
 
-def _rank(group: FixGroup) -> tuple[int, int, int, str, str]:
-    return (-group.priority, -group.severity.rank, -group.count, group.check_id, group.rule_id)
+def _rank(group: FixGroup) -> tuple[int, int, int, str, str, str]:
+    # The title last, so groups of one rule are ordered the same whatever the finding order.
+    return (
+        -group.priority,
+        -group.severity.rank,
+        -group.count,
+        group.check_id,
+        group.rule_id,
+        group.title,
+    )
+
+
+def _per_rule(groups: Iterable[FixGroup]) -> tuple[FixGroup, ...]:
+    """One entry per check, rule and status, with the counts of its groups added up."""
+    merged: dict[tuple[str, str, FindingStatus], FixGroup] = {}
+    for group in groups:
+        key = (group.check_id, group.rule_id, group.status)
+        if key in merged:
+            merged[key] = replace(merged[key], count=merged[key].count + group.count)
+        else:
+            merged[key] = group
+    return tuple(merged.values())
 
 
 def _with_bucket(profile: Profile, group: FixGroup) -> FixGroup:

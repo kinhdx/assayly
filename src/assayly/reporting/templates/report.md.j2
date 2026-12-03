@@ -85,7 +85,7 @@ Not scored (these rules inform no dimension of this profile):
 {{ loop.index }}. **{{ group.title }}** ({{ group.severity.value }}, effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}{{ ", " ~ group.dimension if group.dimension }})
    Rule {{ group.check_id }}: {{ group.rule_id }}. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.
 {% if group.remediation %}
-   Fix: {{ group.remediation }}
+   Fix: {{ group.remediation | code }}
 {% endif %}
 {% else %}
 {{ "No top fixes selected; confirmed fixes are listed in the roadmap." if view.confirmed_fix_count else "No confirmed finding." }}

@@ -580,15 +580,49 @@ def test_scope_says_whether_the_network_was_used() -> None:
     assert "Network access was allowed" in online
 
 
-def test_a_group_is_titled_by_its_most_severe_finding() -> None:
+def test_each_title_of_a_rule_is_its_own_fix() -> None:
     findings = [
-        _finding("x", "x-a", Severity.LOW, n=1, title="Mild wording"),
-        _finding("x", "x-a", Severity.HIGH, n=2, title="Strong wording"),
-        _finding("x", "x-a", Severity.LOW, n=10, path="src/app.py"),
+        _finding(
+            "x", "x-dep", Severity.CRITICAL, n=1, title="Vulnerable dependency minimist 1.2.5"
+        ),
+        _finding("x", "x-dep", Severity.HIGH, n=2, title="Vulnerable dependency lodash 4.17.15"),
+        _finding("x", "x-dep", Severity.HIGH, n=3, title="Vulnerable dependency lodash 4.17.15"),
+        _finding("x", "x-dep", Severity.LOW, n=10, title="Vulnerable dependency lodash 4.17.15"),
     ]
-    (group,) = build_view(_report([_check("x", rules=[SEC])], findings), load_profile()).top_fixes
-    assert group.title == "Strong wording"
-    assert group.locations == ("src/app.py:1", "src/app.py:2", "src/app.py:10")
+    groups = build_view(_report([_check("x", rules=[SEC])], findings), load_profile()).top_fixes
+    assert [(g.title, g.count) for g in groups] == [
+        ("Vulnerable dependency minimist 1.2.5", 1),
+        ("Vulnerable dependency lodash 4.17.15", 3),
+    ]
+    lodash = groups[1]
+    assert lodash.severity is Severity.HIGH
+    assert lodash.locations == ("src/app.py:2", "src/app.py:3", "src/app.py:10")
+
+
+@pytest.mark.parametrize(
+    ("text", "md", "html"),
+    [
+        (
+            "Remove `trust`, or limit it with `includeTools`.",
+            "Remove `trust`, or limit it with `includeTools`.",
+            "Remove <code>trust</code>, or limit it with <code>includeTools</code>.",
+        ),
+        ("Set `a<b>|c`", "Set `a<b>|c`", "Set <code>a&lt;b&gt;|c</code>"),
+        ("No span: `unclosed <x>", "No span: \\`unclosed \\<x\\>", "No span: `unclosed &lt;x&gt;"),
+    ],
+)
+def test_code_spans_in_remediation_render_as_code(text: str, md: str, html: str) -> None:
+    from assayly.reporting.render import code_spans, html_escape
+
+    assert str(code_spans(text, md_escape)) == md
+    assert str(code_spans(text, html_escape)) == html
+
+
+def test_reports_render_remediation_code_spans() -> None:
+    finding = _finding("x", "x-a").model_copy(update={"remediation": "Remove `trust`."})
+    report = _report([_check("x", rules=[SEC])], [finding])
+    assert "Fix: Remove `trust`." in _render(report)
+    assert "Fix: Remove <code>trust</code>." in _html(report)
 
 
 def test_each_finding_counts_at_its_own_severity() -> None:
@@ -755,3 +789,52 @@ def test_no_top_fixes_selected_is_not_reported_as_no_finding(tmp_path: Path) -> 
     for reporter in (MarkdownReporter(profile), HtmlReporter(profile)):
         text = reporter.render(_sample()).decode("utf-8")
         assert "No top fixes selected" in text and "No confirmed finding." not in text
+
+
+def test_not_scored_lists_each_rule_once_with_its_total() -> None:
+    findings = [
+        _finding("x", "y-dep", n=1, title="Vulnerable dependency a 1.0"),
+        _finding("x", "y-dep", n=2, title="Vulnerable dependency b 2.0"),
+        _finding("x", "y-dep", n=3, title="Vulnerable dependency b 2.0"),
+    ]
+    view = build_view(_report([_check("x")], findings), load_profile())
+    assert [(g.rule_id, g.count) for g in view.unscored] == [("y-dep", 3)]
+    assert len(view.top_fixes) == 2
+
+
+def test_groups_of_one_rule_are_ordered_by_title_on_a_tie() -> None:
+    a = _finding("x", "x-dep", n=1, title="Vulnerable dependency a 1.0")
+    b = _finding("x", "x-dep", n=2, title="Vulnerable dependency b 1.0")
+    titles = [
+        [
+            g.title
+            for g in build_view(
+                _report([_check("x", rules=[SEC])], order), load_profile()
+            ).top_fixes
+        ]
+        for order in ([a, b], [b, a])
+    ]
+    assert titles[0] == titles[1] == ["Vulnerable dependency a 1.0", "Vulnerable dependency b 1.0"]
+
+
+def test_coverage_gaps_stay_one_line_per_rule() -> None:
+    findings = [
+        _finding(
+            "x", "x-gap", Severity.INFO, n=i, path=f"m{i}/package.json", title=f"m{i} unreadable"
+        )
+        for i in range(1, 4)
+    ]
+    (gap,) = build_view(
+        _report([_check("x", rules=[GAP, SEC])], findings), load_profile()
+    ).coverage_gaps
+    assert gap.count == 3
+
+
+def test_code_spans_are_not_rendered_for_an_unknown_format() -> None:
+    from assayly.reporting.render import code_spans, html_escape
+
+    def wrapped(text: str) -> str:
+        return html_escape(text)
+
+    rendered = str(code_spans("Use `<img src=x onerror=alert(1)>`", wrapped))
+    assert "<img" not in rendered and "<code>" not in rendered

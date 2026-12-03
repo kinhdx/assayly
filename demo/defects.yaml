@@ -203,12 +203,15 @@ decoys:
   - {id: N07, title: Pinned editor MCP server without credentials, path: .vscode/mcp.json, rules: ["mcp-*"]}
   - {id: N08, title: Weekly job with a small model, path: .github/workflows/weekly-digest.yml, rules: ["automation-*"]}
 
-# Checks whose results come from live data (advisory databases, package registries). Their
+# Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive
 # dependency) are listed as live-data findings: they are not false positives and do not make
-# the fixed tree fail. Planted defects of these checks must still be found, and their proof
-# tests must pass on the fixed tree.
-live_data_checks: [app.osv, app.deps-exist]
+# the fixed tree fail. Planted defects of these rules must still be found, and their proof
+# tests must pass on the fixed tree. Other findings of these checks (a manifest that cannot be
+# read) are gated like any other.
+live_data_rules:
+  - {check: app.osv, rule: vulnerable-dependency}
+  - {check: app.deps-exist, rule: dependency-not-in-registry}
 
 # Lowest results the benchmark accepts, per network mode (offline runs skip app.osv and
 # app.deps-exist, which need --allow-network).

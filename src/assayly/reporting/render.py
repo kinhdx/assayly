@@ -27,6 +27,8 @@ _CODE_INDENT = re.compile(r"^(?: {4,}| *\t[ \t]*)")
 # An "&" that would start a character reference; any other "&" is shown as itself.
 _ENTITY = re.compile(r"&(?=#?\w+;)")
 _CONTROL = re.compile("[\\x00-\\x1f\\x7f\\u2028\\u2029]+")
+# An inline code span as checks write them in remediation text: `name`.
+_CODE_SPAN = re.compile(r"`([^`\n]+)`")
 
 
 def md_escape(text: str) -> str:
@@ -43,6 +45,26 @@ def md_escape(text: str) -> str:
 def html_escape(text: str) -> str:
     """Text that renders as itself in HTML element content and quoted attribute values."""
     return str(escape(_CONTROL.sub(" ", text)))
+
+
+def code_spans(text: str, escape: Callable[[str], str]) -> Markup:
+    """``text`` escaped for the format, with its `code spans` rendered as code.
+
+    Text outside the spans goes through ``escape``; text inside is escaped for HTML, or kept
+    literal in a Markdown code span (which renders no markup). Spans never cross a line.
+    """
+    if escape is not html_escape and escape is not md_escape:
+        return Markup(escape(text))  # noqa: S704 - escaped; unknown formats get no spans
+    html = escape is html_escape
+    parts: list[str] = []
+    pos = 0
+    for match in _CODE_SPAN.finditer(text):
+        parts.append(escape(text[pos : match.start()]))
+        inner = _CONTROL.sub(" ", match.group(1))
+        parts.append(f"<code>{html_escape(inner)}</code>" if html else f"`{inner}`")
+        pos = match.end()
+    parts.append(escape(text[pos:]))
+    return Markup("".join(parts))  # noqa: S704 - every part is escaped above
 
 
 def _finalize(escape: Callable[[str], str]) -> Callable[[Any], str]:
@@ -73,4 +95,5 @@ def environment(profile: Profile, escape: Callable[[str], str] = md_escape) -> E
         keep_trailing_newline=True,
     )
     env.globals["raw"] = Markup
+    env.filters["code"] = lambda value: code_spans(str(value), escape)
     return env

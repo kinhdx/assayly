@@ -3,14 +3,14 @@
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261203T144800Z-272a8bba",
-  "seconds": 8.24,
+  "run_id": "20261203T154604Z-823a6102",
+  "seconds": 11.64,
   "checks": {
     "ai.automations": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.02,
+      "seconds": 0.03,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -52,7 +52,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.29,
+      "seconds": 0.31,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -64,7 +64,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.36,
+      "seconds": 0.47,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -76,7 +76,7 @@
       "tools": [
         "osv-scanner osv-scanner version: 2.7.1"
       ],
-      "seconds": 1.17,
+      "seconds": 2.13,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -88,7 +88,7 @@
       "tools": [
         "semgrep 1.187.0"
       ],
-      "seconds": 2.87,
+      "seconds": 3.84,
       "expected": 11,
       "found": 11,
       "not_run": 0,

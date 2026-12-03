@@ -46,10 +46,10 @@ ol.fixes > li { margin-bottom: 12px; }
 <body>
 <h1>Audit report: assayly-demo / ledgerly</h1>
 <dl class="summary">
-<dt>Run</dt><dd><code>20261203T144800Z-272a8bba</code></dd>
+<dt>Run</dt><dd><code>20261203T154604Z-823a6102</code></dd>
 <dt>Target kind</dt><dd>app</dd>
-<dt>Started</dt><dd>2026-12-03T14:48:00.084066+00:00</dd>
-<dt>Finished</dt><dd>2026-12-03T14:48:08.268395+00:00</dd>
+<dt>Started</dt><dd>2026-12-03T15:46:04.186096+00:00</dd>
+<dt>Finished</dt><dd>2026-12-03T15:46:15.751145+00:00</dd>
 <dt>Assayly</dt><dd>0.1.0.dev0</dd>
 <dt>Network allowed</dt><dd>yes</dd>
 <dt>Findings</dt><dd>54 (40 confirmed, 14 to review)</dd>
@@ -136,38 +136,38 @@ checks that ran; it does not mean that none exists.</p>
 
 <h2 id="top-fixes">Top fixes</h2>
 <ol class="fixes">
-<li><strong>Dependency express-session-guardian-plus does not exist in the public registry</strong> <span class="sev sev-high">high</span> effort S, 2 findings, security<br>
-<span class="muted">Rule <code>app.deps-exist: dependency-not-in-registry</code>. Where: package.json:16, requirements.txt:7.</span>
-<br>Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.</li>
 <li><strong>CORS allows credentialed requests from any origin</strong> <span class="sev sev-high">high</span> effort S, 2 findings, security<br>
 <span class="muted">Rule <code>app.semgrep: cors-credentials-any-origin</code>. Where: server/api.js:8, services/reports/main.py:10.</span>
 <br>Fix: With credentials enabled, allow only an explicit list of trusted origins; never reflect the request origin.</li>
 <li><strong>Credential written in an MCP configuration</strong> <span class="sev sev-high">high</span> effort S, security<br>
 <span class="muted">Rule <code>ai.mcp-config: mcp-literal-credential</code>. Where: .cursor/mcp.json:7.</span>
-<br>Fix: Reference an environment variable or input instead of the value (for example `${env:NAME}` or `${NAME}`, depending on the client), and rotate the credential.</li>
-<li><strong>Vulnerable dependency minimist 1.2.5</strong> <span class="sev sev-critical">critical</span> effort M, 25 findings, security<br>
-<span class="muted">Rule <code>app.osv: vulnerable-dependency</code>. Where: package-lock.json:11, package-lock.json:12, requirements.txt:5, requirements.txt:6.</span>
+<br>Fix: Reference an environment variable or input instead of the value (for example <code>${env:NAME}</code> or <code>${NAME}</code>, depending on the client), and rotate the credential.</li>
+<li><strong>Dependency express-session-guardian-plus does not exist in the public registry</strong> <span class="sev sev-high">high</span> effort S, security<br>
+<span class="muted">Rule <code>app.deps-exist: dependency-not-in-registry</code>. Where: package.json:16.</span>
+<br>Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.</li>
+<li><strong>Dependency fastapi-tenant-guard-utils does not exist in the public registry</strong> <span class="sev sev-high">high</span> effort S, security<br>
+<span class="muted">Rule <code>app.deps-exist: dependency-not-in-registry</code>. Where: requirements.txt:7.</span>
+<br>Fix: Remove the dependency or replace it with the package that was intended; check imports that rely on it.</li>
+<li><strong>Vulnerable dependency minimist 1.2.5</strong> <span class="sev sev-critical">critical</span> effort M, security<br>
+<span class="muted">Rule <code>app.osv: vulnerable-dependency</code>. Where: package-lock.json:12.</span>
 <br>Fix: Upgrade minimist to a release that fixes GHSA-xvch-5gv4-984h; the advisory lists fixes in 0.2.4, 1.2.6. Check the affected ranges for the release line you use.</li>
+<li><strong>Vulnerable dependency urllib3 1.24.1</strong> <span class="sev sev-high">high</span> effort M, 13 findings, security<br>
+<span class="muted">Rule <code>app.osv: vulnerable-dependency</code>. Where: requirements.txt:6.</span>
+<br>Fix: Upgrade urllib3 to a release that fixes PYSEC-2019-133; the advisory lists fixes in 1.24.2. Check the affected ranges for the release line you use.</li>
+<li><strong>Vulnerable dependency jinja2 2.10</strong> <span class="sev sev-high">high</span> effort M, 6 findings, security<br>
+<span class="muted">Rule <code>app.osv: vulnerable-dependency</code>. Where: requirements.txt:5.</span>
+<br>Fix: Upgrade jinja2 to a release that fixes PYSEC-2019-217; the advisory lists fixes in 2.10.1. Check the affected ranges for the release line you use.</li>
+<li><strong>Vulnerable dependency lodash 4.17.15</strong> <span class="sev sev-high">high</span> effort M, 5 findings, security<br>
+<span class="muted">Rule <code>app.osv: vulnerable-dependency</code>. Where: package-lock.json:11.</span>
+<br>Fix: Upgrade lodash to a release that fixes GHSA-35jh-r3h4-6jhm; the advisory lists fixes in 4.17.21. Check the affected ranges for the release line you use.</li>
 <li><strong>Hard-coded secret</strong> <span class="sev sev-high">high</span> effort M, 2 findings, security<br>
 <span class="muted">Rule <code>app.gitleaks: secret/generic-api-key</code>. Where: .env.production:3, server/billing.js:2.</span>
 <br>Fix: Revoke and rotate the credential, load it from the environment or a secret manager, and remove it from the repository history.</li>
 <li><strong>Credential exposed to client code</strong> <span class="sev sev-high">high</span> effort M, 2 findings, security<br>
 <span class="muted">Rule <code>app.semgrep: client-exposed-secret</code>. Where: .env.production:3, app/dashboard/page.tsx:7.</span>
 <br>Fix: Rename the variable without the public prefix, read it only on the server, and rotate the value because it may already have been shipped to browsers.</li>
-<li><strong>Supabase table without row level security</strong> <span class="sev sev-high">high</span> effort M, permissions<br>
-<span class="muted">Rule <code>app.supabase-rls: supabase-table-without-rls</code>. Where: supabase/migrations/20260101000000_init.sql:10.</span>
-<br>Fix: Add a migration with &#39;alter table public.invoices enable row level security;&#39; and policies for the access each role needs.</li>
-<li><strong>MCP server trusted without confirmations</strong> <span class="sev sev-medium">medium</span> effort S, permissions<br>
-<span class="muted">Rule <code>ai.mcp-config: mcp-confirmations-skipped</code>. Where: .gemini/settings.json:5.</span>
-<br>Fix: Remove `trust`, or limit the server with `includeTools` to tools that cannot change data or send it out.</li>
-<li><strong>Remote MCP server over plain HTTP</strong> <span class="sev sev-medium">medium</span> effort S, security<br>
-<span class="muted">Rule <code>ai.mcp-config: mcp-plain-http</code>. Where: .cursor/mcp.json:10.</span>
-<br>Fix: Use an https:// URL.</li>
-<li><strong>MCP server package without a fixed version</strong> <span class="sev sev-medium">medium</span> effort S, reliability<br>
-<span class="muted">Rule <code>ai.mcp-config: mcp-unpinned-package</code>. Where: .cursor/mcp.json:3.</span>
-<br>Fix: Pin an exact version (for example `pkg@1.2.3`, `pkg==1.2.3`, or an image digest) and update it deliberately.</li>
 </ol>
-<p class="muted">2 more confirmed fixes are listed in the roadmap.</p>
+<p class="muted">6 more confirmed fixes are listed in the roadmap.</p>
 
 <h2 id="to-review">To review</h2>
 <p>These need a person to confirm or dismiss them; they are not confirmed findings.</p>
@@ -188,10 +188,14 @@ checks that ran; it does not mean that none exists.</p>
 <h2 id="roadmap">Roadmap</h2>
 <h3>30 days</h3>
 <ul>
-<li>Fix: Dependency express-session-guardian-plus does not exist in the public registry <span class="sev sev-high">high</span> effort S, 2 findings</li>
 <li>Fix: CORS allows credentialed requests from any origin <span class="sev sev-high">high</span> effort S, 2 findings</li>
 <li>Fix: Credential written in an MCP configuration <span class="sev sev-high">high</span> effort S</li>
-<li>Fix: Vulnerable dependency minimist 1.2.5 <span class="sev sev-critical">critical</span> effort M, 25 findings</li>
+<li>Fix: Dependency express-session-guardian-plus does not exist in the public registry <span class="sev sev-high">high</span> effort S</li>
+<li>Fix: Dependency fastapi-tenant-guard-utils does not exist in the public registry <span class="sev sev-high">high</span> effort S</li>
+<li>Fix: Vulnerable dependency minimist 1.2.5 <span class="sev sev-critical">critical</span> effort M</li>
+<li>Fix: Vulnerable dependency urllib3 1.24.1 <span class="sev sev-high">high</span> effort M, 13 findings</li>
+<li>Fix: Vulnerable dependency jinja2 2.10 <span class="sev sev-high">high</span> effort M, 6 findings</li>
+<li>Fix: Vulnerable dependency lodash 4.17.15 <span class="sev sev-high">high</span> effort M, 5 findings</li>
 <li>Fix: Hard-coded secret <span class="sev sev-high">high</span> effort M, 2 findings</li>
 <li>Fix: Credential exposed to client code <span class="sev sev-high">high</span> effort M, 2 findings</li>
 <li>Fix: Supabase table without row level security <span class="sev sev-high">high</span> effort M</li>

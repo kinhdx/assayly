@@ -6,8 +6,8 @@
 Audits a copy of demo/app with every installed check, matches the findings with the manifest
 (found and missed defects, false positives, decoy hits), runs the proof tests against the fixed
 tree (`assayly verify`), audits the fixed tree too, and times each check. Writes benchmark.json,
-benchmark.md and the demo run's findings.json, report.md and report.html to --out. Exits with 1
-when a result is below the manifest's thresholds, so CI can gate on it.
+benchmark.md and the demo run's findings.json, report.md, report.html and proof tests to --out.
+Exits with 1 when a result is below the manifest's thresholds, so CI can gate on it.
 
 A development script, not part of the package: it reads the environment to find the analysers.
 """
@@ -138,15 +138,16 @@ def score(
             }
         )
 
-    live = set(manifest.data.get("live_data_checks") or ())
+    live_rules = {(r["check"], r["rule"]) for r in manifest.data.get("live_data_rules") or ()}
+    planted = [e for e in manifest.expectations if (e.check, e.rule) in live_rules and e.contains]
+
+    def is_live(finding: Finding) -> bool:
+        return (finding.check_id, finding.rule_id) in live_rules and not _planted(finding, planted)
+
     stray = [f for f in report.findings if not _expected(f, manifest.expectations)]
-    unexpected = [f for f in stray if f.check_id not in live]
-    planted = [e for e in manifest.expectations if e.check in live and e.contains]
-    unexpected += [f for f in stray if f.check_id in live and _planted(f, planted)]
-    live_found = [f for f in stray if f.check_id in live and not _planted(f, planted)]
-    fixed_live = [
-        f for f in fixed.report.findings if f.check_id in live and not _planted(f, planted)
-    ]
+    unexpected = [f for f in stray if not is_live(f)]
+    live_found = [f for f in stray if is_live(f)]
+    fixed_live = [f for f in fixed.report.findings if is_live(f)]
     fixed_left = [f for f in fixed.report.findings if f not in fixed_live]
     decoy_hits = [
         {"decoy": d.id, "finding": f.id, "rule": f.rule_id}
@@ -232,7 +233,10 @@ def _planted(finding: Finding, planted: list[Expectation]) -> bool:
     false positive (or, in the fixed tree, a defect the fix did not remove).
     """
     text = f"{finding.title} {finding.message}".lower()
-    return any(e.check == finding.check_id and str(e.contains).lower() in text for e in planted)
+    return any(
+        (e.check, e.rule) == (finding.check_id, finding.rule_id) and str(e.contains).lower() in text
+        for e in planted
+    )
 
 
 def _brief(finding: Finding) -> dict[str, Any]:
@@ -375,6 +379,11 @@ def main(argv: list[str] | None = None) -> int:
             }
         for name in COPIED:
             shutil.copyfile(demo.run_dir / name, out / name)
+        # The proof tests findings.json lists, so they can be read and rerun with `assayly verify`.
+        for stale in out.glob("proof-*.py"):  # from an earlier run into the same directory
+            stale.unlink()
+        for test in demo.report.proof_tests:
+            shutil.copyfile(demo.run_dir / test.path, out / test.path)
         # The fixed tree's findings, to see why it is not clean.
         shutil.copyfile(fixed.run_dir / "findings.json", out / "fixed-findings.json")
     result = score(manifest, demo, fixed, verdicts)

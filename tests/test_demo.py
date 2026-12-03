@@ -176,6 +176,8 @@ def test_the_benchmark_passes_offline_and_writes_its_results(
     assert result["below_thresholds"] == []
     for name in ("benchmark.md", "findings.json", "report.md", "report.html"):
         assert (tmp_path / name).is_file()
+    proofs = json.loads((tmp_path / "findings.json").read_text(encoding="utf-8"))["proof_tests"]
+    assert proofs and all((tmp_path / p["path"]).is_file() for p in proofs)
 
 
 def test_the_benchmark_names_each_threshold_it_misses() -> None:
@@ -200,3 +202,52 @@ def test_the_benchmark_names_each_threshold_it_misses() -> None:
     assert len(problems) == 8
     assert "app.osv" in problems[-3] and "failed to load" in problems[-2]
     assert "app.semgrep" in problems[-1]
+
+
+def test_live_data_exempts_only_package_findings_about_unplanted_packages() -> None:
+    import benchmark
+
+    from test_reporting import _check, _finding, _report
+
+    findings = [
+        _finding(
+            "app.osv",
+            "vulnerable-dependency",
+            n=1,
+            path="requirements.txt",
+            title="Vulnerable dependency anyio 4.9.0",
+        ),
+        _finding(
+            "app.osv",
+            "vulnerable-dependency",
+            n=2,
+            path="other/package-lock.json",
+            title="Vulnerable dependency lodash 9.9.9",
+        ),
+        _finding(
+            "app.deps-exist",
+            "manifest-not-readable",
+            n=3,
+            path="broken/package.json",
+            title="Dependency manifest broken/package.json could not be parsed",
+        ),
+    ]
+    report = _report([_check("app.osv"), _check("app.deps-exist")], findings)
+    audit = benchmark.Audit(report, Path("."), 0.0, {}, ())
+    s = benchmark.score(MANIFEST, audit, audit, {})["summary"]
+    assert (s["live_data_findings"], s["false_positives"]) == (1, 2)
+    assert (s["fixed_tree_live_data_findings"], s["fixed_tree_findings"]) == (1, 2)
+
+
+def test_a_planted_package_of_one_rule_does_not_gate_another_rule() -> None:
+    import benchmark
+
+    from test_reporting import _finding
+
+    planted = [e for e in MANIFEST.expectations if e.contains == "lodash"]
+    other_rule = _finding("app.osv", "another-live-rule", n=1, title="Package lodash 1.0")
+    assert benchmark._planted(other_rule, planted) is False
+    same_rule = _finding(
+        "app.osv", "vulnerable-dependency", n=2, title="Vulnerable dependency lodash 1.0"
+    )
+    assert benchmark._planted(same_rule, planted) is True

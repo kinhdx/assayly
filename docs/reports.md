@@ -20,7 +20,7 @@ that recorded none, and their findings are scored only where the profile maps th
 | Header | Project, target, run id, times, Assayly version, whether network access was allowed, finding totals |
 | Scope and limits | What was read, whether network access was allowed (so checks could contact registries, advisory databases or an authorized endpoint), every check with its outcome, tools and message, run notes |
 | Scorecard | A 0-5 score per dimension with confirmed and to-review counts and coverage; assessor adjustments with their reasons; rules that inform no dimension |
-| Top fixes | Confirmed findings grouped per rule (30 vulnerable packages are one fix), ranked by severity x effort, with locations and the fix |
+| Top fixes | Confirmed findings grouped per check, rule and title (each vulnerable package is one fix, 30 locations of one problem are one fix), ranked by severity x effort, with locations and the fix |
 | To review | Groups of findings that need a person to confirm or dismiss them; never counted as confirmed |
 | Roadmap | Every fix and review item in a 30, 60 or 90-day bucket |
 | Risk register | One row per item of each registered list (OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026 by default): findings, no finding, not fully analysed, or not covered by the checks that ran; other classifications (CWE, OWASP Top 10) with counts |
@@ -160,4 +160,6 @@ compile stops the command before any check runs; one that fails while rendering 
   maintainability) have few rules today, so they often read "not assessed" or rest on one check.
 - The register says "no finding" only for items a check that ran claims to cover; everything else
   reads "not covered by the checks that ran".
-- Grouping is per rule and status; one group carries the title and fix of its most severe finding.
+- Grouping is per check, rule, status and title; a group carries the fix of its most severe
+  finding. Checks that word one problem differently in different places (some Semgrep rules) give
+  one fix per wording.
