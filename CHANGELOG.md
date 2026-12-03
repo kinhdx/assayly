@@ -45,6 +45,14 @@ versioning: [SemVer](https://semver.org/).
 - `assayly report <run dir>` renders `report.md` and `report.html` again from `findings.json`, with
   `--report-profile`, `--format md|html`, and `--overrides`: assessor scores per dimension, each with a
   reason, shown next to the computed score. See `docs/reports.md`.
+- `report-profile.json` in each run directory records the resolved report profile; `assayly report`
+  renders with it unless `--report-profile` names another (recorded once both reports rendered with
+  it; `assayly run` records it only when both reports were written). A record that names custom
+  templates, or one that cannot be read, is refused, since templates are code. An invalid
+  configured profile stops `run_audit` before any check. `assayly report`
+  refuses a `findings.json` whose findings, evidence, inventories or proof tests belong to another
+  tenant or run, whose proof tests point to findings that are not confirmed, or with duplicate
+  finding ids or proof test paths.
 - `assayly run --fail-on <severity>`: exit code 1 on confirmed findings at or above the severity, or when
   a check errored, failed to load or was requested but is not installed, for CI gating. `assayly doctor` also lists installed checks and what each needs.
 - App pack checks: `app.gitleaks` (hard-coded secrets, redacted), `app.osv` (vulnerable dependencies,

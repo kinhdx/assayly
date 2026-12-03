@@ -141,7 +141,13 @@ def test_run_writes_json_sarif_and_human_reports(
     outcome = _run(config, clock, fake_checks.MarkerCheck())
 
     run_dir = config.output_dir / "t1" / "run-1"
-    assert outcome.artifacts == ["findings.json", "findings.sarif", "report.md", "report.html"]
+    assert outcome.artifacts == [
+        "findings.json",
+        "findings.sarif",
+        "report.md",
+        "report.html",
+        "report-profile.json",
+    ]
     assert (run_dir / "report.md").read_text(encoding="utf-8").startswith("# Audit report: ")
     assert (run_dir / "report.html").read_text(encoding="utf-8").startswith("<!doctype html>")
     stored = Report.model_validate_json((run_dir / "findings.json").read_text(encoding="utf-8"))
@@ -229,3 +235,24 @@ def test_inventories_reach_the_report_only_from_successful_checks(
     assert "another run" in (results["test.inventory-foreign"].message or "")
     written = json.loads((config.output_dir / "t1" / "run-1" / "findings.json").read_text("utf-8"))
     assert written["inventories"][0]["kind"] == "connectors"
+
+
+def test_an_invalid_report_profile_stops_the_run_before_any_check(
+    config: RunConfig, clock: Iterator[datetime], tmp_path: Path
+) -> None:
+    import pytest
+
+    from assayly.reporting import ProfileError
+
+    ran: list[str] = []
+
+    class Watched(fake_checks.MarkerCheck):
+        def run(self, ctx: CheckContext) -> list:  # type: ignore[type-arg]
+            ran.append(ctx.check_id)
+            return super().run(ctx)
+
+    bad = tmp_path / "bad-profile.yaml"
+    bad.write_text("dimensions: 3\n", encoding="utf-8")
+    with pytest.raises(ProfileError):
+        _run(config.model_copy(update={"report_profile": bad}), clock, Watched())
+    assert ran == []

@@ -328,19 +328,24 @@ def report(
     """Render report.md and report.html again from a run's findings.json.
 
     Use it to apply another report profile or assessor score overrides without re-running the
-    checks. The run's profile is not recorded: pass the same --report-profile again. Exit code 0
-    when every report was written, 1 when one failed to render (the others are still written),
-    2 when the run, profile or overrides cannot be used or a report cannot be stored.
+    checks. Without --report-profile, the profile recorded with the run (report-profile.json) is
+    used, else the shipped one; with it, the new profile is recorded. Exit code 0 when every
+    report was written, 1 when one failed to render (the others are still written), 2 when the
+    run, profile or overrides cannot be used or a report cannot be stored.
     """
     from pydantic import ValidationError
 
-    from assayly.reporters import write_reports
+    from assayly.reporters import Reporter, write_reports
     from assayly.reporting import (
+        PROFILE_RECORD,
         HtmlReporter,
         MarkdownReporter,
         ProfileError,
+        ProfileRecorder,
         load_overrides,
         load_profile,
+        load_profile_record,
+        ownership_problem,
     )
     from assayly.storage import LocalStorage
 
@@ -364,6 +369,9 @@ def report(
             err=True,
         )
         raise typer.Exit(2) from None
+    if problem := ownership_problem(document):
+        typer.echo(f"error: {source} does not hold together: {problem}", err=True)
+        raise typer.Exit(2) from None
     if document.run.assayly_version != __version__:
         typer.echo(
             f"note: the run was made with Assayly {document.run.assayly_version}; checks that "
@@ -371,17 +379,28 @@ def report(
             err=True,
         )
     try:
-        profile = load_profile(report_profile.resolve() if report_profile else None)
+        record = run_path / PROFILE_RECORD
+        if report_profile is not None:
+            profile = load_profile(report_profile.resolve())
+            used = str(report_profile.resolve())
+        elif record.exists() or record.is_symlink():  # a damaged record is reported
+            profile, used = load_profile_record(record), f"recorded with the run ({PROFILE_RECORD})"
+        else:
+            profile, used = load_profile(), "shipped default"
         adjusted = load_overrides(overrides.resolve(), profile) if overrides else None
         builders = {ReportFormat.MD: MarkdownReporter, ReportFormat.HTML: HtmlReporter}
         wanted = formats or list(ReportFormat)
-        reporters = [builders[f](profile, adjusted) for f in dict.fromkeys(wanted)]
+        reporters: list[Reporter] = [builders[f](profile, adjusted) for f in dict.fromkeys(wanted)]
     except ProfileError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from None
-    typer.echo(f"profile: {report_profile.resolve() if report_profile else 'shipped default'}")
+    typer.echo(f"profile: {used}")
     try:
         written, errors = write_reports(document, reporters, storage)
+        # The record must describe the reports on disk: a new profile is recorded only when
+        # both reports were rendered with it.
+        if report_profile is not None and not errors and set(wanted) == set(ReportFormat):
+            written += write_reports(document, [ProfileRecorder(profile)], storage)[0]
     except OSError as exc:
         typer.echo(f"error: cannot write a report ({exc.strerror or type(exc).__name__})", err=True)
         raise typer.Exit(2) from None

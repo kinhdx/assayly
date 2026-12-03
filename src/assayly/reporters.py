@@ -48,11 +48,16 @@ def write_reports(
     """Render and store each report; returns (artifact references, render errors).
 
     A reporter that fails to render (a custom template error) is skipped and reported, so the
-    others are still written. A storage error is not caught: the caller decides.
+    others are still written; a reporter marked ``after_all_written`` is then left out. A
+    storage error is not caught: the caller decides.
     """
     artifacts: list[str] = []
     errors: list[str] = []
     for reporter in reporters:
+        if errors and getattr(reporter, "after_all_written", False):
+            # It describes the reports before it, which are not all on disk.
+            errors.append(f"{reporter.filename} was not written: an earlier report failed")
+            continue
         try:
             content = reporter.render(report)
         except Exception as exc:

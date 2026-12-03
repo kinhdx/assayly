@@ -28,7 +28,7 @@ from assayly.models import (
 from assayly.proofs import FRAMEWORK, TEMPLATES, ProofSpec, facts_problem, file_name, render
 from assayly.proofs.run import Outcome, digest, run_proofs
 from assayly.reporters import JsonReporter, Reporter, SarifReporter, write_reports
-from assayly.reporting import Profile, human_reporters
+from assayly.reporting import Profile, ProfileRecorder, human_reporters, load_profile
 from assayly.runner import Runner
 from assayly.storage import Storage
 
@@ -62,8 +62,10 @@ class RunOutcome:
 
 
 def default_reporters(profile: Profile | None = None) -> list[Reporter]:
-    """findings.json first, so the findings are kept whatever a later reporter does."""
-    return [JsonReporter(), SarifReporter(), *human_reporters(profile)]
+    """findings.json first, so the findings are kept whatever a later reporter does; the
+    profile is recorded last, so `assayly report` can render the same reports again."""
+    profile = profile or load_profile()
+    return [JsonReporter(), SarifReporter(), *human_reporters(profile), ProfileRecorder(profile)]
 
 
 def run_audit(
@@ -77,6 +79,10 @@ def run_audit(
     clock: Clock = utc_now,
     run_id_factory: RunIdFactory = new_run_id,
 ) -> RunOutcome:
+    # The profile is read and its templates compiled before any check: an invalid profile
+    # must not cost the run's findings.
+    if reporters is None:
+        reporters = default_reporters(load_profile(config.report_profile))
     run_id = run_id_factory()
     started_at = clock()
     run_notes = list(notes)
@@ -127,9 +133,7 @@ def run_audit(
         proof_tests=proof_tests,
     )
     # A custom template error must not lose the other outputs.
-    written, errors = write_reports(
-        report, default_reporters() if reporters is None else reporters, storage
-    )
+    written, errors = write_reports(report, reporters, storage)
     return RunOutcome(report=report, artifacts=proof_artifacts + written, report_errors=errors)
 
 

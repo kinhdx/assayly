@@ -8,9 +8,13 @@
 
 Both are built only from the run's `findings.json` and a **report profile**, so
 `assayly report <run dir>` can render them again later, with another profile or with assessor score
-overrides, without re-running the checks. The profile a run used is not recorded in
-`findings.json`: pass the same `--report-profile` again (`assayly report` prints which profile it
-used). A run made with an older Assayly has no rule descriptions; the report then lists the checks
+overrides, without re-running the checks. The run directory also holds `report-profile.json`,
+the resolved profile of its reports (taxonomies included), and `assayly report` uses it unless
+`--report-profile` names another; that one is recorded in its place once both reports have been
+rendered with it (the command prints which profile it used). The record is read from the run
+directory, which others may write or send, so it never selects templates: a record that names a
+custom template directory is refused, and the operator passes the profile again. A run
+made with an older Assayly has no rule descriptions; the report then lists the checks
 that recorded none, and their findings are scored only where the profile maps their rules.
 
 ## What a report contains
@@ -138,9 +142,15 @@ uv run assayly report runs/<tenant>/<run-id> --report-profile client.yaml --form
 Each override needs a known dimension, a score within the profile's scale and a non-empty reason.
 `assayly report` exits with 0 when every report was written, 1 when one failed to render (the others
 are still written), 2 when the run, profile or overrides cannot be used or a report cannot be
-stored. Reports are written like those of `assayly run` (owner-only files on POSIX).
+stored. A `findings.json` that does not hold together (a finding, evidence, inventory or proof
+test of another tenant or run, a proof test of a finding that is not confirmed, two findings with
+one id or two proof tests with one path) is refused.
+Reports are written like those of `assayly run` (owner-only files on POSIX).
 
 ## Custom templates
+
+Templates are code: Jinja runs without a sandbox, so use only template directories you trust,
+and only through a profile you pass yourself.
 
 Templates are Jinja2 and receive one variable, `view` (see `assayly.reporting.view.ReportView`).
 Every `{{ value }}` is escaped by the environment for the output format (Markdown: inline markup,

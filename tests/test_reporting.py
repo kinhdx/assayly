@@ -838,3 +838,63 @@ def test_code_spans_are_not_rendered_for_an_unknown_format() -> None:
 
     rendered = str(code_spans("Use `<img src=x onerror=alert(1)>`", wrapped))
     assert "<img" not in rendered and "<code>" not in rendered
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "evidence",
+        "inventory",
+        "project",
+        "target",
+        "proof-of-review",
+        "proof-of-missing",
+        "duplicate-proof",
+        "duplicate-finding",
+        "proof-tenant",
+        "proof-run",
+    ],
+)
+def test_ownership_problems_are_found(damage: str) -> None:
+    from assayly.models import AutomationInventory
+    from assayly.reporting import ownership_problem
+
+    good = _finding("x", "x-a", n=1)
+    review = _finding("x", "x-b", n=2, confirmed=False)
+    proof = ProofTest(
+        tenant_id="t", run_id="r", finding_id="x/1", framework="unittest", path="p.py"
+    )
+    report = _report([_check("x")], [good, review], proof_tests=[proof])
+    assert ownership_problem(report) is None
+    run = report.run
+    if damage == "evidence":
+        bad = good.model_copy(
+            update={"evidence": [good.evidence[0].model_copy(update={"run_id": "other"})]}
+        )
+        report = report.model_copy(update={"findings": [bad, review]})
+    elif damage == "inventory":
+        inventory = AutomationInventory(
+            tenant_id="t", run_id="other", check_id="x", pricing_version="1"
+        )
+        report = report.model_copy(update={"inventories": [inventory]})
+    elif damage in ("project", "target"):
+        part = getattr(run, damage).model_copy(update={"tenant_id": "other"})
+        report = report.model_copy(update={"run": run.model_copy(update={damage: part})})
+    elif damage == "proof-of-review":
+        report = report.model_copy(
+            update={"proof_tests": [proof.model_copy(update={"finding_id": "x/2"})]}
+        )
+    elif damage == "proof-of-missing":
+        report = report.model_copy(
+            update={"proof_tests": [proof.model_copy(update={"finding_id": "x/9"})]}
+        )
+    elif damage in ("proof-tenant", "proof-run"):
+        field = "tenant_id" if damage == "proof-tenant" else "run_id"
+        report = report.model_copy(
+            update={"proof_tests": [proof.model_copy(update={field: "other"})]}
+        )
+    elif damage == "duplicate-proof":
+        report = report.model_copy(update={"proof_tests": [proof, proof]})
+    else:
+        report = report.model_copy(update={"findings": [good, good]})
+    assert ownership_problem(report)

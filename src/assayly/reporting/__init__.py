@@ -8,27 +8,38 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from jinja2 import Template, TemplateError
 
-from assayly.models import Report
+from assayly.models import FindingStatus, Report
 from assayly.reporting.overrides import Overrides, load_overrides
-from assayly.reporting.profile import Profile, ProfileError, load_profile
+from assayly.reporting.profile import (
+    PROFILE_RECORD,
+    Profile,
+    ProfileError,
+    load_profile,
+    load_profile_record,
+)
 from assayly.reporting.render import environment, html_escape, md_escape
 from assayly.reporting.view import ReportView, build_view
 
 __all__ = [
+    "PROFILE_RECORD",
     "HtmlReporter",
     "MarkdownReporter",
     "Overrides",
     "Profile",
     "ProfileError",
+    "ProfileRecorder",
     "ReportView",
     "TemplateReporter",
     "build_view",
     "human_reporters",
     "load_overrides",
     "load_profile",
+    "load_profile_record",
+    "ownership_problem",
 ]
 
 
@@ -76,6 +87,50 @@ def HtmlReporter(
     return TemplateReporter(
         "report.html", "report.html.j2", html_escape, profile or load_profile(), overrides
     )
+
+
+@dataclass(frozen=True)
+class ProfileRecorder:
+    """``report-profile.json``: the resolved profile, so `assayly report` renders again with it.
+
+    It names the template directory as an absolute path, so it stays with the run's local files;
+    findings.json, which is shared, does not hold it.
+    """
+
+    profile: Profile = field(default_factory=load_profile)
+    filename: str = PROFILE_RECORD
+    # Written only when every report before it was: the record describes the reports on disk.
+    after_all_written: ClassVar[bool] = True
+
+    def render(self, report: Report) -> bytes:
+        return (self.profile.model_dump_json(indent=2) + "\n").encode("utf-8")
+
+
+def ownership_problem(report: Report) -> str | None:
+    """Why a findings.json does not hold together: an object of another tenant or run, or a proof
+    test of a finding that is not confirmed in it. None when it does."""
+    key = (report.tenant_id, report.run_id)
+    run = report.run
+    if (run.tenant_id, run.run_id) != key or {run.project.tenant_id, run.target.tenant_id} != {
+        report.tenant_id
+    }:
+        return "its run belongs to another tenant or run"
+    for finding in report.findings:
+        if (finding.tenant_id, finding.run_id) != key:
+            return f"finding {finding.id!r} belongs to another tenant or run"
+        if any((e.tenant_id, e.run_id) != key for e in finding.evidence):
+            return f"evidence of finding {finding.id!r} belongs to another tenant or run"
+    if any((i.tenant_id, i.run_id) != key for i in report.inventories):
+        return "an inventory belongs to another tenant or run"
+    if len({f.id for f in report.findings}) != len(report.findings):
+        return "two findings share an id"
+    confirmed = {f.id for f in report.findings if f.status is FindingStatus.CONFIRMED}
+    if len({t.path for t in report.proof_tests}) != len(report.proof_tests):
+        return "two proof tests share a path"
+    for test in report.proof_tests:
+        if (test.tenant_id, test.run_id) != key or test.finding_id not in confirmed:
+            return f"proof test {test.path!r} does not belong to a confirmed finding of this run"
+    return None
 
 
 def human_reporters(

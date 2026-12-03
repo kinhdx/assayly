@@ -207,3 +207,29 @@ def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
         else:
             merged[key] = value
     return merged
+
+
+PROFILE_RECORD = "report-profile.json"
+
+
+def load_profile_record(path: Path) -> Profile:
+    """The resolved profile recorded with a run (taxonomies included).
+
+    The record is data from the run directory, which others may have written or sent, so it
+    never selects templates: Jinja templates run as code. A record that names a template
+    directory is refused; the operator passes the profile again to use those templates.
+    """
+    try:
+        profile = Profile.model_validate_json(path.read_bytes())
+    except OSError as exc:
+        raise ProfileError(f"cannot read {path.name}: {type(exc).__name__}") from None
+    except ValidationError as exc:
+        raise ProfileError(
+            f"invalid {path.name} (an older or edited record?): {quiet(exc)}; pass --report-profile"
+        ) from None
+    if profile.templates is not None:
+        raise ProfileError(
+            f"the recorded profile uses custom templates ({profile.templates}), which are code; "
+            "pass --report-profile to use them"
+        )
+    return profile

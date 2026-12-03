@@ -295,6 +295,10 @@ def test_run_keeps_findings_when_a_custom_template_fails(
     [run_dir] = list((out / "local").iterdir())
     assert (run_dir / "findings.json").is_file() and (run_dir / "findings.sarif").is_file()
     assert not (run_dir / "report.md").exists()
+    assert (run_dir / "report.html").is_file()  # the reporters after it still ran
+    # The record describes the reports on disk, and report.md is not there.
+    assert not (run_dir / "report-profile.json").exists()
+    assert "report-profile.json was not written: an earlier report failed" in result.output
 
 
 def _audited(target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -336,7 +340,15 @@ def test_report_writes_only_the_requested_format(
 
 
 @pytest.mark.parametrize(
-    "problem", ["no-findings", "invalid-findings", "other-run", "bad-overrides", "bad-profile"]
+    "problem",
+    [
+        "no-findings",
+        "invalid-findings",
+        "other-run",
+        "foreign-finding",
+        "bad-overrides",
+        "bad-profile",
+    ],
 )
 def test_report_rejects_unusable_inputs(
     target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str
@@ -347,6 +359,10 @@ def test_report_rejects_unusable_inputs(
         (run_dir / "findings.json").unlink()
     elif problem == "invalid-findings":
         (run_dir / "findings.json").write_text('{"schema_version": 1}', encoding="utf-8")
+    elif problem == "foreign-finding":
+        data = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))
+        data["findings"][0]["run_id"] = "another-run"
+        (run_dir / "findings.json").write_text(json.dumps(data), encoding="utf-8")
     elif problem == "other-run":
         moved = run_dir.with_name("renamed-run")
         run_dir.rename(moved)
@@ -381,3 +397,102 @@ def test_report_exits_1_when_a_template_fails_but_writes_the_others(
     assert "report.md was not written" in result.output
     assert (run_dir / "report.html").is_file()
     assert "profile: " in result.output
+
+
+def test_report_reuses_the_profile_recorded_with_the_run(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_checks(monkeypatch, "MarkerCheck")
+    out = tmp_path / "out"
+    profile = _profile(tmp_path / "profile.yaml")
+    assert (
+        runner.invoke(
+            app, ["run", str(target), "--out", str(out), "--report-profile", str(profile)]
+        ).exit_code
+        == 0
+    )
+    [run_dir] = list((out / "local").iterdir())
+    (run_dir / "report.md").unlink()
+    profile.unlink()  # the record is self-contained
+
+    result = runner.invoke(app, ["report", str(run_dir), "--format", "md"])
+
+    assert result.exit_code == 0, result.output
+    assert "recorded with the run" in result.output
+    assert "| Privacy |" in (run_dir / "report.md").read_text(encoding="utf-8")
+
+
+def test_report_records_a_new_profile_for_the_next_render(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    profile = _profile(tmp_path / "profile.yaml")
+    args = ["report", str(run_dir), "--format", "md"]
+    # Both reports are rendered with the new profile, so it is recorded for the next render.
+    assert (
+        runner.invoke(app, ["report", str(run_dir), "--report-profile", str(profile)]).exit_code
+        == 0
+    )
+
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0, result.output
+    assert "| Privacy |" in (run_dir / "report.md").read_text(encoding="utf-8")
+
+
+def test_report_rejects_a_damaged_profile_record(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    (run_dir / "report-profile.json").write_text('{"dimensions": []}', encoding="utf-8")
+
+    result = runner.invoke(app, ["report", str(run_dir)])
+
+    assert result.exit_code == 2
+    assert "invalid report-profile.json" in result.output
+
+
+def test_report_rejects_a_profile_record_that_is_not_a_file(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    (run_dir / "report-profile.json").unlink()
+    (run_dir / "report-profile.json").mkdir()
+
+    result = runner.invoke(app, ["report", str(run_dir)])
+
+    assert result.exit_code == 2
+    assert "cannot read report-profile.json" in result.output
+
+
+def test_report_never_takes_templates_from_the_profile_record(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    (tmp_path / "evil").mkdir()
+    (tmp_path / "evil" / "report.md.j2").write_text("PWNED\n", encoding="utf-8")
+    record = json.loads((run_dir / "report-profile.json").read_text(encoding="utf-8"))
+    record["templates"] = str(tmp_path / "evil")
+    (run_dir / "report-profile.json").write_text(json.dumps(record), encoding="utf-8")
+    (run_dir / "report.md").unlink()
+
+    result = runner.invoke(app, ["report", str(run_dir)])
+
+    assert result.exit_code == 2
+    assert "custom templates" in result.output and "--report-profile" in result.output
+    assert not (run_dir / "report.md").exists()
+
+
+def test_a_new_profile_is_not_recorded_when_only_one_report_is_rendered(
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _audited(target, tmp_path, monkeypatch)
+    before = (run_dir / "report-profile.json").read_bytes()
+    profile = _profile(tmp_path / "profile.yaml")
+
+    result = runner.invoke(
+        app, ["report", str(run_dir), "--format", "md", "--report-profile", str(profile)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (run_dir / "report-profile.json").read_bytes() == before
