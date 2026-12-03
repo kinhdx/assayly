@@ -1,0 +1,9 @@
+name: Evals
+on:
+  pull_request:
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx promptfoo@0.126.0 eval -c evals/promptfooconfig.yaml

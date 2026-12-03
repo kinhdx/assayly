@@ -11,6 +11,10 @@ build/
 htmlcov/
 .env
 .env.*
+# The demo's dotenv files are planted fixtures with synthetic values.
+!/demo/app/.env.production
+!/demo/app/.env.example
+!/demo/fixed/.env.production
 # audit outputs and client material never belong in this repo
 runs/
 targets/

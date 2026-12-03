@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "demoLiteral7f3k9q2w8e4r"
+      }
+    },
+    "analytics": {
+      "url": "http://mcp.analytics.ledgerly.test/mcp"
+    }
+  }
+}

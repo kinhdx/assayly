@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "handbook": {
+      "httpUrl": "https://handbook.ledgerly.test/mcp"
+    }
+  }
+}

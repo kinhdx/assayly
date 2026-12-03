@@ -1,0 +1,11 @@
+# The demo project holds planted, synthetic secrets: they are the audit's targets, not leaks.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Planted demo fixtures"
+paths = [
+  '''^demo/app/\.env\.production$''',
+  '''^demo/app/server/billing\.js$''',
+  '''^demo/app/\.cursor/mcp\.json$''',
+]

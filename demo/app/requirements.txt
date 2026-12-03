@@ -1,0 +1,7 @@
+fastapi==0.115.6
+uvicorn==0.34.0
+openai==1.66.0
+anthropic==0.49.0
+jinja2==2.10
+urllib3==1.24.1
+fastapi-tenant-guard-utils==0.4.2

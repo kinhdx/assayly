@@ -1,0 +1,10 @@
+name: Support triage
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/triage.py

@@ -32,6 +32,10 @@ versioning: [SemVer](https://semver.org/).
   `covers` on each check result in `findings.json`.
 - `report.html`: the same report as one self-contained page (inline styles, no scripts, nothing
   fetched, a `default-src 'none'` Content-Security-Policy), written by `assayly run`.
+- `demo/`: an intentionally flawed sample project (own, synthetic code: a Next.js/Express web app, a
+  FastAPI service, Supabase migrations, MCP configs, scheduled LLM jobs) with every planted defect,
+  decoy and the fixed version listed in `demo/defects.yaml`; tests check that the manifest is
+  consistent and that the checks without external analysers find exactly the planted defects.
 - `assayly report <run dir>` renders `report.md` and `report.html` again from `findings.json`, with
   `--report-profile`, `--format md|html`, and `--overrides`: assessor scores per dimension, each with a
   reason, shown next to the computed score. See `docs/reports.md`.

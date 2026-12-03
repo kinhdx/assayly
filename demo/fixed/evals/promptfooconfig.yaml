@@ -1,0 +1,6 @@
+description: Triage labels and report summaries
+prompts:
+  - file://../prompts/triage.prompt
+providers:
+  - anthropic:messages:claude-opus-5-5
+tests: file://golden.jsonl

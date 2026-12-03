@@ -1,0 +1,211 @@
+# Ground truth for the demo project. Every planted defect, every decoy (code that looks risky but
+# is fine) and how the fixed tree is built. Read by tests/test_demo.py and the benchmark; adding a
+# defect means editing the demo and this file, never code.
+#
+# defects[].expect: what a check must report for the defect. A finding matches when its check is
+#   `check`, its rule matches `rule` (an id, or a prefix ending in '*'), one of its locations is
+#   `path` (the defect's path unless the expectation names its own) and, when given, its title or
+#   message contains `contains`. `status` is the expected finding status; `proof: true` means a
+#   proof test is expected (it must fail on demo/app and pass on the fixed tree).
+# decoys[]: no finding of the listed rules may point at `path`.
+# Any other finding is a false positive. Matching is per file: two findings of one rule in one
+# file both count for the expectation, so keep one planted instance per rule and file.
+#
+# Tested: tests/test_demo.py runs the checks that need no analyser on every pull request, and
+# app.semgrep and app.gitleaks in the CI `tools` job. app.osv and app.deps-exist need the network
+# and live data (advisories, registries): only the benchmark runs them. Advisories published later
+# can make a pin of the fixed tree vulnerable; refresh the fixed pins when that happens.
+
+version: 1
+app: app            # the flawed project, relative to this file
+fixed:
+  overlay: fixed    # copied over a copy of the app to build the fixed tree
+  remove:           # files the fix deletes
+    - .github/workflows/support-triage-backup.yml
+
+defects:
+  # --- Secrets and client exposure -------------------------------------------------------------
+  - id: D01
+    title: Service role key with a public prefix in a committed dotenv file
+    path: .env.production
+    severity: high
+    expect:
+      - {check: app.semgrep, rule: client-exposed-secret, status: confirmed}
+      - {check: app.gitleaks, rule: "secret/*", status: confirmed}
+  - id: D02
+    title: Payments API key written in source
+    path: server/billing.js
+    severity: high
+    expect:
+      - {check: app.gitleaks, rule: "secret/*", status: confirmed}
+  - id: D03
+    title: Secret key read through a public variable in a client component
+    path: app/dashboard/page.tsx
+    severity: high
+    expect:
+      - {check: app.semgrep, rule: client-exposed-secret, status: confirmed}
+  - id: D04
+    title: Supabase service role key used in a client component
+    path: app/dashboard/page.tsx
+    severity: medium
+    expect:
+      - {check: app.semgrep, rule: service-role-key-in-client-code, status: needs_review}
+
+  # --- Web controls ----------------------------------------------------------------------------
+  - id: D05
+    title: Express API reflects any origin with credentials
+    path: server/api.js
+    severity: high
+    expect:
+      - {check: app.semgrep, rule: cors-credentials-any-origin, status: confirmed}
+  - id: D06
+    title: FastAPI service allows any origin with credentials
+    path: services/reports/main.py
+    severity: high
+    expect:
+      - {check: app.semgrep, rule: cors-credentials-any-origin, status: confirmed}
+  - id: D07
+    title: Express API without security headers
+    path: server/api.js
+    severity: low
+    expect:
+      - {check: app.semgrep, rule: missing-security-headers, status: needs_review}
+  - id: D08
+    title: Session cookie without CSRF protection
+    path: server/api.js
+    severity: medium
+    expect:
+      - {check: app.semgrep, rule: missing-csrf-protection, status: needs_review}
+  - id: D09
+    title: Login endpoints without rate limiting
+    path: server/api.js
+    severity: medium
+    expect:
+      - {check: app.semgrep, rule: missing-rate-limit, status: needs_review}
+      - {check: app.semgrep, rule: missing-rate-limit, status: needs_review, path: services/reports/main.py}
+  - id: D10
+    title: Delete endpoints without an ownership or role check
+    path: server/api.js
+    severity: high
+    expect:
+      - {check: app.semgrep, rule: missing-authorization, status: needs_review}
+      - {check: app.semgrep, rule: missing-authorization, status: needs_review, path: services/reports/main.py}
+
+  # --- Dependencies ----------------------------------------------------------------------------
+  - id: D11
+    title: Known-vulnerable lodash and minimist pinned in the npm lockfile
+    path: package-lock.json
+    severity: high
+    expect:
+      - {check: app.osv, rule: vulnerable-dependency, status: confirmed, contains: lodash, proof: true}
+      - {check: app.osv, rule: vulnerable-dependency, status: confirmed, contains: minimist, proof: true}
+  - id: D12
+    title: Known-vulnerable jinja2 and urllib3 pinned in requirements
+    path: requirements.txt
+    severity: high
+    expect:
+      - {check: app.osv, rule: vulnerable-dependency, status: confirmed, contains: jinja2, proof: true}
+      - {check: app.osv, rule: vulnerable-dependency, status: confirmed, contains: urllib3, proof: true}
+  - id: D13
+    title: Dependencies that do not exist in the public registries
+    path: package.json
+    severity: high
+    expect:
+      - {check: app.deps-exist, rule: dependency-not-in-registry, status: confirmed, contains: express-session-guardian-plus, proof: true}
+      - {check: app.deps-exist, rule: dependency-not-in-registry, status: confirmed, contains: fastapi-tenant-guard-utils, proof: true, path: requirements.txt}
+
+  # --- Database --------------------------------------------------------------------------------
+  - id: D14
+    title: Invoices table without row level security
+    path: supabase/migrations/20260101000000_init.sql
+    severity: high
+    expect:
+      - {check: app.supabase-rls, rule: supabase-table-without-rls, status: confirmed, contains: invoices, proof: true}
+  - id: D15
+    title: Comments policy allows every row
+    path: supabase/migrations/20260101000000_init.sql
+    severity: medium
+    expect:
+      - {check: app.supabase-rls, rule: supabase-policy-allows-all-rows, status: needs_review, contains: comments}
+
+  # --- MCP connectors --------------------------------------------------------------------------
+  - id: D16
+    # The value contains the word "demo", which gitleaks ignores as a stopword: this defect is
+    # ai.mcp-config's to find, and renaming the value would add an app.gitleaks finding.
+    title: Literal GitHub token in the Cursor MCP config
+    path: .cursor/mcp.json
+    severity: high
+    expect:
+      - {check: ai.mcp-config, rule: mcp-literal-credential, status: confirmed, proof: true}
+  - id: D17
+    title: MCP server run with npx without a fixed version
+    path: .cursor/mcp.json
+    severity: medium
+    expect:
+      - {check: ai.mcp-config, rule: mcp-unpinned-package, status: confirmed, proof: true}
+  - id: D18
+    title: Archived reference GitHub MCP server
+    path: .cursor/mcp.json
+    severity: medium
+    expect:
+      - {check: ai.mcp-config, rule: mcp-archived-package, status: confirmed}
+  - id: D19
+    title: Remote MCP server over plain HTTP
+    path: .cursor/mcp.json
+    severity: medium
+    expect:
+      - {check: ai.mcp-config, rule: mcp-plain-http, status: confirmed, proof: true}
+  - id: D20
+    title: One config reads private repositories, ingests outsiders' issues and can send data out
+    path: .cursor/mcp.json
+    severity: high
+    expect:
+      - {check: ai.mcp-config, rule: mcp-toxic-flow, status: confirmed}
+  - id: D21
+    title: Gemini CLI skips tool confirmations for a server
+    path: .gemini/settings.json
+    severity: medium
+    expect:
+      - {check: ai.mcp-config, rule: mcp-confirmations-skipped, status: confirmed, proof: true}
+
+  # --- Automations -----------------------------------------------------------------------------
+  - id: D22
+    title: Frontier model run every ten minutes
+    path: .github/workflows/support-triage.yml
+    severity: medium
+    expect:
+      - {check: ai.automations, rule: automation-frontier-model-frequent, status: needs_review}
+      - {check: ai.automations, rule: automation-frontier-model-frequent, status: needs_review, path: .github/workflows/support-triage-backup.yml}
+  - id: D23
+    title: Two workflows run the same triage at the same minutes
+    path: .github/workflows/support-triage-backup.yml
+    severity: low
+    expect:
+      - {check: ai.automations, rule: automation-overlap, status: needs_review}
+
+  # --- Evaluation ------------------------------------------------------------------------------
+  - id: D24
+    title: Model calls without evals, versioned prompts or a golden dataset
+    path: scripts/triage.py
+    severity: medium
+    expect:
+      - {check: ai.eval-gaps, rule: eval/no-evals, status: needs_review}
+      - {check: ai.eval-gaps, rule: eval/no-prompt-versioning, status: needs_review}
+      - {check: ai.eval-gaps, rule: eval/no-golden-dataset, status: needs_review}
+
+decoys:
+  - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*"]}
+  - {id: N02, title: Client component with browser-safe keys only, path: app/login/page.tsx, rules: ["client-exposed-*", service-role-key-in-client-code]}
+  - {id: N03, title: Hardened Express API, path: server/admin-api.js, rules: ["cors-*", "missing-*"]}
+  - {id: N04, title: Settings read from the environment, path: server/config.js, rules: ["secret/*"]}
+  - {id: N05, title: Authenticated, rate-limited admin routes, path: services/reports/admin.py, rules: ["missing-*", "cors-*"]}
+  - {id: N06, title: Profiles table with row level security and an owner policy, path: supabase/migrations/20260101000000_init.sql, rules: ["supabase-*"], contains: profiles}
+  - {id: N07, title: Pinned editor MCP server without credentials, path: .vscode/mcp.json, rules: ["mcp-*"]}
+  - {id: N08, title: Weekly job with a small model, path: .github/workflows/weekly-digest.yml, rules: ["automation-*"]}
+
+# Lowest results the benchmark accepts, per network mode (offline runs skip app.osv and
+# app.deps-exist, which need --allow-network).
+thresholds:
+  detection: 1.0       # share of expectations of the checks that ran that are found
+  false_positives: 0   # findings matching no expectation and not accepted as noise
+  decoy_hits: 0

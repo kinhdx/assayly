@@ -57,12 +57,16 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/assayly"]
 
+[tool.hatch.build.targets.sdist]
+# The demo is a deliberately flawed audit target, not part of the package.
+exclude = ["demo"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
-# Semgrep rule fixtures are deliberately incomplete, insecure snippets.
-extend-exclude = ["tests/semgrep"]
+# Semgrep rule fixtures and the demo project are deliberately flawed targets, not product code.
+extend-exclude = ["tests/semgrep", "demo"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]

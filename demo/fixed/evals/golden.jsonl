@@ -1,0 +1,2 @@
+{"vars": {"ticket": "Invoice total is wrong"}, "assert": [{"type": "contains", "value": "billing"}]}
+{"vars": {"ticket": "Cannot log in"}, "assert": [{"type": "contains", "value": "account"}]}

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "analytics": {
+      "url": "https://mcp.analytics.ledgerly.test/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:ANALYTICS_TOKEN}"
+      }
+    }
+  }
+}
