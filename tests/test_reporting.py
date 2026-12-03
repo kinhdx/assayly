@@ -48,7 +48,11 @@ BANNED = re.compile(r"\b(pentest\w*|certified|certification|compliant|compliance
 SHIPPED_RULES = {
     "app.gitleaks": ["secret/suppressed-by-target", "secret/aws-access-token"],
     "app.osv": ["vulnerable-dependency"],
-    "app.deps-exist": ["manifest-not-readable", "dependency-not-in-registry"],
+    "app.deps-exist": [
+        "manifest-not-readable",
+        "folder-not-readable",
+        "dependency-not-in-registry",
+    ],
     "app.supabase-rls": ["supabase-table-without-rls", "supabase-policy-allows-all-rows"],
     "app.semgrep": [
         "semgrep-files-not-analysed",

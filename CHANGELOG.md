@@ -121,6 +121,20 @@ versioning: [SemVer](https://semver.org/).
   a vulnerable-version proof is an error when its lockfile was replaced by a folder.
 - `app.deps-exist`: a requirements line with a long run of spaces after the package name took
   quadratic time to read.
+- `app.deps-exist`: npm workspace patterns that start with `..` (`"../packages/*"`) and the extglobs
+  `+(a|b)`, `?(a|b)` and `*(a|b)` now find their members (`!(a|b)` is still not expanded); a member
+  beside the root still looks up its siblings itself, since an install in its folder does not find
+  that root. An exclusion that cannot be read exactly (an approximated or nested extglob, a `..` in
+  the middle, a character class, an escape, a `{1..3}` range, braces holding a `/`, too many alternatives, or a uv
+  exclusion with wildcards, which there cross `/`) now makes no folder a member, so lookups still
+  run; exclusions ignore case and their wildcards enter dot folders, as npm reads them. A member pattern read
+  otherwise than npm reads it (an escape, a nested extglob, a leading `/`) is skipped, and `[^a]`
+  is a negated class as in npm. uv workspace patterns are read without braces or extglobs, which
+  uv does not have. A
+  requirements include spelled in another case (`-r Base.txt` for `base.txt`) on a case-insensitive
+  file system is read once under the file's own name, so a private index seen through either name
+  applies. Folders that cannot be listed are reported for review (`folder-not-readable`) instead of
+  being skipped silently.
 - `app.supabase-rls`: a `drop table` statement with a long run of spaces inside a quoted name took
   quadratic time (tens of seconds for 32 KB); so did a long run of `$` characters, many statements in
   one file (line counting), dynamic SQL next to many tables, and many renames or drops of tables

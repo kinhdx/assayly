@@ -22,6 +22,7 @@ app.osv:
 app.deps-exist:
   rules:
     - {match: manifest-not-readable, coverage_gap: true}
+    - {match: folder-not-readable, coverage_gap: true}
     - {match: dependency-not-in-registry, dimension: security, effort: S}
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-1357]}

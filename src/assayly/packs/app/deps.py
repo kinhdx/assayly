@@ -81,7 +81,8 @@ class DependencyExistenceCheck(Check):
     def run(self, ctx: CheckContext) -> list[Finding]:
         grouped: dict[tuple[Ecosystem, str], list[Declaration]] = {}
         unreadable: list[str] = []
-        for decl in declarations(ctx.target, unreadable):
+        unwalked: list[str] = []
+        for decl in declarations(ctx.target, unreadable, unwalked):
             key = (
                 decl.ecosystem,
                 decl.name if decl.ecosystem == "npm" else normalise_pypi(decl.name),
@@ -102,7 +103,10 @@ class DependencyExistenceCheck(Check):
                 findings.append(self._finding(ctx, public, url, maybe_private=False))
             if private:
                 findings.append(self._finding(ctx, private, url, maybe_private=True))
-        return findings + [self._unreadable(ctx, Location(path=path)) for path in unreadable]
+        findings += [self._unreadable(ctx, Location(path=path)) for path in unreadable]
+        if unwalked:
+            findings.append(self._unwalked(ctx, sorted(set(unwalked))))
+        return findings
 
     def _status(self, url: str) -> int:
         """200 or 404; anything else is retried once and then fails the check, never a finding."""
@@ -128,6 +132,22 @@ class DependencyExistenceCheck(Check):
             tool=TOOL,
             locations=[where],
             remediation="Fix the file syntax and run the audit again.",
+        )
+
+    @staticmethod
+    def _unwalked(ctx: CheckContext, folders: list[str]) -> Finding:
+        # Not a pass either: manifests in these folders were never seen.
+        named = ["the target folder itself" if f == "." else f for f in folders]
+        shown = ", ".join(named[:10]) + (" ..." if len(folders) > 10 else "")
+        return ctx.finding(
+            rule_id="folder-not-readable",
+            title="Some folders could not be read",
+            message=f"{len(folders)} folder(s) could not be listed, so manifests in them were "
+            f"not looked up: {shown}.",
+            severity=Severity.LOW,
+            tool=TOOL,
+            locations=_folder_locations(folders[:10]),
+            remediation="Give the audit read access to these folders and run it again.",
         )
 
     @staticmethod
@@ -182,3 +202,15 @@ class DependencyExistenceCheck(Check):
 
 def _location(decl: Declaration) -> Location:
     return Location(path=decl.path, start_line=decl.line, end_line=decl.line)
+
+
+def _folder_locations(folders: list[str]) -> list[Location]:
+    """Locations of the folders a report can name: the target itself and names a portable path
+    cannot hold (a ':' or '\\' on Linux or macOS) are left to the message."""
+    locations = []
+    for folder in folders:
+        try:
+            locations.append(Location(path=folder))
+        except ValueError:
+            continue
+    return locations

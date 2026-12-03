@@ -917,7 +917,7 @@ def test_brace_expansion_is_bounded() -> None:
 
     assert sorted(_braces("x{a,b}{c,d}")) == ["xac", "xad", "xbc", "xbd"]
     assert sorted(_braces("@(api|web)")) == ["api", "web"]  # npm extglob "exactly one of"
-    assert _braces("{a,b}" * 10) == ["{a,b}" * 10]  # 1024 alternatives: kept literally
+    assert _braces("{a,b}" * 10) is None  # 1024 alternatives: not expanded at all
 
 
 def test_folders_that_cannot_be_inspected_are_reported(
@@ -940,3 +940,239 @@ def test_folders_that_cannot_be_inspected_are_reported(
 
     assert list(iter_files(tmp_path, unreadable=unreadable)) == []
     assert [Path(p).name for p in unreadable] == ["odd"]
+
+
+def test_npm_workspace_patterns_may_name_folders_beside_the_root(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        online.target,
+        "app/package.json",
+        json.dumps(
+            {
+                "name": "root",
+                "workspaces": ["../packages/*", "../tools/../x/*"],
+                "dependencies": {"lib-api": "1", "lib-x": "1"},
+            }
+        ),
+    )
+    _write(online.target, "packages/api/package.json", json.dumps({"name": "lib-api"}))
+    _write(online.target, "x/one/package.json", json.dumps({"name": "lib-x"}))
+    http = FakeHttp({f"{NPM}lib-api": 404, f"{NPM}lib-x": 404})
+
+    report = _run(online, clock, http)
+
+    assert _status(report, "lib-api") is None  # a member through "../packages/*"
+    # A ".." in the middle of a pattern is not followed: looked up, and missing.
+    assert _status(report, "lib-x") is FindingStatus.NEEDS_REVIEW
+
+
+@pytest.mark.parametrize(
+    ("segment", "expected"),
+    [
+        ("+(api|web)", ["api", "web"]),
+        ("?(api|web)", ["", "api", "web"]),
+        ("*(api)", ["", "api"]),
+        ("lib-@(a)", ["lib-a"]),
+        ("!(api|web)", ["!(api|web)"]),  # not expanded: read as "*" it would add members
+    ],
+)
+def test_npm_extglobs_are_read_as_alternatives(segment: str, expected: list[str]) -> None:
+    from assayly.packs.app._deps_reading import _braces
+
+    assert sorted(_braces(segment)) == expected
+
+
+def test_an_include_in_another_case_is_read_once_under_its_own_name(tmp_path: Path) -> None:
+    from assayly.packs.app._deps_reading import declarations as read
+
+    _write(tmp_path, "probe", "")
+    if not (tmp_path / "PROBE").exists():
+        pytest.skip("the file system is case-sensitive: pip would not find Base.txt either")
+    _write(
+        tmp_path, "requirements.txt", "--index-url https://pkgs.example.test/simple\n-r Base.txt\n"
+    )
+    _write(tmp_path, "requirements/base.txt", "")
+    _write(tmp_path, "base.txt", "ghost-package==1\n")
+    _write(tmp_path, "requirements-dev.txt", "-r base.txt\n")
+
+    found = [d for d in read(tmp_path) if d.name == "ghost-package"]
+
+    assert [(d.path, d.private_registry) for d in found] == [("base.txt", True)]
+
+
+def test_folders_that_cannot_be_listed_are_reported_by_the_audit(
+    online: RunConfig, clock: Iterator[datetime], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    _package_json(online.target, dependencies={"react": "18"})
+    _write(online.target, "locked/package.json", json.dumps({"dependencies": {"ghost": "1"}}))
+    real_scandir = os.scandir
+
+    def scandir(path: Any = ".") -> Any:
+        if str(path).endswith("locked"):
+            raise PermissionError(13, "denied", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    report = _run(online, clock, FakeHttp())
+
+    (finding,) = [f for f in report.findings if f.rule_id == "folder-not-readable"]
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+    assert [loc.path for loc in finding.locations] == ["locked"]
+
+
+def test_a_member_beside_the_root_looks_up_its_siblings_itself(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # Installing in packages/api does not find app/ as its root, so lib-web comes from the registry.
+    _write(online.target, "app/package.json", json.dumps({"workspaces": ["../packages/*"]}))
+    _write(
+        online.target,
+        "packages/api/package.json",
+        json.dumps({"name": "lib-api", "dependencies": {"lib-web": "1"}}),
+    )
+    _write(online.target, "packages/web/package.json", json.dumps({"name": "lib-web"}))
+    http = FakeHttp({f"{NPM}lib-web": 404})
+
+    assert _status(_run(online, clock, http), "lib-web") is FindingStatus.NEEDS_REVIEW
+
+
+@pytest.mark.parametrize(
+    "exclusion",
+    [
+        "!packages/!(keep)",
+        "!packages/+(a|b)",
+        "!packages/x/../y",
+        "!packages/" + "{a,b}" * 10,
+        "!packages/@(keep,other|keep)",  # kept as written
+        "!packages/@(x|@(keep))",  # nested
+        "!packages/{0..9}",  # a range
+        "!packages/[^x]*",  # a class
+        "!packages/k\\eep",  # an escape
+    ],
+)
+def test_an_exclusion_that_cannot_be_read_exactly_makes_no_member(
+    online: RunConfig, clock: Iterator[datetime], exclusion: str
+) -> None:
+    _write(
+        online.target,
+        "package.json",
+        json.dumps({"workspaces": ["packages/*", exclusion], "dependencies": {"lib-keep": "1"}}),
+    )
+    _write(online.target, "packages/keep/package.json", json.dumps({"name": "lib-keep"}))
+    http = FakeHttp({f"{NPM}lib-keep": 404})
+
+    assert _status(_run(online, clock, http), "lib-keep") is FindingStatus.NEEDS_REVIEW
+
+
+def test_extglob_alternatives_with_commas_are_kept_as_written() -> None:
+    from assayly.packs.app._deps_reading import _braces
+
+    assert _braces("@(a,b|c)") == ["@(a,b|c)"]
+
+
+def test_uv_member_patterns_have_no_braces_or_extglobs(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        online.target,
+        "pyproject.toml",
+        '[project]\nname = "root"\ndependencies = ["member-a"]\n'
+        '[tool.uv.workspace]\nmembers = ["pkgs/{a,b}", "pkgs/@(a|b)"]\n',
+    )
+    _write(online.target, "pkgs/a/pyproject.toml", '[project]\nname = "member-a"\n')
+    http = FakeHttp({f"{PYPI}member-a/json": 404})
+
+    # uv would not match these patterns, so member-a is not a workspace member: looked up.
+    assert _status(_run(online, clock, http), "member-a") is FindingStatus.NEEDS_REVIEW
+
+
+def test_an_include_is_mapped_to_its_spelling_on_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from assayly.packs.app import _deps_reading
+
+    real_listdir = os.listdir
+    monkeypatch.setattr(
+        os,
+        "listdir",
+        lambda path: ["base.txt"] if Path(path) == tmp_path else real_listdir(path),
+    )
+    assert _deps_reading._on_disk(tmp_path, tmp_path / "Base.txt") == tmp_path / "base.txt"
+    assert _deps_reading._on_disk(tmp_path, tmp_path / "base.txt") == tmp_path / "base.txt"
+
+
+@pytest.mark.parametrize(
+    "pattern", ["packages/+(keep|other)", "packages/*(keep)", "packages/?(keep)"]
+)
+def test_member_patterns_with_extglobs_find_their_members(
+    online: RunConfig, clock: Iterator[datetime], pattern: str
+) -> None:
+    _write(
+        online.target,
+        "package.json",
+        json.dumps({"workspaces": [pattern], "dependencies": {"lib-keep": "1"}}),
+    )
+    _write(online.target, "packages/keep/package.json", json.dumps({"name": "lib-keep"}))
+    http = FakeHttp({f"{NPM}lib-keep": 404})
+
+    assert _status(_run(online, clock, http), "lib-keep") is None
+
+
+@pytest.mark.parametrize(
+    ("member", "exclusion", "folder"),
+    [
+        ("packages/.keep", "!packages/{.keep,tmp}", "packages/.keep"),
+        ("packages/*", "!Packages/Keep", "packages/keep"),
+        ("packages/.keep", "!packages/*", "packages/.keep"),
+        ("packages/.keep", "!**", "packages/.keep"),
+        ("packages/*", "!packages/{keep,x/y}", "packages/keep"),
+    ],
+)
+def test_exclusions_are_read_as_widely_as_npm_reads_them(
+    online: RunConfig, clock: Iterator[datetime], member: str, exclusion: str, folder: str
+) -> None:
+    _write(
+        online.target,
+        "package.json",
+        json.dumps({"workspaces": [member, exclusion], "dependencies": {"lib-keep": "1"}}),
+    )
+    _write(online.target, f"{folder}/package.json", json.dumps({"name": "lib-keep"}))
+    http = FakeHttp({f"{NPM}lib-keep": 404})
+
+    assert _status(_run(online, clock, http), "lib-keep") is FindingStatus.NEEDS_REVIEW
+
+
+@pytest.mark.parametrize("pattern", ["packages/[^k]*", "/packages/*", "packages/*(a,b|c)"])
+def test_member_patterns_npm_reads_otherwise_link_nothing(
+    online: RunConfig, clock: Iterator[datetime], pattern: str
+) -> None:
+    _write(
+        online.target,
+        "package.json",
+        json.dumps({"workspaces": [pattern], "dependencies": {"lib-keep": "1"}}),
+    )
+    _write(online.target, "packages/keep/package.json", json.dumps({"name": "lib-keep"}))
+    http = FakeHttp({f"{NPM}lib-keep": 404})
+
+    assert _status(_run(online, clock, http), "lib-keep") is FindingStatus.NEEDS_REVIEW
+
+
+def test_uv_exclusions_with_wildcards_make_no_member(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # uv's exclusion "libs/*" also covers libs/a/b: its "*" crosses "/" there.
+    _write(
+        online.target,
+        "pyproject.toml",
+        '[project]\nname = "root"\ndependencies = ["member-b"]\n'
+        '[tool.uv.workspace]\nmembers = ["libs/*/*"]\nexclude = ["libs/*"]\n',
+    )
+    _write(online.target, "libs/a/b/pyproject.toml", '[project]\nname = "member-b"\n')
+    http = FakeHttp({f"{PYPI}member-b/json": 404})
+
+    assert _status(_run(online, clock, http), "member-b") is FindingStatus.NEEDS_REVIEW
