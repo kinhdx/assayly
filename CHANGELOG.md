@@ -5,6 +5,11 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-04
+
+First release: the v0.1 roadmap (core, app and AI-system packs, proof tests, reports, demo and
+benchmark).
+
 ### Added
 - Project skeleton: package, CLI (`--version`, `doctor`), tests, lint, type checks, CI, Docker image.
 - ADR 0001: architecture boundaries and the path to a hosted service.
@@ -147,3 +152,6 @@ versioning: [SemVer](https://semver.org/).
   `NAME=value` prefixes in one command; line lookups are now bounded per file. Credentials in a
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
+
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kinhdx/assayly/releases/tag/v0.1.0

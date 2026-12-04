@@ -1,6 +1,6 @@
 [project]
 name = "assayly"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Evidence-first audits for AI systems and AI-built software: every finding comes with reproducible proof."
 readme = "README.md"
 license = "Apache-2.0"
@@ -9,7 +9,7 @@ requires-python = ">=3.11"
 authors = [{ name = "kinhdx" }]
 keywords = ["audit", "ai", "llm", "agents", "mcp", "security", "sarif", "testing"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

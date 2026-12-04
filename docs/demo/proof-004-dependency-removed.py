@@ -156,7 +156,7 @@ _NPM_NOT_REGISTRY = re.compile(
     re.IGNORECASE,
 )
 _BRACES = re.compile(r"\{([^{}]*)\}")
-_EXTGLOB_ONE = re.compile(r"@\(([^()|]*\|[^()]*)\)")
+_EXTGLOB = re.compile(r"([@+?*])\(([^()]*)\)")
 _PY_NAME = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
 # PEP 508 direct reference: "name @ url", also written "name@ url" or "name[extra] @url".
 _PY_DIRECT = re.compile(r"^\s*[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?@")
@@ -275,79 +275,150 @@ def _npm_workspace_patterns(data: dict[str, Any]) -> list[str]:
     return [str(p) for p in _strings(spec)]
 
 
-Workspace = tuple[Path, list[str], set[str]]  # root folder, member patterns, member names
+# Root folder, member patterns, member names, and whether the patterns are npm globs (braces and
+# extglobs) or uv globs (neither).
+Workspace = tuple[Path, list[str], set[str], bool]
 
 
 def _workspaces(
-    declared: list[tuple[Path, list[str]]], projects: list[tuple[Path, str]]
+    declared: list[tuple[Path, list[str]]], projects: list[tuple[Path, str]], npm: bool = True
 ) -> list[Workspace]:
     """Each declared workspace with the names of the projects that are its members."""
     return [
-        (root, patterns, {name for folder, name in projects if _member(folder, root, patterns)})
+        (
+            root,
+            patterns,
+            {name for folder, name in projects if _member(folder, root, patterns, npm)},
+            npm,
+        )
         for root, patterns in declared
         if patterns
     ]
 
 
 def _linked(folder: Path, workspaces: list[Workspace]) -> set[str]:
-    """Names a project in ``folder`` resolves inside its own workspace (as root or member)."""
+    """Names a project in ``folder`` resolves inside its own workspace (as root or member).
+
+    A member reached through ".." is linked when installing from the root, but an install in the
+    member's own folder does not find that root (npm looks for it in parent folders), so it
+    resolves nothing locally and its lookups still run.
+    """
     names: set[str] = set()
-    for root, patterns, members in workspaces:
-        if folder == root or _member(folder, root, patterns):
+    for root, patterns, members, npm in workspaces:
+        if folder == root or (root in folder.parents and _member(folder, root, patterns, npm)):
             names |= members
     return names
 
 
-def _member(folder: Path, root: Path, patterns: list[str]) -> bool:
-    """Whether ``folder`` matches the workspace ``patterns`` of ``root`` ("!" excludes)."""
-    try:
-        parts = folder.relative_to(root).parts
-    except ValueError:
-        return False
+# Extglobs whose match we approximate: fine for a member pattern (fewer members), wrong for an
+# exclusion (fewer exclusions would mean more members).
+_APPROXIMATE = re.compile(r"[!+*]\(")
+# Any extglob opening still there after expansion.
+_EXTGLOB_LEFT = re.compile(r"[@!+?*]\(")
+# npm exclusion syntax fnmatch reads differently: classes, escapes, ranges such as {1..3}.
+_NPM_INEXACT = re.compile(r"[\[\\]|\.\.")
+# uv exclusions: wildcards there cross "/" and enter dot folders, unlike in member patterns.
+_UV_INEXACT = re.compile(r"[*?\[\\]")
+
+
+def _member(folder: Path, root: Path, patterns: list[str], npm: bool = True) -> bool:
+    """Whether ``folder`` matches the workspace ``patterns`` of ``root`` ("!" excludes).
+
+    A pattern may start with ".." steps ("../packages/*"), which npm resolves from the root. Every
+    shortcut here matches less than the package manager, which for a member pattern means fewer
+    members (more lookups): a member pattern is matched as far as it is read, and skipped when it
+    is not. An exclusion that cannot be read exactly makes the folder no member at all, and
+    exclusions ignore case (npm ignores it on macOS and Windows), for the same reason.
+    """
     included = excluded = False
     for pattern in patterns:
         negated = pattern.startswith("!")
-        segments = [s for s in pattern.lstrip("!").strip("/").split("/") if s not in ("", ".")]
-        if _glob(list(parts), segments):
+        body = pattern.lstrip("!")
+        segments = [s for s in body.strip("/").split("/") if s not in ("", ".")]
+        base = root
+        while segments and segments[0] == "..":
+            base, segments = base.parent, segments[1:]
+        if negated:
+            if ".." in segments or not all(_exact(s, npm) for s in segments):
+                return False
+        elif body.startswith("/") or not all(_readable(s, npm) for s in segments):
+            continue  # e.g. an absolute pattern links nothing inside the project
+        try:
+            parts = folder.relative_to(base).parts
+        except ValueError:
+            continue
+        if _glob(list(parts), segments, npm, fold=negated):
             excluded, included = (True, included) if negated else (excluded, True)
     return included and not excluded
 
 
-def _glob(parts: list[str], segments: list[str]) -> bool:
+def _readable(segment: str, npm: bool) -> bool:
+    """Whether the segment is read as the package manager reads it, or as a part of that: no
+    escape, no extglob left as written (nested, or holding commas or braces), no limit reached."""
+    if "\\" in segment or "[[:" in segment:  # escapes, POSIX classes
+        return False
+    if not npm:
+        return True  # uv globs have no braces or extglobs: the segment is read literally
+    return (
+        not _EXTGLOB_LEFT.search(_EXTGLOB.sub(_extglob, segment)) and _braces(segment) is not None
+    )
+
+
+def _exact(segment: str, npm: bool) -> bool:
+    """Whether an exclusion segment is read exactly as the package manager reads it."""
+    if not npm:
+        return not _UV_INEXACT.search(segment)
+    return (
+        _readable(segment, npm)
+        and not _APPROXIMATE.search(segment)
+        and not _NPM_INEXACT.search(segment)
+        and segment.count("{") == segment.count("}")  # else braces held a "/"
+    )
+
+
+def _glob(parts: list[str], segments: list[str], npm: bool = True, fold: bool = False) -> bool:
     """Path segments against glob segments, where "**" matches any number of segments.
 
     Dynamic programming over (segment, part) pairs: patterns come from the audited files, so a
-    run of "**" must not make the match exponential.
+    run of "**" must not make the match exponential. ``fold`` (exclusions) ignores case and
+    lets wildcards enter dot folders, as npm reads its exclusions.
     """
+    if fold:
+        parts = [part.casefold() for part in parts]
     # matched[j]: the segments seen so far match parts[:j].
     matched = [True] + [False] * len(parts)
     for segment in segments:
-        # As node-glob and uv: wildcards do not enter folders whose name starts with a dot.
+        # As node-glob and uv members: wildcards do not enter folders whose name starts with a dot.
         if segment == "**":
             for j in range(1, len(parts) + 1):
-                matched[j] = matched[j] or (matched[j - 1] and not parts[j - 1].startswith("."))
+                matched[j] = matched[j] or (
+                    matched[j - 1] and (fold or not parts[j - 1].startswith("."))
+                )
         else:
-            hidden = not segment.startswith(".")
+            choices = (_braces(segment) or [segment]) if npm else [segment]
+            if npm:  # minimatch negates a class with "^" as with "!"
+                choices = [choice.replace("[^", "[!") for choice in choices]
+            if fold:
+                choices = [choice.casefold() for choice in choices]
             matched = [False] + [
                 matched[j]
-                and any(fnmatchcase(parts[j], choice) for choice in _braces(segment))
-                and not (hidden and parts[j].startswith("."))
+                and any(
+                    fnmatchcase(parts[j], choice)
+                    and (fold or choice.startswith(".") or not parts[j].startswith("."))
+                    for choice in choices
+                )
                 for j in range(len(parts))
             ]
     return matched[-1]
 
 
-def _braces(segment: str, limit: int = 64) -> list[str]:
+def _braces(segment: str, limit: int = 64) -> list[str] | None:
     """A glob segment with its {a,b} alternatives expanded, as npm's workspace globs do.
 
-    At most ``limit`` results (the pattern comes from the audited files); past it, the segment is
-    kept literally, which only means fewer members (more lookups, never fewer).
+    None past ``limit`` results (the pattern comes from the audited files): a member pattern is
+    then kept literally, which only means fewer members, and an exclusion counts as unreadable.
     """
-    # npm's extglob "@(a|b)" (exactly one of) is the same set as "{a,b}".
-    results, pending = (
-        [],
-        [_EXTGLOB_ONE.sub(lambda m: "{" + m.group(1).replace("|", ",") + "}", segment)],
-    )
+    results, pending = [], [_EXTGLOB.sub(_extglob, segment)]
     while pending:
         item = pending.pop()
         found = next((m for m in _BRACES.finditer(item) if "," in m.group(1)), None)
@@ -357,8 +428,24 @@ def _braces(segment: str, limit: int = 64) -> list[str]:
             head, tail = item[: found.start()], item[found.end() :]
             pending += [head + choice + tail for choice in found.group(1).split(",")]
         if len(results) + len(pending) > limit:
-            return [segment]
+            return None
     return results
+
+
+def _extglob(match: re.Match[str]) -> str:
+    """An npm extglob as braces: "@(a|b)" one of, "?(a|b)" none or one of.
+
+    "+(a|b)" (one or more) and "*(a|b)" (any number) also match repetitions such as "aa"; those
+    are left out, which only means fewer members. "!(a|b)" is not expanded: read as "*" it would
+    make every folder a member. Alternatives holding braces or commas are kept as written, since
+    expanding them as braces would split them.
+    """
+    kind, choices = match.group(1), match.group(2).split("|")
+    if any(set(choice) & set(",{}") for choice in choices):
+        return match.group(0)
+    if kind in "?*":
+        choices = ["", *choices]
+    return choices[0] if len(choices) == 1 else "{" + ",".join(choices) + "}"
 
 
 def _npm_private_registry(config: str) -> bool:
@@ -421,6 +508,7 @@ def _python(target: Path, problems: list[str]) -> Iterator[Declaration]:
     workspaces = _workspaces(
         declared,
         [(path.parent, name) for path, _, data in projects if (name := _project_name(data))],
+        npm=False,
     )
 
     def settle(decl: Declaration, exempt: set[str]) -> Declaration | None:
@@ -476,6 +564,7 @@ def _requirement_files(target: Path) -> dict[Path, bool]:
     ]
     children: dict[Path, set[Path]] = {}
     own_index: dict[Path, bool] = {}
+    spelled: dict[Path, Path] = {}  # include as written -> as the file system stores it
     queue = list(roots)
     while queue:
         current = queue.pop()
@@ -489,6 +578,9 @@ def _requirement_files(target: Path) -> dict[Path, bool]:
                 # Only files the walk would accept (inside the target, no links) are followed.
                 child = Path(os.path.normpath(current.parent / m.group(1)))
                 if walkable(target, child):
+                    if child not in spelled:
+                        spelled[child] = _on_disk(target, child)
+                    child = spelled[child]
                     children[current].add(child)
                     queue.append(child)
 
@@ -503,6 +595,27 @@ def _requirement_files(target: Path) -> dict[Path, bool]:
         if any(own_index[node] for node in installed):
             private.update(dict.fromkeys(installed, True))
     return private
+
+
+def _on_disk(target: Path, path: Path) -> Path:
+    """An existing ``path`` spelled as the file system stores it.
+
+    On a case-insensitive system "-r Base.txt" opens base.txt; without this the file would be
+    read twice under two names, and an index option seen through one name would miss the other.
+    """
+    current = target
+    for part in path.relative_to(target).parts:
+        try:
+            names = os.listdir(current)
+        except OSError:
+            return path
+        if part not in names:
+            same = [n for n in names if n.casefold() == part.casefold()]
+            if len(same) != 1:
+                return path
+            part = same[0]
+        current = current / part
+    return current
 
 
 def _logical_lines(text: str) -> list[tuple[int, str]]:

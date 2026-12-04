@@ -1,6 +1,6 @@
 # Benchmark: Assayly on the demo project
 
-Assayly 0.1.0.dev0, network allowed, Python 3.12.16 on Linux x86_64, run `20261203T154604Z-823a6102`.
+Assayly 0.1.0, network allowed, Python 3.12.16 on Linux x86_64, run `20261204T000906Z-f2716d6f`.
 
 | Measure | Result |
 |---|---|
@@ -13,7 +13,7 @@ Assayly 0.1.0.dev0, network allowed, Python 3.12.16 on Linux x86_64, run `202612
 | Proof tests verified fixed (`assayly verify`) | 11 of 11 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 13 |
-| Audit time | 11.64 s |
+| Audit time | 11.45 s |
 
 ## Per check
 
@@ -23,10 +23,10 @@ Assayly 0.1.0.dev0, network allowed, Python 3.12.16 on Linux x86_64, run `202612
 | ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.0 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.31 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 2 | 2 | 0 | 0.47 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 2.13 |
-| app.semgrep | failed | semgrep 1.187.0 | 11 | 11 | 0 | 3.84 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.33 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 2 | 2 | 0 | 0.5 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 0.94 |
+| app.semgrep | failed | semgrep 1.187.0 | 11 | 11 | 0 | 4.47 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 
 ## Live-data findings, demo and fixed tree (packages not planted; one line per package and version, which may have several advisories)

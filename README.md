@@ -12,8 +12,8 @@ Assayly reviews two kinds of targets:
 Every finding carries reproducible evidence, and where possible a generated test that fails until the issue
 is fixed.
 
-> Status: pre-alpha. All v0.1 phases are in place: core, app and AI-system check packs, proof tests,
-> reports, and a benchmarked demo. See [roadmap](#roadmap) and the [benchmark](docs/benchmark.md).
+> Status: alpha (0.1.0). All v0.1 phases are in place: core, app and AI-system check packs, proof
+> tests, reports, and a benchmarked demo. See [roadmap](#roadmap) and the [benchmark](docs/benchmark.md).
 
 ## Principles
 
@@ -34,6 +34,31 @@ is fixed.
 - Measured on a demo project with known defects: [docs/benchmark.md](docs/benchmark.md), with the
   published audit in [docs/demo](docs/demo/). Each pack's documentation lists its own limits.
 
+## Install
+
+Python 3.11 or later, from a release tag of this repository:
+
+```bash
+pip install "git+https://github.com/kinhdx/assayly@v0.1.0"
+assayly --version
+assayly doctor          # shows which optional analysers are installed
+```
+
+Or as a container, which reads the target from a mounted folder and runs as a non-root user (uid
+10001 unless `--user` says otherwise; outputs are readable by their owner only). The image holds
+Assayly only: checks that need Semgrep, gitleaks or osv-scanner are skipped, and say so in the
+report.
+
+```bash
+docker build -t assayly "https://github.com/kinhdx/assayly.git#v0.1.0"
+mkdir -p runs
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/my-app:/target:ro" -v "$PWD/runs:/out" \
+  assayly run /target --out /out
+```
+
+Optional external analysers, used when present on `PATH`: Semgrep, gitleaks, osv-scanner, promptfoo
+(the versions tested in CI are pinned in `.github/workflows/ci.yml`).
+
 ## Install (development)
 
 ```bash
@@ -43,6 +68,8 @@ uv run assayly doctor   # shows which optional analysers are installed
 ```
 
 ## Usage
+
+Installed with pip or as a container, drop the `uv run` prefix.
 
 ```bash
 uv run assayly run path/to/target                 # writes runs/<tenant>/<run-id>/findings.{json,sarif}, report.{md,html}
@@ -60,8 +87,6 @@ config file. Keep the output directory outside the target, or later runs will an
 
 In SARIF, findings without evidence are emitted as `kind: review` / `level: none` under a separate
 `<rule>/needs-review` rule with no `security-severity`; evidence snippets stay in `findings.json` only.
-
-Optional external analysers, used when present: Semgrep, gitleaks, osv-scanner, promptfoo.
 
 ### Reports
 

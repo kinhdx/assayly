@@ -50,7 +50,7 @@ uv run python scripts/benchmark.py --out bench --network  # also app.osv and app
 
 ## Results
 
-From the CI `tools` job, [run 47142117339](https://github.com/kinhdx/assayly/actions/runs/47142117339) (Linux, Python 3.12, Semgrep 1.187.0, gitleaks
+From the CI `tools` job, [run 47233471568](https://github.com/kinhdx/assayly/actions/runs/47233471568) (Linux, Python 3.12, Semgrep 1.187.0, gitleaks
 8.30.1, osv-scanner 2.7.1). The full outputs are in [docs/demo](demo/).
 
 With network access (every check except `ai.promptfoo`):
@@ -66,7 +66,7 @@ With network access (every check except `ai.promptfoo`):
 | Proof tests verified fixed (`assayly verify`) | 11 of 11 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 13 |
-| Audit time | 11.64 s |
+| Audit time | 11.45 s |
 
 | Check | Outcome | Tools | Planted | Found | False positives | Seconds |
 |---|---|---|---|---|---|---|
@@ -74,10 +74,10 @@ With network access (every check except `ai.promptfoo`):
 | ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.0 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.31 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 2 | 2 | 0 | 0.47 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 2.13 |
-| app.semgrep | failed | semgrep 1.187.0 | 11 | 11 | 0 | 3.84 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.33 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 2 | 2 | 0 | 0.5 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 0.94 |
+| app.semgrep | failed | semgrep 1.187.0 | 11 | 11 | 0 | 4.47 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 
 With local files and analysers only (`app.osv` and `app.deps-exist` do not run):
@@ -93,7 +93,7 @@ With local files and analysers only (`app.osv` and `app.deps-exist` do not run):
 | Proof tests verified fixed (`assayly verify`) | 5 of 5 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 0 |
-| Audit time | 6.17 s |
+| Audit time | 7.0 s |
 
 The live-data findings of the network run are vulnerable transitive dependencies that osv-scanner
 resolves for the fixed tree's `requirements.txt` (anyio, certifi, idna, starlette, tqdm): real

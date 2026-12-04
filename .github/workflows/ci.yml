@@ -32,6 +32,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t assayly:ci .
       - run: docker run --rm assayly:ci --version
+      # End to end in the image: audit the demo from a read-only mount and check the outputs.
+      - name: Audit the demo in the container
+        run: |
+          mkdir out
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/demo/app:/target:ro" -v "$PWD/out:/out" assayly:ci run /target --out /out
+          run_dir=$(dirname "$(find out -name findings.json)")
+          for f in findings.json findings.sarif report.md report.html report-profile.json; do
+            test -s "$run_dir/$f"
+          done
+          if grep -q '"outcome": "error"' "$run_dir/findings.json"; then exit 1; fi
+          grep -q '"status": "confirmed"' "$run_dir/findings.json"
 
   tools:
     # Runs the tests marked `tools` against pinned, checksum-verified releases of the analysers.
