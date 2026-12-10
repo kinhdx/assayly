@@ -6,6 +6,7 @@ CI action or worker can call the same functions without going through a shell.
 
 import os
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -13,7 +14,7 @@ from typing import Annotated
 import typer
 
 from assayly import __version__
-from assayly.models import Report, Severity
+from assayly.models import Finding, Report, Severity
 
 app = typer.Typer(
     name="assayly",
@@ -115,6 +116,15 @@ def run(
             case_sensitive=False,
         ),
     ] = None,
+    baseline: Annotated[
+        Path | None,
+        typer.Option(
+            "--baseline",
+            exists=True,
+            dir_okay=False,
+            help="findings.json of an earlier run: --fail-on counts only findings not in it.",
+        ),
+    ] = None,
 ) -> None:
     """Audit TARGET and write findings.json, findings.sarif, report.md and report.html to a new
     run directory."""
@@ -150,6 +160,7 @@ def run(
     except (ConfigError, ProfileError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from exc
+    known = _baseline(baseline, fail_on) if baseline else None
 
     discovery = discover_checks()
     storage = LocalStorage(run_config.output_dir)
@@ -178,7 +189,7 @@ def run(
     if fail_on is not None:
         missing = sorted(set(run_config.enabled_checks or ()) - set(discovery.checks))
         problems = [*discovery.errors, *(f"requested check {c} is not installed" for c in missing)]
-        reasons = gate_failures(report, fail_on, problems)
+        reasons = gate_failures(report, fail_on, problems, known)
         for reason in reasons:
             typer.echo(f"fail: {reason}", err=True)
         if reasons:
@@ -187,25 +198,42 @@ def run(
         raise typer.Exit(1)
 
 
-def gate_failures(report: Report, threshold: Severity, problems: Sequence[str] = ()) -> list[str]:
+def gate_failures(
+    report: Report,
+    threshold: Severity,
+    problems: Sequence[str] = (),
+    known: AbstractSet[str] | None = None,
+) -> list[str]:
     """Why a run fails ``--fail-on``: confirmed findings at or above the threshold, check errors.
+
+    With a baseline (``known``, its fingerprints, possibly none), findings in it do not count and
+    the others are listed as new; check errors always count.
 
     A check that errored, failed to load, or was requested but is not installed may have missed
     findings (``problems`` carries the last two), so a gate that ignored it would pass blind.
     Skipped checks (tool missing, network not allowed) are reported in the run but do not fail it.
     """
+    from assayly.fingerprints import fingerprints
     from assayly.models import CheckOutcome, FindingStatus
 
-    blocking = [
+    prints = fingerprints(report.findings)
+    at_or_above = [
         f
         for f in report.findings
         if f.status is FindingStatus.CONFIRMED and f.severity.rank >= threshold.rank
     ]
+    blocking = [f for f in at_or_above if known is None or prints[f.id] not in known]
     reasons = []
     if blocking:
+        in_baseline = len(at_or_above) - len(blocking)
         reasons.append(
             f"{len(blocking)} confirmed finding(s) at severity {threshold.value} or above"
+            + (f", not counting {in_baseline} in the baseline" if in_baseline else "")
         )
+        if known is not None:  # a baseline, even an empty one: say which findings are new
+            reasons += [f"new: {_where(f)} {f.title}" for f in blocking[:10]]
+            if len(blocking) > 10:
+                reasons.append(f"new: and {len(blocking) - 10} more")
     reasons.extend(
         f"check {c.check_id} errored" for c in report.run.checks if c.outcome is CheckOutcome.ERROR
     )
@@ -423,3 +451,28 @@ def schema(
 
     for path in write_schemas(out):
         typer.echo(f"wrote {path}")
+
+
+def _baseline(path: Path, fail_on: Severity | None) -> frozenset[str]:
+    """Fingerprints of the findings in a baseline findings.json, read before any check runs."""
+    from pydantic import ValidationError
+
+    from assayly.fingerprints import fingerprints
+
+    if fail_on is None:
+        typer.echo("error: --baseline only applies with --fail-on", err=True)
+        raise typer.Exit(2)
+    try:
+        document = Report.model_validate_json(path.resolve().read_bytes())
+    except (OSError, ValidationError) as exc:
+        typer.echo(f"error: cannot read baseline {path} ({type(exc).__name__})", err=True)
+        raise typer.Exit(2) from None
+    return frozenset(fingerprints(document.findings).values())
+
+
+def _where(finding: Finding) -> str:
+    located = finding.locations or [e.location for e in finding.evidence if e.location]
+    if not located:
+        return "(no location)"
+    first = located[0]
+    return first.path + (f":{first.start_line}" if first.start_line else "")

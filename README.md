@@ -87,6 +87,11 @@ config file. Keep the output directory outside the target, or later runs will an
 
 In SARIF, findings without evidence are emitted as `kind: review` / `level: none` under a separate
 `<rule>/needs-review` rule with no `security-severity`; evidence snippets stay in `findings.json` only.
+Each result carries a fingerprint (`partialFingerprints`, key `assaylyFinding/v1`) built from the check,
+rule, severity, path and what the finding says; line numbers are left out when there is a snippet,
+so moved code keeps its fingerprint. GitHub code scanning tracks alerts with its own
+`primaryLocationLineHash`, which its `upload-sarif` action adds; the Assayly fingerprint is the one
+`--baseline` uses.
 
 ### Reports
 
@@ -113,6 +118,16 @@ see [docs/proof-tests.md](docs/proof-tests.md).
 when a confirmed finding has that severity or higher, or when a check errors, fails to load or was
 requested with `--check` but is not installed (any of these may have missed findings). Findings that need review and skipped checks never fail the run. Exit code 2 means
 an invalid configuration; no audit runs then. Otherwise output files are written before the gate decides.
+
+`--baseline <findings.json>` (with `--fail-on`) counts only findings that are not in an earlier run, by
+the same fingerprint as SARIF: adopt the gate on existing code, keep the first run's `findings.json`,
+and fail on what a change adds; the new findings are listed. Check errors still fail the run. When
+in doubt a finding counts as new. A finding without a code snippet (secrets, whose values are never
+kept; vulnerable or missing dependencies; tables without row level security) includes its line, so
+it reads as new when lines above it change, as lockfiles often do; a finding whose severity or
+message changes (new advisory data) reads as new too. The reverse is a known limit: two secrets of
+one rule in one file differ only by their line, so a new secret that lands on the line of a removed
+one reads as known.
 
 ### Built-in app pack
 

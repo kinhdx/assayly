@@ -5,6 +5,13 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- SARIF results carry a fingerprint (`partialFingerprints`, key `assaylyFinding/v1`) built from
+  the check, rule, severity, path and what the finding says; findings with a code snippet keep it
+  when code moves, the others include their line. Limits: see the README's CI gating section.
+- `assayly run --baseline <findings.json>`: with `--fail-on`, only findings whose fingerprint is not
+  in the earlier run fail the gate, and they are listed (check errors still fail it).
+
 ## [0.1.0] - 2026-12-04
 
 First release: the v0.1 roadmap (core, app and AI-system packs, proof tests, reports, demo and

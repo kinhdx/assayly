@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import quote
 
+from assayly.fingerprints import FINGERPRINT_KEY, fingerprints
 from assayly.models import (
     REVIEW_RULE_SUFFIX,
     Finding,
@@ -99,7 +100,11 @@ def to_sarif(report: Report) -> dict[str, Any]:
         by_tool.setdefault((finding.tool.name, finding.tool.version), []).append(finding)
     if not by_tool:
         by_tool[("assayly", report.run.assayly_version)] = []
-    runs = [_sarif_run(report, name, version, items) for (name, version), items in by_tool.items()]
+    prints = fingerprints(report.findings)
+    runs = [
+        _sarif_run(report, name, version, items, prints)
+        for (name, version), items in by_tool.items()
+    ]
     return {"$schema": SARIF_SCHEMA_URI, "version": SARIF_VERSION, "runs": runs}
 
 
@@ -110,7 +115,9 @@ def sarif_rule_id(finding: Finding) -> str:
     return f"{finding.rule_id}{REVIEW_RULE_SUFFIX}"
 
 
-def _sarif_run(report: Report, tool: str, version: str, findings: list[Finding]) -> dict[str, Any]:
+def _sarif_run(
+    report: Report, tool: str, version: str, findings: list[Finding], prints: dict[str, str]
+) -> dict[str, Any]:
     proofs = {test.finding_id: test for test in report.proof_tests}
     rule_index: dict[str, int] = {}
     rules: list[dict[str, Any]] = []
@@ -133,7 +140,9 @@ def _sarif_run(report: Report, tool: str, version: str, findings: list[Finding])
         "originalUriBaseIds": {
             "TARGETROOT": {"description": {"text": "Root of the audited target."}}
         },
-        "results": [_sarif_result(f, rule_index[sarif_rule_id(f)], proofs) for f in findings],
+        "results": [
+            _sarif_result(f, rule_index[sarif_rule_id(f)], proofs, prints[f.id]) for f in findings
+        ],
         "properties": {"tenantId": report.tenant_id, "runId": report.run_id},
     }
 
@@ -164,7 +173,7 @@ def _sarif_rule(finding: Finding, rule_id: str) -> dict[str, Any]:
 
 
 def _sarif_result(
-    finding: Finding, rule_index: int, proofs: dict[str, ProofTest]
+    finding: Finding, rule_index: int, proofs: dict[str, ProofTest], fingerprint: str
 ) -> dict[str, Any]:
     confirmed = finding.status is FindingStatus.CONFIRMED
     result: dict[str, Any] = {
@@ -173,6 +182,8 @@ def _sarif_result(
         "kind": "fail" if confirmed else "review",
         "level": _LEVELS[finding.severity] if confirmed else "none",
         "message": {"text": finding.message},
+        # The same across runs (see fingerprints.py for when lines count); --baseline uses it.
+        "partialFingerprints": {FINGERPRINT_KEY: fingerprint},
         "locations": [
             _sarif_location(loc.path, loc.start_line, loc.end_line)
             for loc in _result_locations(finding)
