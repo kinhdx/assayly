@@ -34,9 +34,11 @@ def fingerprints(findings: Sequence[Finding]) -> dict[str, str]:
     findings apart. Findings that still share all of this are numbered in the order of their
     lines.
 
-    Known limit: two findings without a snippet whose texts are the same (two secrets of one
-    gitleaks rule in one file) differ only by their line, so a new one that lands on the line of
-    a removed one reads as known.
+    Secret findings name the variable or key the value is assigned to when it can be read (never
+    the value), so a new secret under another name on the line of a removed one reads as new.
+    Known limit: two findings without a snippet whose texts are the same (a secret of the same
+    rule, file and name, or with no readable name) differ only by their line, so a new one that
+    lands on the line of a removed one reads as known.
     """
     groups: dict[str, list[tuple[int, str]]] = {}
     for finding in findings:

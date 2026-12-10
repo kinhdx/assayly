@@ -125,9 +125,11 @@ and fail on what a change adds; the new findings are listed. Check errors still 
 in doubt a finding counts as new. A finding without a code snippet (secrets, whose values are never
 kept; vulnerable or missing dependencies; tables without row level security) includes its line, so
 it reads as new when lines above it change, as lockfiles often do; a finding whose severity or
-message changes (new advisory data) reads as new too. The reverse is a known limit: two secrets of
-one rule in one file differ only by their line, so a new secret that lands on the line of a removed
-one reads as known.
+message changes (new advisory data) reads as new too. Secret findings name the variable or key the
+value is assigned to when it can be read (never the value), so a new secret under another name on
+the line of a removed one reads as new. The reverse is a known limit: a new secret of the same rule
+in the same file, on the line of a removed one and under the same name (or with no readable name),
+reads as known, since nothing that depends on a secret value is kept.
 
 ### Built-in app pack
 

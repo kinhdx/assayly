@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from assayly.config import RunConfig
-from assayly.models import CheckOutcome, FindingStatus, Severity
+from assayly.models import CheckOutcome, Finding, FindingStatus, Severity
 from assayly.orchestrator import run_audit
 from assayly.packs.app.gitleaks import GitleaksCheck
 from assayly.runner import LocalRunner, ProcessResult
@@ -171,6 +171,7 @@ def test_real_gitleaks_finds_the_secret_and_never_stores_it(
 
     [finding] = outcome.report.findings
     assert (finding.locations[0].path, finding.locations[0].start_line) == ("src/settings.js", 2)
+    assert " token at " in finding.evidence[0].description
     run_dir = config.output_dir / config.tenant_id / "run-1"
     for artifact in outcome.artifacts:
         assert token not in (run_dir / artifact).read_text(encoding="utf-8")
@@ -259,3 +260,210 @@ def test_symlinked_gitleaksignore_is_reported_without_reading_it(
 
     assert finding.status is FindingStatus.NEEDS_REVIEW
     assert "symlink" in finding.message
+
+
+@pytest.mark.parametrize(
+    ("before", "name"),
+    [
+        ("token = ", "token"),
+        ('  "apiKey": "', "apiKey"),
+        ("password => '", "password"),
+        ("export DB_PASSWORD=", "DB_PASSWORD"),
+        ('{"apiKey":"', "apiKey"),
+        ("db_password: ", "db_password"),
+        ("x" * 300 + " token = ", "token"),  # only the end of a long line is read
+        ("", None),  # the token alone
+        ("Bearer ", None),  # not an assignment
+        ("BASIC_AUTH=client_name:", None),  # an id:secret pair: the id is not a name
+        ('auth = "client_name:', None),  # the same, quoted
+        ("curl -u admin:", None),  # the same, on a command line
+        ("https://admin:", None),  # the user of a URL with credentials
+        ("Ab12Cd34Ef56Gh78Ij90: ", None),  # a token used as a key
+        ("tok_Ab12Cd34Ef56Gh78Ij90: ", None),  # the same, with a prefix
+        ("a=" + " " * 50_000 + "b ", None),  # long runs of blanks stay linear
+    ],
+)
+def test_only_the_name_before_a_value_is_read(before: str, name: str | None) -> None:
+    from assayly.packs.app._tools import assigned_name
+
+    found = assigned_name(before)
+    assert (found[0] if found else None) == name
+    if found:
+        assert before[found[1] :].startswith(found[0])
+
+
+def _scan_app(
+    config: RunConfig, clock: Iterator[datetime], content: bytes, *leaks: dict[str, Any]
+) -> list[Finding]:
+    app = config.target / "src" / "app.txt"
+    app.parent.mkdir(exist_ok=True)
+    app.write_bytes(content)
+    runner = _runner(stdout=json.dumps(list(leaks)))
+    return run_checks(config, clock, runner, GitleaksCheck()).findings
+
+
+def _at(
+    line: bytes, start: int, end: int, number: int = 2, shift: int | None = None
+) -> dict[str, int]:
+    """gitleaks' position of line[start:end]: 1-based byte columns, inclusive.
+
+    gitleaks 8.30 reports columns one more than the real ones on every line but the first.
+    """
+    shift = (1 if number > 1 else 0) if shift is None else shift
+    return {
+        "StartLine": number,
+        "EndLine": number,
+        "StartColumn": start + 1 + shift,
+        "EndColumn": end + shift,
+    }
+
+
+@pytest.mark.parametrize("shift", [None, 0])  # as gitleaks reports them, and exact
+def test_the_name_comes_from_the_match_or_the_text_before_the_token(
+    config: RunConfig, clock: Iterator[datetime], shift: int | None
+) -> None:
+    # A non-ASCII prefix (columns count bytes) and a lone carriage return (not a line break for
+    # gitleaks) before the line.
+    line = 'const é = 1; const githubToken = "TOKENVALUE";'.encode()
+    value = line.index(b"TOKENVALUE")
+    content = b"x = 1\r y = 2\n" + line + b"\n"
+    by_match = _leak(
+        Match='githubToken = "REDACTED"',
+        **_at(line, line.index(b"githubToken"), value + 11, shift=shift),
+    )
+    # Another rule matching the token alone.
+    alone = _leak(**_at(line, value, value + 10, shift=shift))
+
+    findings = _scan_app(config, clock, content, by_match, alone)
+
+    assert [" githubToken at src/app.txt:2 " in f.evidence[0].description for f in findings] == [
+        True,
+        True,
+    ]
+
+
+def test_a_name_that_may_be_part_of_a_secret_is_never_kept(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # Two secrets on one line, the first in the position of a name.
+    pair = b"client_secret_one: client_secret_two"
+    first = _leak(**{**_at(pair, 0, 17, number=1), "EndLine": 0})  # an end of 0 reads as line 1
+    second = _leak(**_at(pair, 19, 36, number=1))
+    # A tool that did not redact, with the value inside the name before it.
+    unredacted = b"abc123secret_x = abc123secret"
+    value = unredacted.rindex(b"abc123secret")
+    leaked = "abc123secret"
+    own = _leak(Match=leaked, Secret=leaked, **_at(unredacted, value, value + 12))
+
+    findings = _scan_app(config, clock, pair + b"\n" + unredacted + b"\n", first, second, own)
+
+    assert [f.evidence[0].description.split(" matched ")[1] for f in findings] == [
+        "at src/app.txt:1 (value redacted)",
+        "at src/app.txt:1 (value redacted)",
+        "at src/app.txt:2 (value redacted)",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("prefix", "name"),
+    [
+        ("é" * 600 + " token = ", "token"),  # over 1024 bytes before the value: cut, still read
+        ("x" * 100_001 + " token = ", None),  # longer than a gitleaks chunk: columns unreliable
+        ("KEY: ", "KEY"),  # the value starts with "=": the column one off never names it
+    ],
+)
+def test_names_from_long_lines_and_off_columns(
+    config: RunConfig, clock: Iterator[datetime], prefix: str, name: str | None
+) -> None:
+    value = "=TOKENVALUE" if prefix == "KEY: " else "TOKENVALUE"
+    line = (prefix + value).encode()
+    start = len(prefix.encode())
+    leak = _leak(**_at(line, start, start + len(value)))
+
+    [finding] = _scan_app(config, clock, b"x = 1\n" + line + b"\n", leak)
+
+    shown = finding.evidence[0].description.split(" matched ")[1]
+    assert shown.startswith(f"{name} at " if name else "at "), shown
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"StartLine": 1, "EndLine": 3, "StartColumn": 1, "EndColumn": 4},  # over several lines
+        {"StartLine": 2, "EndLine": 2, "StartColumn": None, "EndColumn": None},  # no extent
+        {"StartLine": None, "EndLine": None},  # somewhere in the file
+    ],
+)
+def test_a_secret_of_unknown_extent_on_the_line_drops_the_name(
+    config: RunConfig, clock: Iterator[datetime], other: dict[str, Any]
+) -> None:
+    line = b'token = "TOKENVALUE"'
+    value = line.index(b"TOKENVALUE")
+    leak = _leak(**_at(line, value, value + 10))
+
+    findings = _scan_app(config, clock, b"x = 1\n" + line + b"\n", leak, _leak(**other))
+
+    assert findings[0].evidence[0].description.split(" matched ")[1].startswith("at ")
+
+
+@pytest.mark.parametrize("match", ['x\ntoken = "REDACTED', '\ufffd token = "REDACTED'])
+def test_a_match_without_reliable_columns_names_nothing(
+    config: RunConfig, clock: Iterator[datetime], match: str
+) -> None:
+    line = b'token = "TOKENVALUE"'
+    leak = _leak(Match=match, **_at(line, 0, len(line) - 1))
+
+    [finding] = _scan_app(config, clock, b"x = 1\n" + line + b"\n", leak)
+
+    assert finding.evidence[0].description.split(" matched ")[1].startswith("at ")
+
+
+def test_a_match_with_undecodable_bytes_covers_all_of_it(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # gitleaks writes each undecodable byte as U+FFFD (three bytes in Python, one in the file),
+    # so the secret's start cannot be counted from the match: the whole match covers names.
+    line = b"\xff\xff\xff=sk k=TOKENVALUE"
+    other = _leak(Match="���=REDACTED", **_at(line, 0, 8))
+    value = line.index(b"TOKENVALUE")
+    leak = _leak(**_at(line, value, value + 10))
+
+    findings = _scan_app(config, clock, b"x = 1\n" + line + b"\n", other, leak)
+
+    assert all(" k at " not in f.evidence[0].description for f in findings)
+
+
+def test_a_redacted_literal_before_the_secret_never_names_it(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    line = b'mode = "REDACTED"; token = "TOKENVALUE"'
+    value = line.index(b"TOKENVALUE")
+    # The match holds the word before the redacted secret: neither may name it wrongly.
+    leak = _leak(
+        Match='REDACTED"; token = "REDACTED', **_at(line, line.index(b"REDACTED"), value + 10)
+    )
+
+    [finding] = _scan_app(config, clock, b"x = 1\n" + line + b"\n", leak)
+
+    assert " mode at " not in finding.evidence[0].description
+
+
+def test_two_secrets_in_one_file_are_told_apart_by_their_names(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    from assayly.fingerprints import fingerprints
+
+    def scan(line: bytes) -> tuple[str, str]:
+        value = line.index(b"TOKENVALUE")
+        other = _leak(Match="api_key = REDACTED", StartLine=5, EndLine=5)
+        leak = _leak(**_at(line, value, value + 10))
+        findings = _scan_app(config, clock, b"x = 1\n" + line + b"\n", leak, other)
+        return findings[0].evidence[0].description, fingerprints(findings)[findings[0].id]
+
+    old, old_print = scan(b'const apiKey = "TOKENVALUE";')
+    new, new_print = scan(b'const githubToken = "TOKENVALUE";')
+
+    assert " apiKey at src/app.txt:2 " in old
+    assert " githubToken at src/app.txt:2 " in new
+    # A new secret on the line of a removed one reads as new when its name differs.
+    assert new_print != old_print

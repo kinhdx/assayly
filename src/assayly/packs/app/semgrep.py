@@ -6,6 +6,10 @@ Rules carry their assayly meaning in ``metadata.assayly``:
 - ``status``: ``confirmed`` (a pattern that is present) or ``needs_review`` (for example a control
   that seems to be absent);
 - ``redact``: never store a snippet (the match may contain a credential);
+- ``name``: with ``redact``, the metavariable (for example ``$NAME``) that holds the variable
+  or key name, kept so that two matches in one file stay apart; a value is never named. Semgrep
+  reports bindings only inside the message, so such a rule ends its message with
+  ``[assayly-name: $NAME]`` (the same metavariable), which is removed from the reported message;
 - ``unless_file_matches``: drop the match when the file, with comments removed, shows the control.
   Controls tied to a particular app, router or route are expressed in the rule itself instead.
 """
@@ -24,6 +28,7 @@ from assayly.packs.app._tools import (
     VENDORED_DIRS,
     ToolError,
     cwe,
+    identifier,
     links_inside,
     load_json,
     location,
@@ -40,6 +45,7 @@ _TEST_PATH = re.compile(
     r"|(^|/)test_[^/]*\.py$|_test\.py$"
 )
 
+_NAME_MARKER = "[assayly-name: "
 _RULE_TIMEOUT_SECONDS = 30
 # Semgrep error types for a file it could not parse (e.g. "Syntax error", "Lexical error",
 # ["PartialParsing", ...]); the file is reported for review, not failed.
@@ -129,7 +135,8 @@ class SemgrepCheck(Check):
         if _control_present(rule, read(path), path.suffix.lower()):
             return None
         confirmed = rule.get("status") == "confirmed"
-        message = f"{extra.get('message') or rule['id']} ({where.path})"
+        text, bound = _split_name(extra.get("message"))
+        message = f"{text or rule['id']} ({where.path})"
         if confirmed and _TEST_PATH.search(where.path):
             confirmed = False
             message += " This is test code; confirm whether it ships."
@@ -137,9 +144,14 @@ class SemgrepCheck(Check):
         if confirmed:
             redact = bool(rule.get("redact"))
             snippet = None if redact else _snippet(path, start.get("offset"), end.get("offset"))
+            # Without a snippet, the name the rule's metadata points to (a metavariable holding a
+            # variable or key name, never a value) tells two matches in one file apart.
+            name = identifier(bound) if redact and rule.get("name") else None
             evidence.append(
                 ctx.evidence(
-                    f"Semgrep rule {rule['id']!r} matched at {where.path}:{where.start_line}"
+                    f"Semgrep rule {rule['id']!r} matched"
+                    + (f" {name}" if name else "")
+                    + f" at {where.path}:{where.start_line}"
                     + (" (snippet withheld)" if redact else ""),
                     location=where,
                     snippet=snippet,
@@ -272,3 +284,18 @@ def _snippet(path: Path, start: object, end: object) -> str | None:
         return None
     text = data[start:end].decode("utf-8", errors="replace").strip()
     return text[:_SNIPPET_CHARS] or None
+
+
+def _split_name(message: object) -> tuple[str, str | None]:
+    """The rule message without its name marker, and the text Semgrep bound in the marker.
+
+    Semgrep's JSON carries bound metavariables only interpolated into the message, so rules with
+    a ``name`` end their message with ``[assayly-name: $NAME]``. Everything after the marker comes
+    from the target, so it is always cut from the message and used only through ``identifier``.
+    """
+    if not isinstance(message, str):
+        return "", None
+    text, marker, bound = message.partition(_NAME_MARKER)
+    if not marker:
+        return message, None
+    return text.rstrip(), bound[:-1] if bound.endswith("]") else None

@@ -8,7 +8,11 @@ rules:
   - id: dotenv-client-exposed-secret
     languages: [generic]
     severity: ERROR
-    message: A credential-like environment variable has a public prefix and will be shipped to browsers.
+    # Semgrep reports bound metavariables only inside the message: assayly reads the name from the
+    # trailing marker and removes it (see metadata.assayly.name).
+    message: >-
+      A credential-like environment variable has a public prefix and will be shipped to browsers.
+      [assayly-name: $NAME]
     paths:
       include: [".env", ".env.*", "*.env"]
       exclude:
@@ -23,13 +27,14 @@ rules:
         severity: high
         status: confirmed
         redact: true
+        name: $NAME
       cwe: [CWE-200]
       owasp: ["A01:2021"]
       remediation: >-
         Rename the variable without the public prefix, read it only on the server, and rotate the
         value because it may already have been shipped to browsers.
     patterns:
-      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD)[ \t]*=(?=[ \t]*(?:"[^"]*[^"\s][^"]*"|'[^']*[^'\s][^']*'|`[^`]*[^`\s][^`]*`|[^\s#"'`]))
+      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?P<NAME>(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD))[ \t]*=(?=[ \t]*(?:"[^"]*[^"\s][^"]*"|'[^']*[^'\s][^']*'|`[^`]*[^`\s][^`]*`|[^\s#"'`]))
       # A line inside another variable's quoted multi-line value is not an assignment. (The match
       # ends at '=' and only looks ahead at the value, so it never overlaps its own value.)
       - pattern-not-regex: (?m)^[ \t]*(?:export[ \t]+)?\w+[ \t]*=[ \t]*(?:"\K[^"]*\n[^"]*"|'\K[^']*\n[^']*'|`\K[^`]*\n[^`]*`)
@@ -58,7 +63,7 @@ rules:
         Rename the variable without the public prefix and read it only on the server; check that
         the deployed environment does not set it.
     patterns:
-      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD)[ \t]*=
+      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?P<NAME>(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:SECRET|SECRET_KEY|SECRET_ACCESS_KEY|CLIENT_SECRET|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ROLE_KEY|PASSWORD|PASSWD))[ \t]*=
       # A line inside another variable's quoted multi-line value is not an assignment. (The match
       # ends at '=' and only looks ahead at the value, so it never overlaps its own value.)
       - pattern-not-regex: (?m)^[ \t]*(?:export[ \t]+)?\w+[ \t]*=[ \t]*(?:"\K[^"]*\n[^"]*"|'\K[^']*\n[^']*'|`\K[^`]*\n[^`]*`)
@@ -88,7 +93,7 @@ rules:
         Confirm this one is restricted to client use; otherwise move it to server code and rotate it.
     # A *_SECRET_ACCESS_KEY is a secret (first rule), not a token.
     patterns:
-      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?!\w*_SECRET_ACCESS_KEY\b)(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN|TOKEN|ACCESS_KEY)[ \t]*=(?=[ \t]*(?:"[^"]*[^"\s][^"]*"|'[^']*[^'\s][^']*'|`[^`]*[^`\s][^`]*`|[^\s#"'`]))
+      - pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?(?!\w*_SECRET_ACCESS_KEY\b)(?P<NAME>(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|GATSBY)_(?:\w+_)?(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN|TOKEN|ACCESS_KEY))[ \t]*=(?=[ \t]*(?:"[^"]*[^"\s][^"]*"|'[^']*[^'\s][^']*'|`[^`]*[^`\s][^`]*`|[^\s#"'`]))
       # A line inside another variable's quoted multi-line value is not an assignment. (The match
       # ends at '=' and only looks ahead at the value, so it never overlaps its own value.)
       - pattern-not-regex: (?m)^[ \t]*(?:export[ \t]+)?\w+[ \t]*=[ \t]*(?:"\K[^"]*\n[^"]*"|'\K[^']*\n[^']*'|`\K[^`]*\n[^`]*`)

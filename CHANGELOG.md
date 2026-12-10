@@ -11,6 +11,11 @@ versioning: [SemVer](https://semver.org/).
   when code moves, the others include their line. Limits: see the README's CI gating section.
 - `assayly run --baseline <findings.json>`: with `--fail-on`, only findings whose fingerprint is not
   in the earlier run fail the gate, and they are listed (check errors still fail it).
+- Confirmed secret findings (`app.gitleaks`, and `app.semgrep` rules with `redact`) name the
+  variable or key the value is assigned to when it can be read, never the value, so two secrets
+  in one file stay apart. Semgrep rules point to the name with the `name` metadata key (a
+  metavariable) and end their message with `[assayly-name: $NAME]`, since Semgrep reports bound
+  metavariables only in the message; the marker is removed from the reported message.
 
 ## [0.1.0] - 2026-12-04
 

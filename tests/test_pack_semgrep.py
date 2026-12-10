@@ -298,6 +298,12 @@ def test_every_shipped_rule_carries_assayly_metadata() -> None:
         assert meta["status"] in {"confirmed", "needs_review"}
         Severity(meta["severity"])
         assert rule["metadata"]["cwe"], rule["id"]
+        if "name" in meta:  # shown in the evidence only confirmed matches carry
+            assert meta.get("redact") and meta["status"] == "confirmed", rule["id"]
+            assert re.fullmatch(r"\$[A-Z_]+", meta["name"]), rule["id"]
+            # Bound by the rule: a metavariable in its patterns or a named group in its regex.
+            text = yaml.safe_dump({k: v for k, v in rule.items() if k != "metadata"})
+            assert meta["name"] in text or f"(?P<{meta['name'][1:]}>" in text, rule["id"]
     # Semgrep merges results of rules that share an id, even across files, and silently loses
     # matches; every id must be unique.
     ids = [rule["id"] for _, rule in rules]
@@ -481,7 +487,16 @@ def test_real_semgrep_reports_dotenv_and_next_config_exposure_without_values(
     assert tokens == [(".env.local", 4, FindingStatus.NEEDS_REVIEW)]
     assert not any(f.rule_id == "service-role-key-in-client-code" for f in report.findings)
     assert value not in report.model_dump_json()
+    assert "assayly-name" not in report.model_dump_json()
     assert all(not e.snippet for f in report.findings for e in f.evidence)
+    # The variable names, never the values, tell the matches in one file apart.
+    described = {
+        (f.locations[0].path, f.locations[0].start_line): f.evidence[0].description
+        for f in report.findings
+        if f.rule_id == "client-exposed-secret" and f.status is confirmed
+    }
+    assert " NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at " in described[(".env.local", 1)]
+    assert " STRIPE_SECRET_KEY at " in described[("next.config.js", 1)]
 
 
 @pytest.mark.tools
@@ -519,3 +534,66 @@ def test_generated_js_authorization_regex_is_up_to_date() -> None:
 
     current = module.OUT.read_text(encoding="utf-8")
     assert current == module.render(current), "run: uv run python scripts/generate_js_auth_regex.py"
+
+
+@pytest.mark.parametrize(
+    ("tail", "name"),
+    [
+        ("NEXT_PUBLIC_DB_PASSWORD]", "NEXT_PUBLIC_DB_PASSWORD"),
+        ("'STRIPE_SECRET_KEY']", "STRIPE_SECRET_KEY"),  # a quoted key, as Semgrep binds it
+        ("a = 'x']", None),  # not a name
+        ("Ab12Cd34Ef56Gh78Ij90]", None),  # a token
+        ("$NAME]", None),  # the metavariable is not bound: Semgrep leaves it as written
+        ("NAME_SECRET", None),  # no closing bracket
+        ("a]\nb]", None),  # several lines
+    ],
+)
+def test_redacted_matches_keep_only_the_name_their_rule_points_to(
+    config: RunConfig, clock: Iterator[datetime], tail: str, name: str | None
+) -> None:
+    # Semgrep's JSON has no metavariable bindings: they are interpolated into the message only.
+    _write_code(config.target)
+    match = _match(redact=True, name="$NAME")
+    match["extra"]["message"] = f"Exposed. [assayly-name: {tail}"
+
+    [finding] = run_checks(config, clock, _runner(_report(match)), SemgrepCheck()).findings
+
+    shown = finding.evidence[0].description.split(" matched ")[1]
+    assert shown.startswith(f"{name} at " if name else "at "), shown
+    assert finding.evidence[0].snippet is None
+    # The marker and whatever Semgrep bound in it never reach the message.
+    assert finding.message == "Exposed. (src/server.js)"
+
+
+def test_the_name_marker_is_cut_from_every_message(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # Unconfirmed, or without `name` in the rule: no name is shown, and the bound text is dropped.
+    _write_code(config.target)
+    review = _match(redact=True, name="$NAME", status="needs_review")
+    unnamed = _match(redact=True)
+    for match in (review, unnamed):
+        match["extra"]["message"] = "Exposed. [assayly-name: NEXT_PUBLIC_DB_PASSWORD]"
+
+    findings = run_checks(config, clock, _runner(_report(review, unnamed)), SemgrepCheck()).findings
+
+    assert [f.message for f in findings] == ["Exposed. (src/server.js)"] * 2
+    assert all("NEXT_PUBLIC" not in e.description for f in findings for e in f.evidence)
+
+
+def test_rules_with_a_name_end_their_message_with_its_marker() -> None:
+    import yaml
+
+    rules_dir = Path(__file__).parents[1] / "src" / "assayly" / "packs" / "app" / "rules"
+    named = [
+        rule
+        for path in sorted(rules_dir.glob("*.yaml"))
+        for rule in yaml.safe_load(path.read_text(encoding="utf-8"))["rules"]
+        if rule["metadata"]["assayly"].get("name")
+    ]
+    assert named
+    for rule in named:
+        wanted = rule["metadata"]["assayly"]["name"]
+        assert rule["metadata"]["assayly"].get("redact"), rule["id"]
+        assert rule["message"].endswith(f" [assayly-name: {wanted}]"), rule["id"]
+        assert rule["message"].count("[assayly-name: ") == 1, rule["id"]

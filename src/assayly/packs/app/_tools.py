@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
@@ -31,6 +32,54 @@ class ToolError(RuntimeError):
 
 def cwe(number: int) -> Classification:
     return Classification(taxonomy="CWE", taxonomy_version=CWE_VERSION, id=f"CWE-{number}")
+
+
+# A variable, key or setting name: what tells two secrets in one file apart, never their value.
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,99}")
+# The name a value is assigned to, at the end of the text before the value:
+# `token = `, `"apiKey": "`, `password => '`, `KEY:=`, `key: `. The name starts the text or
+# follows a space or `{ , ; ( [ " '`: never `=`, `:`, `/` or `@`. A bare `:` assigns only after
+# a closing quote or bracket, or before a blank (`"k":`, `k: `), so `id:secret` pairs (quoted,
+# in a URL or after `-u`) are not names.
+_ASSIGNED = re.compile(
+    r"(?:^|(?<=[\s{,;(\[\"']))(" + IDENTIFIER.pattern + r")[\"'\]]?[ \t]*+"
+    r"(?::=|=>|=|(?<=[\"'\]]):|:(?=[ \t]))[ \t]*+[\"'`]?[ \t]*+\Z"
+)
+# Only the end of the text before a value is read: bounded work on long (minified) lines.
+_PREFIX_CHARS = 256
+# A long run of letters and digits mixed (anywhere in a name) looks like a token, not a name:
+# `sk_live_<run>`, `ghp_<run>`. Names such as AWS_SECRET_ACCESS_KEY have no such run.
+_TOKEN_LIKE = re.compile(r"(?=[A-Za-z0-9]*[0-9])(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{16,}")
+REDACTED = "REDACTED"
+
+
+def assigned_name(before: str) -> tuple[str, int] | None:
+    """The name a value is assigned to, from the text just before the value, with its offset.
+
+    Callers drop a name that overlaps any secret (see ``plausible_name``).
+    """
+    # Searching from a position (not a slice) keeps `^` and the look-behind on the real text.
+    found = _ASSIGNED.search(before, max(0, len(before) - _PREFIX_CHARS))
+    if found is None or not plausible_name(found.group(1)):
+        return None
+    return found.group(1), found.start(1)
+
+
+def plausible_name(name: str, secret: object = None) -> bool:
+    """False for a name that looks like a token or holds (part of) a known secret value."""
+    if _TOKEN_LIKE.search(name):
+        return False
+    if isinstance(secret, str) and secret and secret != REDACTED:
+        return secret not in name and not (len(name) >= 8 and name in secret)
+    return True
+
+
+def identifier(raw: object) -> str | None:
+    """``raw`` as a bare name (quotes removed), or None when it is anything else."""
+    if not isinstance(raw, str):
+        return None
+    name = raw.strip().strip("\"'`")
+    return name if IDENTIFIER.fullmatch(name) and plausible_name(name) else None
 
 
 def run_tool(ctx: CheckContext, args: Sequence[str], *, ok_codes: Collection[int]) -> ProcessResult:
@@ -91,8 +140,8 @@ def location(
     # The lexical check is not enough: a symlinked directory component can still lead outside.
     if rel is None or not _resolves_inside(target, rel):
         return None
-    start = _line(start_line)
-    end = _line(end_line)
+    start = positive_int(start_line)
+    end = positive_int(end_line)
     end = end if start is not None and end is not None and end >= start else start
     try:
         return Location(path=rel, start_line=start, end_line=end)
@@ -106,7 +155,7 @@ def _resolves_inside(target: Path, rel: str) -> bool:
     return real.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def _line(value: object) -> int | None:
+def positive_int(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 

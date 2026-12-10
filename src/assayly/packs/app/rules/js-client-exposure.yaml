@@ -8,7 +8,11 @@ rules:
   - id: js-client-exposed-secret
     languages: [javascript, typescript]
     severity: ERROR
-    message: A credential-like environment variable with a public prefix is inlined into client code.
+    # Semgrep reports bound metavariables only inside the message: assayly reads the name from the
+    # trailing marker and removes it (see metadata.assayly.name).
+    message: >-
+      A credential-like environment variable with a public prefix is inlined into client code.
+      [assayly-name: $NAME]
     metadata:
       assayly:
         id: client-exposed-secret
@@ -16,6 +20,7 @@ rules:
         severity: high
         status: confirmed
         redact: true
+        name: $NAME
       cwe: [CWE-200]
       owasp: ["A01:2021"]
       remediation: >-
@@ -96,7 +101,9 @@ rules:
   - id: js-next-config-env-secret
     languages: [javascript, typescript]
     severity: ERROR
-    message: next.config exposes a credential-like variable to client code through `env`.
+    message: >-
+      next.config exposes a credential-like variable to client code through `env`.
+      [assayly-name: $KEY]
     paths:
       include: ["next.config.*"]
     metadata:
@@ -106,6 +113,7 @@ rules:
         severity: high
         status: confirmed
         redact: true
+        name: $KEY
       cwe: [CWE-200]
       owasp: ["A01:2021"]
       remediation: >-
