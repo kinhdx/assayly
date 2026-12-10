@@ -3,14 +3,14 @@
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261204T000906Z-f2716d6f",
-  "seconds": 11.45,
+  "run_id": "20261210T160946Z-894dc3be",
+  "seconds": 7.87,
   "checks": {
     "ai.automations": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.03,
+      "seconds": 0.02,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -52,7 +52,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.33,
+      "seconds": 0.27,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -64,7 +64,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.5,
+      "seconds": 0.3,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -76,7 +76,7 @@
       "tools": [
         "osv-scanner osv-scanner version: 2.7.1"
       ],
-      "seconds": 0.94,
+      "seconds": 1.02,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -88,7 +88,7 @@
       "tools": [
         "semgrep 1.187.0"
       ],
-      "seconds": 4.47,
+      "seconds": 2.82,
       "expected": 11,
       "found": 11,
       "not_run": 0,
@@ -153,7 +153,7 @@
       "path": ".env.production",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/2",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -165,7 +165,7 @@
       "path": "server/billing.js",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/2",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null

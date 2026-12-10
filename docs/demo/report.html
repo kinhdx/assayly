@@ -46,10 +46,10 @@ ol.fixes > li { margin-bottom: 12px; }
 <body>
 <h1>Audit report: assayly-demo / ledgerly</h1>
 <dl class="summary">
-<dt>Run</dt><dd><code>20261204T000906Z-f2716d6f</code></dd>
+<dt>Run</dt><dd><code>20261210T160946Z-894dc3be</code></dd>
 <dt>Target kind</dt><dd>app</dd>
-<dt>Started</dt><dd>2026-12-04T00:09:06.837363+00:00</dd>
-<dt>Finished</dt><dd>2026-12-04T00:09:18.199301+00:00</dd>
+<dt>Started</dt><dd>2026-12-10T16:09:46.484959+00:00</dd>
+<dt>Finished</dt><dd>2026-12-10T16:09:54.299230+00:00</dd>
 <dt>Assayly</dt><dd>0.1.0</dd>
 <dt>Network allowed</dt><dd>yes</dd>
 <dt>Findings</dt><dd>54 (40 confirmed, 14 to review)</dd>
@@ -333,8 +333,8 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>app.gitleaks/1</code> Hard-coded secret</h3>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
 <ul>
-<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)</li>
-<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched at server/billing.js:2 (value redacted) (<code>server/billing.js:2</code>)</li>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted) (<code>.env.production:3</code>)</li>
 <li>Classified as: CWE 5.0 CWE-798</li>
 </ul>
 </section>
@@ -342,8 +342,8 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>app.gitleaks/2</code> Hard-coded secret</h3>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
 <ul>
-<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)</li>
-<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched at .env.production:3 (value redacted) (<code>.env.production:3</code>)</li>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted) (<code>server/billing.js:2</code>)</li>
 <li>Classified as: CWE 5.0 CWE-798</li>
 </ul>
 </section>
@@ -472,7 +472,7 @@ checks that ran; it does not mean that none exists.</p>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>client-exposed-secret</code> · semgrep 1.187.0</div>
 <ul>
 <li>A credential-like environment variable has a public prefix and will be shipped to browsers. (.env.production)</li>
-<li>Evidence: Semgrep rule &#39;client-exposed-secret&#39; matched at .env.production:3 (snippet withheld) (<code>.env.production:3</code>)</li>
+<li>Evidence: Semgrep rule &#39;client-exposed-secret&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (snippet withheld) (<code>.env.production:3</code>)</li>
 <li>Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021</li>
 </ul>
 </section>
@@ -481,7 +481,7 @@ checks that ran; it does not mean that none exists.</p>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>client-exposed-secret</code> · semgrep 1.187.0</div>
 <ul>
 <li>A credential-like environment variable with a public prefix is inlined into client code. (app/dashboard/page.tsx)</li>
-<li>Evidence: Semgrep rule &#39;client-exposed-secret&#39; matched at app/dashboard/page.tsx:7 (snippet withheld) (<code>app/dashboard/page.tsx:7</code>)</li>
+<li>Evidence: Semgrep rule &#39;client-exposed-secret&#39; matched NEXT_PUBLIC_STRIPE_SECRET_KEY at app/dashboard/page.tsx:7 (snippet withheld) (<code>app/dashboard/page.tsx:7</code>)</li>
 <li>Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021</li>
 </ul>
 </section>

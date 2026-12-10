@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Run | 20261204T000906Z-f2716d6f |
+| Run | 20261210T160946Z-894dc3be |
 | Target kind | app |
-| Started | 2026-12-04T00:09:06.837363+00:00 |
-| Finished | 2026-12-04T00:09:18.199301+00:00 |
+| Started | 2026-12-10T16:09:46.484959+00:00 |
+| Finished | 2026-12-10T16:09:54.299230+00:00 |
 | Assayly | 0.1.0 |
 | Network allowed | yes |
 | Findings | 54 (40 confirmed, 14 to review) |
@@ -239,15 +239,15 @@ Code snippets are left out of this report; they are in findings.json.
 ### app.gitleaks/1: Hard-coded secret
 
 - Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
-- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)
-- Evidence: gitleaks rule 'generic-api-key' matched at server/billing.js:2 (value redacted) (server/billing.js:2)
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)
+- Evidence: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted) (.env.production:3)
 - Classified as: CWE 5.0 CWE-798
 
 ### app.gitleaks/2: Hard-coded secret
 
 - Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
-- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)
-- Evidence: gitleaks rule 'generic-api-key' matched at .env.production:3 (value redacted) (.env.production:3)
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)
+- Evidence: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted) (server/billing.js:2)
 - Classified as: CWE 5.0 CWE-798
 
 ### app.osv/2: Vulnerable dependency lodash 4.17.15
@@ -350,14 +350,14 @@ Code snippets are left out of this report; they are in findings.json.
 
 - Status: confirmed; severity high; rule client-exposed-secret; tool semgrep 1.187.0
 - Message: A credential-like environment variable has a public prefix and will be shipped to browsers. (.env.production)
-- Evidence: Semgrep rule 'client-exposed-secret' matched at .env.production:3 (snippet withheld) (.env.production:3)
+- Evidence: Semgrep rule 'client-exposed-secret' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (snippet withheld) (.env.production:3)
 - Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021
 
 ### app.semgrep/3: Credential exposed to client code
 
 - Status: confirmed; severity high; rule client-exposed-secret; tool semgrep 1.187.0
 - Message: A credential-like environment variable with a public prefix is inlined into client code. (app/dashboard/page.tsx)
-- Evidence: Semgrep rule 'client-exposed-secret' matched at app/dashboard/page.tsx:7 (snippet withheld) (app/dashboard/page.tsx:7)
+- Evidence: Semgrep rule 'client-exposed-secret' matched NEXT\_PUBLIC\_STRIPE\_SECRET\_KEY at app/dashboard/page.tsx:7 (snippet withheld) (app/dashboard/page.tsx:7)
 - Classified as: CWE 5.0 CWE-200, OWASP Top 10 2021 A01:2021
 
 ### app.semgrep/5: CORS allows credentialed requests from any origin
