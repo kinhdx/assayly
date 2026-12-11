@@ -29,6 +29,11 @@ _WHOLE = re.compile(r"(?:\([ \t]*:?\*[ \t]*\)|__\*)$")
 _LAUNCHERS = frozenset({"npx", "bunx", "uvx", "sudo", "env", "exec", "time", "nohup", "command"})
 _LAUNCHER_PAIRS = frozenset({("pnpm", "dlx"), ("yarn", "dlx"), ("pipx", "run"), ("npm", "exec")})
 _DOCKERFILE = frozenset({"RUN", "CMD", "ENTRYPOINT"})
+# Shell words that come before a command: `if claude ...; then claude ...; fi`.
+_CONTROL = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!", "{"})
+_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z0-9_.-]+)\1")
+# Programs that run the heredoc they read as a script (and Dockerfile `RUN <<EOF`).
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "RUN"})
 _FOLDED = re.compile(r"^([ \t]*)(?:-[ \t]+)?[\w.-]+[ \t]*:[ \t]*>[-+0-9]*[ \t]*$")
 _INDENT = re.compile(r"^([ \t]*)(-[ \t]+)?")
 
@@ -216,7 +221,13 @@ def _start(tokens: list[str], programs: list[str], keys: list[str]) -> int | Non
         word = tokens[i]
         if word.endswith(":") and word[:-1] in keys:
             return i
-        if word == "-" or word.endswith(":") or word in _DOCKERFILE or _ASSIGNMENT.match(word):
+        if (
+            word == "-"
+            or word.endswith(":")
+            or word in _DOCKERFILE
+            or word in _CONTROL
+            or _ASSIGNMENT.match(word)
+        ):
             i += 1
             continue
         launcher = word in _LAUNCHERS
@@ -261,6 +272,61 @@ def _script_lines(text: str) -> list[tuple[int, str, bool]]:
     return out
 
 
+def _unquoted(line: str) -> str:
+    """``line`` with quoted text blanked and a ``#`` comment cut off: only shell syntax is left."""
+    out, i, quote = [], 0, ""
+    while i < len(line):
+        char = line[i]
+        if quote:
+            if char == "\\" and quote == '"':
+                out.append("  ")
+                i += 2
+                continue
+            quote = "" if char == quote else quote
+            out.append(" ")
+        elif char in "'\"":
+            quote = char
+            out.append(" ")
+        elif char == "\\":
+            out.append("  ")
+            i += 2
+            continue
+        elif char == "#" and (i == 0 or line[i - 1] in " \t;&|("):
+            break
+        else:
+            out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def _heredoc_text(line: str, lines: list[str], index: int) -> set[int]:
+    """Indexes of the lines that are heredoc text, for the heredocs ``line`` opens.
+
+    Bodies follow ``index`` in the order the heredocs are opened. A body fed to a shell, before
+    or after a pipe (``bash <<EOF``, ``cat <<EOF | sh``, Dockerfile ``RUN <<EOF``), runs, so it
+    is not text; any other body (``cat <<'EOF'``) is, with its delimiter line. A ``<<`` in quotes
+    or a comment opens nothing, and a heredoc whose delimiter never comes ends the search.
+    """
+    syntax = re.sub(r"[<>]&|&>", "  ", _unquoted(line))  # 2>&1 and &> are redirections
+    text: set[int] = set()
+    for found in _HEREDOC.finditer(line):
+        if syntax[found.start() : found.start() + 2] != "<<":  # quoted or in a comment
+            continue
+        start = max(syntax.rfind(";", 0, found.start()), syntax.rfind("&", 0, found.start())) + 1
+        ends = [p for p in (syntax.find(";", found.end()), syntax.find("&", found.end())) if p >= 0]
+        pipeline = syntax[start : min(ends) if ends else len(syntax)]
+        runs = any(word.rsplit("/", 1)[-1] in _SHELLS for word in re.split(r"[\s|()]+", pipeline))
+        end = next(
+            (i for i in range(index, len(lines)) if lines[i].strip() == found.group(2)), None
+        )
+        if end is None:
+            break
+        if not runs:
+            text.update(range(index, end + 1))
+        index = end + 1
+    return text
+
+
 def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool]]:
     """(first line, text, is a block of flags) for each command line in a file called ``name``.
 
@@ -277,15 +343,17 @@ def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool
     lines = text.split("\n")
     out: list[tuple[int, str, bool]] = []
     first, line_text = 0, ""
+    text_lines: set[int] = set()  # heredoc bodies that are only text
     index = 0
     while index < len(lines):
         start, line = index + 1, lines[index]
         index += 1
-        if line.lstrip().startswith("#"):
+        if start - 1 in text_lines or line.lstrip().startswith("#"):
             continue
         while line.endswith("\\") and index < len(lines):
             line = line[:-1] + " " + lines[index]
             index += 1
+        text_lines |= _heredoc_text(line, lines, index)
         folded = _FOLDED.match(line)
         if folded:  # YAML joins the lines of a `>` block with spaces; a blank line ends a line
             indent = len(folded.group(1))

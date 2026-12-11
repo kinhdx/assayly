@@ -556,3 +556,45 @@ def test_a_long_word_is_read_in_linear_time() -> None:
     start = time.perf_counter()
     flag_hits("X=" + "a" * 500_000 + ' "$(' * 2_000, "a.sh", ["claude"], [], [["--yolo"]])
     assert time.perf_counter() - start < 5
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        # A heredoc body is text unless a shell reads it as a script.
+        ("a.sh", "cat <<'EOF'\nclaude --yolo\nEOF\nclaude --yolo\n", [(4, "--yolo")]),
+        ("a.sh", "cat <<-EOF > x\n\tclaude --yolo\n\tEOF\n", []),
+        ("a.sh", "bash -s <<EOF\nclaude --yolo\nEOF\n", [(2, "--yolo")]),
+        ("Dockerfile", "RUN <<EOF\nclaude --yolo\nEOF\n", [(2, "--yolo")]),
+        ("a.sh", "cat <<< x\nclaude --yolo\n", [(2, "--yolo")]),
+        ("a.sh", "echo a << b\nclaude --yolo\n", [(2, "--yolo")]),  # no delimiter line
+        ("a.sh", "echo ready # <<true\nclaude --yolo\ntrue\n", [(2, "--yolo")]),  # a comment
+        ("a.sh", "echo 'a <<EOF'\nclaude --yolo\nEOF\n", [(2, "--yolo")]),  # quoted
+        ("a.sh", "cat <<'EOF' | bash\nclaude --yolo\nEOF\n", [(2, "--yolo")]),  # piped to a shell
+        ("a.sh", "cat <<EOF | /bin/sh -s\nclaude --yolo\nEOF\n", [(2, "--yolo")]),
+        ("a.sh", "cat <<EOF > f; bash x.sh\nclaude --yolo\nEOF\n", []),  # another command's shell
+        ("a.sh", "cat <<'EOF' 2>&1 | bash\nclaude --yolo\nEOF\n", [(2, "--yolo")]),
+        (  # bodies in the order the heredocs are opened: the first runs, the second is text
+            "a.sh",
+            "bash <<'A'; cat <<'B'\nclaude --yolo\nA\nclaude --yolo -p x\nB\nclaude --yolo\n",
+            [(2, "--yolo"), (6, "--yolo")],
+        ),
+        ("a.sh", "cat <<'A'; bash <<'B'\nclaude --yolo\nA\nclaude --yolo\nB\n", [(4, "--yolo")]),
+        (
+            "ci.yml",
+            "steps:\n  - run: |\n      cat <<'EOF' > p.md\n      claude --yolo\n      EOF\n"
+            "      claude -p x --yolo\n",
+            [(6, "--yolo")],
+        ),
+        # Shell control words come before a command.
+        ("a.sh", "if claude --yolo -p x; then echo ok; fi\n", [(1, "--yolo")]),
+        ("a.sh", "if true; then claude --yolo; fi\n", [(1, "--yolo")]),
+        ("a.sh", "while true; do claude --yolo; done\n", [(1, "--yolo")]),
+        ("a.sh", "! claude --yolo\n{ claude --yolo; }\n", [(1, "--yolo"), (2, "--yolo")]),
+        ("a.sh", "test -n claude && echo if --yolo\n", []),
+    ],
+)
+def test_heredoc_bodies_and_control_words(
+    name: str, text: str, expected: list[tuple[int, str]]
+) -> None:
+    assert flag_hits(text, name, ["claude"], [], [["--yolo"]]) == expected

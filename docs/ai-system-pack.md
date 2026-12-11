@@ -116,11 +116,13 @@ approvals off: `claude --dangerously-skip-permissions` or `--permission-mode byp
 comments, `;`, `&&`, `||`, `|`, `&`, `$(...)`), with a trailing backslash continuing a line and a
 YAML block scalar under `claude_args:` belonging to it. The agent's program (`claude`,
 `@anthropic-ai/claude-code`, ...) must start its command, after YAML keys, Dockerfile `RUN` /
-`CMD` / `ENTRYPOINT` (also the exec form), `NAME=value` assignments, a Make `@` or `+` prefix and
+`CMD` / `ENTRYPOINT` (also the exec form), `NAME=value` assignments, a Make `@` or `+` prefix,
+shell control words (`if`, `then`, `else`, `elif`, `do`, `while`, `until`, `!`, `{`) and
 launchers (`npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx`, `pipx run`, `npm exec`, `sudo`, `env`,
 `exec`, `time`, `nohup`, `command`); the flag must follow it in the same command. So `npx -y`, a
 script named `gemini`, `pip uninstall gemini -y` or `echo "claude --dangerously-skip-permissions"`
-never match. Workflows that use `anthropics/claude-code-action` are also read for
+never match. A heredoc body is text (`cat <<'EOF'`) unless a shell reads it as a script
+(`bash <<EOF`, Dockerfile `RUN <<EOF`). Workflows that use `anthropics/claude-code-action` are also read for
 `allowed_non_write_users` holding `*` (alone or in a list).
 
 ### Findings
@@ -159,8 +161,10 @@ proof test that fails while the setting, flag or input is present.
   in a script (`claude --yolo -p "line one` / `line two"`), a whole command quoted as a YAML
   string (`run: "claude ..."`), and a launcher option that takes a value (`sudo -u user claude`)
   are not read.
-- Heredoc bodies are read as commands, so `cat <<'EOF'` followed by an agent command reports a
-  command that is only printed; check the line before acting on such a finding.
+- A heredoc body counts as commands only when a shell reads it on the opening line (`bash <<EOF`,
+  `cat <<EOF | sh`); a shell named in quotes (`'/bin/bash' <<EOF`) or a pipe continued after the
+  body is not seen, so such a body is skipped. A command substitution inside an unquoted heredoc
+  body (`cat <<EOF` ... `$(claude ...)`) is not read, and `allowed_non_write_users` written as a YAML block scalar (`|` or `>`) is not read.
 - Agent formats change often: entries carry the date the documentation was read; Cursor, VS Code
   and Aider entries could not be fully confirmed and are reported for review.
 
