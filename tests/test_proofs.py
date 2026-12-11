@@ -84,7 +84,12 @@ def test_bad_specs_are_rejected(spec: ProofSpec, problem: str) -> None:
 
 @pytest.mark.parametrize(
     "module",
-    ["assayly.packs.app._sql_replay", "assayly.packs.ai._mcp_reading", "assayly.packs.ai._jsonc"],
+    [
+        "assayly.packs.app._sql_replay",
+        "assayly.packs.ai._mcp_reading",
+        "assayly.packs.ai._jsonc",
+        "assayly.packs.ai._agent_reading",
+    ],
 )
 def test_reading_code_shared_with_proofs_uses_the_standard_library_only(module: str) -> None:
     import importlib

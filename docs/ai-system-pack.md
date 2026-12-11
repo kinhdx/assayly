@@ -88,6 +88,82 @@ parser errors are reported by line number only.
   one's line.
 - Files over 1 MB are reported as unreadable.
 
+## `ai.agent-config`: coding-agent approval settings
+
+Reports committed settings and commands that let a coding agent run shell commands, edit files or
+use MCP tools without a human approving them. Agents, files, keys, risky values and flags are data
+in [`data/agent-settings.yaml`](../src/assayly/packs/ai/data/agent-settings.yaml), each with the
+documentation it was checked against (read 2026-12-10).
+
+### Files read
+
+| Agent | Files | What is risky |
+|---|---|---|
+| Claude Code | `.claude/settings.json`, `.claude/settings.local.json` | `permissions.allow` entries `Bash`, `Bash(*)`, `Bash(:*)` (every shell command), `mcp__server` (every tool of a server); `enableAllProjectMcpServers: true`; `permissions.defaultMode` `bypassPermissions` or `auto` (review: ignored in project files since v2.1.257) |
+| Codex CLI | `.codex/config.toml` (top-level keys; project files cannot set profiles) | `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` or `default_permissions = ":danger-full-access"`; the full-access sandbox alone |
+| Gemini CLI | `.gemini/settings.json` | `tools.allowed` holding `run_shell_command` without a command prefix |
+| Cursor (review) | `.cursor/permissions.json`, `.cursor/cli.json` | `terminalAllowlist` / `mcpAllowlist` `"*"`, `permissions.allow` `Shell(*)` |
+| VS Code Copilot (review) | `.vscode/settings.json` | `chat.tools.global.autoApprove: true` |
+| Aider (review) | `.aider.conf.yml` | `yes-always: true` |
+
+Scripts and CI files (GitHub Actions and GitLab CI workflows, `package.json`, Makefiles, justfiles,
+shell scripts, Dockerfiles) are read line by line for an agent run with a flag that turns
+approvals off: `claude --dangerously-skip-permissions` or `--permission-mode bypassPermissions`
+(also in `anthropics/claude-code-action`'s `claude_args`), `codex
+--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `-s danger-full-access`, `gemini --yolo`,
+`-y` or `--approval-mode yolo`; for review, `aider --yes-always` and `cursor-agent --force`.
+`package.json` scripts are read as JSON; other files line by line as a shell reads them (quotes,
+comments, `;`, `&&`, `||`, `|`, `&`, `$(...)`), with a trailing backslash continuing a line and a
+YAML block scalar under `claude_args:` belonging to it. The agent's program (`claude`,
+`@anthropic-ai/claude-code`, ...) must start its command, after YAML keys, Dockerfile `RUN` /
+`CMD` / `ENTRYPOINT` (also the exec form), `NAME=value` assignments, a Make `@` or `+` prefix and
+launchers (`npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx`, `pipx run`, `npm exec`, `sudo`, `env`,
+`exec`, `time`, `nohup`, `command`); the flag must follow it in the same command. So `npx -y`, a
+script named `gemini`, `pip uninstall gemini -y` or `echo "claude --dangerously-skip-permissions"`
+never match. Workflows that use `anthropics/claude-code-action` are also read for
+`allowed_non_write_users` holding `*` (alone or in a list).
+
+### Findings
+
+| Rule | Status | Severity | When |
+|---|---|---|---|
+| `agent-approval-bypassed` | confirmed | high | Codex never asks and has no sandbox |
+| `agent-approval-bypassed` | review | medium | VS Code `chat.tools.global.autoApprove`, Aider `yes-always` |
+| `agent-shell-preapproved` | confirmed | high | Claude Code or Gemini CLI pre-approve every shell command |
+| `agent-shell-preapproved` | review | medium | Cursor allowlists with `*` |
+| `agent-sandbox-disabled` | confirmed | medium | Codex full-access sandbox, with approvals still on |
+| `agent-mcp-auto-approved` | confirmed (review for Cursor) | medium | every project MCP server enabled, or every tool of a server pre-approved |
+| `agent-unattended-flag` | confirmed (review for Aider, Cursor) | high (medium) | a script or CI step runs an agent with a bypass flag |
+| `agent-untrusted-trigger` | confirmed | high | `anthropics/claude-code-action` with `allowed_non_write_users: "*"` |
+| `agent-setting-inert` | review | medium | a setting current versions ignore in a project file but older ones apply |
+| `agent-local-settings-committed` | review | low | `.claude/settings.local.json` is in the audited tree |
+| `agent-config-unreadable` | review | low | a settings file cannot be parsed, or a file is over 1 MB |
+
+Not reported: entries in `deny` or `ask`, an `allow` entry that `deny` or `ask` also holds
+(Claude Code checks deny, then ask, then allow; `Bash` and `Bash(*)` count as one), narrow permissions (`Bash(npm test:*)`,
+`run_shell_command(git status)`, `mcp__server__tool`), `defaultMode` `dontAsk` (it denies what is not
+pre-approved), `plan` or `acceptEdits`, Codex `on-request` or `workspace-write`, and
+`--allow-dangerously-skip-permissions` (it only offers the mode). Confirmed findings come with a
+proof test that fails while the setting, flag or input is present.
+
+### Limits
+
+- Settings made in an editor's user settings or UI (Cursor "Run Everything", Cline auto-approve)
+  are not in the repository and cannot be seen.
+- Narrower risks are not judged: a pre-approved interpreter (`Bash(python:*)`), `acceptEdits`,
+  Gemini `write_file`, Codex `approval_policy = "never"` inside the sandbox.
+- `.claude/settings.local.json` is reported when present; whether it is committed is not checked
+  (no git command is run).
+- Commands built at run time (variables holding flags, aliases, wrapper scripts) are not followed;
+  a command a shell could not parse (an unclosed quote), a quoted argument spanning several lines
+  in a script (`claude --yolo -p "line one` / `line two"`), a whole command quoted as a YAML
+  string (`run: "claude ..."`), and a launcher option that takes a value (`sudo -u user claude`)
+  are not read.
+- Heredoc bodies are read as commands, so `cat <<'EOF'` followed by an agent command reports a
+  command that is only printed; check the line before acting on such a finding.
+- Agent formats change often: entries carry the date the documentation was read; Cursor, VS Code
+  and Aider entries could not be fully confirmed and are reported for review.
+
 ## `ai.automations`: scheduled jobs, frequency and model cost
 
 ### Files read

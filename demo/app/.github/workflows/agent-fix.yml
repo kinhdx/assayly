@@ -1,0 +1,14 @@
+name: Agent fix
+on:
+  issues:
+    types: [labeled]
+jobs:
+  fix:
+    if: github.event.label.name == 'agent-fix'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: npx -y @anthropic-ai/claude-code -p "Fix the labelled issue" --dangerously-skip-permissions
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

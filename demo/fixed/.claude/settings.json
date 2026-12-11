@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test:*)",
+      "Bash(npm run lint)",
+      "Read"
+    ],
+    "deny": ["Bash(rm:*)"]
+  }
+}

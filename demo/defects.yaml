@@ -168,6 +168,20 @@ defects:
     expect:
       - {check: ai.mcp-config, rule: mcp-confirmations-skipped, status: confirmed, proof: true}
 
+  # --- Coding agents ---------------------------------------------------------------------------
+  - id: D25
+    title: Claude Code may run any shell command without approval
+    path: .claude/settings.json
+    severity: high
+    expect:
+      - {check: ai.agent-config, rule: agent-shell-preapproved, status: confirmed, proof: true}
+  - id: D26
+    title: An issue label starts Claude Code with permission checks skipped
+    path: .github/workflows/agent-fix.yml
+    severity: high
+    expect:
+      - {check: ai.agent-config, rule: agent-unattended-flag, status: confirmed, proof: true}
+
   # --- Automations -----------------------------------------------------------------------------
   - id: D22
     title: Frontier model run every ten minutes
@@ -202,6 +216,8 @@ decoys:
   - {id: N06, title: Profiles table with row level security and an owner policy, path: supabase/migrations/20260101000000_init.sql, rules: ["supabase-*"], contains: profiles}
   - {id: N07, title: Pinned editor MCP server without credentials, path: .vscode/mcp.json, rules: ["mcp-*"]}
   - {id: N08, title: Weekly job with a small model, path: .github/workflows/weekly-digest.yml, rules: ["automation-*"]}
+  - {id: N09, title: Codex asks before leaving its sandbox, path: .codex/config.toml, rules: ["agent-*"]}
+  - {id: N10, title: Gemini CLI pre-approves one read-only command, path: .gemini/settings.json, rules: ["agent-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

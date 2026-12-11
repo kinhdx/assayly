@@ -156,6 +156,7 @@ missing from the registry is confirmed only when no private registry or npm scop
 | Check | What it reports | Needs |
 |---|---|---|
 | `ai.mcp-config` | Inventory of MCP servers in project-level client configs with their capabilities (permission matrix); toxic flows (private data + untrusted input + outbound channel), unpinned or archived packages, literal credentials, plain-HTTP servers, confirmations skipped | nothing |
+| `ai.agent-config` | Coding-agent settings and CI or script commands that remove human approval: whole-shell pre-approval, approvals or sandbox off, MCP servers approved automatically, `--dangerously-skip-permissions` / `--yolo` runs, an agent action anyone can trigger (Claude Code, Codex, Gemini CLI; Cursor, VS Code, Aider for review) | nothing |
 | `ai.automations` | Inventory of scheduled jobs (GitHub Actions, Vercel, Cloudflare Workers, Kubernetes, crontab) with runs per day, models, tier and estimated daily cost; overlapping jobs, very frequent schedules, frontier models run hourly or more, LLM jobs without a known model (review) | nothing |
 | `ai.eval-gaps` | Code calling an LLM SDK without an eval suite, evals in CI, versioned prompts or a golden dataset (review) | nothing |
 | `ai.promptfoo` | Prompt-injection tests against an authorized staging endpoint: fixed canary cases (confirmed when the reply is the canary, otherwise for review), optional generated attacks graded by your LLM provider (review) | promptfoo 0.126.0, network opt-in, `promptfoo` config block |

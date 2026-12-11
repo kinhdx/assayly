@@ -29,6 +29,13 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
     "mcp_package_pinned": _MCP_PARTS,
     "mcp_url_https": _MCP_PARTS,
     "mcp_trust_removed": _MCP_PARTS,
+    "agent_setting_removed": (
+        "assayly.packs.ai:_jsonc",
+        "assayly.packs.ai:_agent_reading",
+        "_agent",
+    ),
+    "agent_flag_removed": ("assayly.packs.ai:_agent_reading",),
+    "agent_input_removed": ("assayly.packs.ai:_agent_reading",),
     "dependency_removed": ("assayly.packs.app:_walk", "assayly.packs.app:_deps_reading"),
     "vulnerable_version_removed": ("assayly.packs.app:_lockfiles",),
 }

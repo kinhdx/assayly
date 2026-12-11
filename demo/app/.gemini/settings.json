@@ -1,4 +1,5 @@
 {
+  "tools": {"allowed": ["run_shell_command(git status)"]},
   "mcpServers": {
     "handbook": {
       "httpUrl": "https://handbook.ledgerly.test/mcp",

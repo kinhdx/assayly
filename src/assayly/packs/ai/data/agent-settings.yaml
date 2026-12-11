@@ -1,0 +1,290 @@
+# Coding-agent settings and commands that let an agent act without a human approving it.
+# Read by assayly.packs.ai.agent_config; adding an agent, a key or a flag means editing this file.
+#
+# rules:     what each rule id means in a report (title, remediation, taxonomies).
+# settings:  per agent, the project files read (`files`, matched at the end of a path, so a
+#            sub-project's files count), their syntax (json = JSON with comments, toml, yaml) and
+#            `checks`: a key `path`, risky `values` (type and value) or a `pattern` a string must
+#            match whole, optional `when` / `unless` (another key that must or must not be risky),
+#            `overridden_by` (lists such as deny and ask that take precedence over an entry),
+#            the rule, severity, `effect` (what the setting does) and, for settings a current
+#            version ignores in a project file, `note`.
+#            `confirmed: false` (per agent or per check) reports for review instead: the vendor
+#            documentation could not confirm the effect.
+# local_files: personal settings files that do not belong in a repository.
+# commands:  scripts and CI files read line by line (see _agent_reading.py); per agent its
+#            program names, `keys` that pass flags to it, and flag sequences; `inputs` are GitHub
+#            Action inputs.
+#
+# Every entry carries the documentation it was checked against and the date it was read.
+
+version: "2026-12-10"
+
+rules:
+  agent-approval-bypassed:
+    title: Coding agent runs without asking for approval
+    cwe: 250
+    llm: [6]
+    asi: [2, 3]
+    remediation: >-
+      Keep the agent asking before it runs commands or edits files (or confine it to a sandbox),
+      and pre-approve only the specific commands it needs.
+  agent-shell-preapproved:
+    title: Coding agent may run any shell command without approval
+    cwe: 250
+    llm: [6]
+    asi: [2, 5]
+    remediation: >-
+      Replace the catch-all with the specific commands the agent needs (for example
+      `Bash(npm test:*)`), so anything else still asks first.
+  agent-sandbox-disabled:
+    title: Coding agent runs without a sandbox
+    cwe: 250
+    llm: [6]
+    asi: [5]
+    remediation: Use the workspace sandbox (`workspace-write`) and widen it only where needed.
+  agent-mcp-auto-approved:
+    title: Coding agent approves MCP servers or their tools automatically
+    cwe: 250
+    llm: [6]
+    asi: [2, 4]
+    remediation: >-
+      List the MCP servers to enable by name (`enabledMcpjsonServers`), and pre-approve single
+      tools (`mcp__server__tool`) rather than whole servers.
+  agent-unattended-flag:
+    title: Script or CI runs a coding agent with approvals turned off
+    cwe: 250
+    llm: [6]
+    asi: [2, 3, 5]
+    remediation: >-
+      Remove the bypass flag; pre-approve the commands the job needs (for example `--allowedTools`
+      with specific commands) and run the job with the least permissions and secrets it needs.
+  agent-untrusted-trigger:
+    title: Anyone can start the coding agent in CI
+    cwe: 862
+    llm: [1, 6]
+    asi: [1, 3]
+    remediation: >-
+      Remove the wildcard and list the users who may trigger the agent; outsiders' issues and
+      comments become instructions to an agent that holds the repository's secrets.
+  agent-setting-inert:
+    title: Project settings ask a coding agent to skip approvals
+    llm: [6]
+    asi: [3]
+    remediation: >-
+      Remove the setting: current versions ignore it in a project file, older ones run without
+      asking, and it states an intent the team should review.
+  agent-local-settings-committed:
+    title: Personal coding-agent settings in the repository
+    asi: [3]
+    remediation: >-
+      Remove the file from the repository and add it to `.gitignore`; shared settings belong in
+      the project settings file, where they are reviewed.
+  agent-config-unreadable:
+    title: Coding-agent configuration could not be read
+
+settings:
+  - agent: Claude Code
+    files: [.claude/settings.json, .claude/settings.local.json]
+    syntax: json
+    source: https://code.claude.com/docs/en/permissions and /settings (read 2026-12-10, v2.1.3xx)
+    checks:
+      - rule: agent-shell-preapproved
+        path: [permissions, allow]
+        pattern: 'Bash(?:\([ \t]*:?\*[ \t]*\))?'
+        overridden_by: [[permissions, deny], [permissions, ask]]
+        severity: high
+        effect: pre-approves every shell command
+      - rule: agent-mcp-auto-approved
+        path: [enableAllProjectMcpServers]
+        values: [true]
+        severity: medium
+        effect: starts every MCP server the project declares without asking
+      - rule: agent-mcp-auto-approved
+        path: [permissions, allow]
+        pattern: 'mcp__[A-Za-z0-9-]+(?:__\*)?'
+        overridden_by: [[permissions, deny], [permissions, ask]]
+        severity: medium
+        effect: pre-approves every tool of an MCP server
+      - rule: agent-setting-inert
+        path: [permissions, defaultMode]
+        values: [bypassPermissions, auto]
+        severity: medium
+        confirmed: false
+        effect: asks the agent to run without approval prompts
+        note: >-
+          Claude Code ignores this mode in project and local settings since v2.1.257; earlier
+          versions apply it.
+
+  - agent: Codex CLI
+    files: [.codex/config.toml]
+    syntax: toml
+    source: https://learn.chatgpt.com/docs/config-file/config-reference (read 2026-12-10)
+    checks:
+      - rule: agent-approval-bypassed
+        path: [approval_policy]
+        values: [never]
+        when: {path: [sandbox_mode], values: [danger-full-access]}
+        severity: high
+        effect: never asks for approval and runs commands without a sandbox
+      - rule: agent-approval-bypassed
+        path: [approval_policy]
+        values: [never]
+        when: {path: [default_permissions], values: [":danger-full-access"]}
+        severity: high
+        effect: never asks for approval and runs commands without a sandbox
+      - rule: agent-sandbox-disabled
+        path: [sandbox_mode]
+        values: [danger-full-access]
+        unless: {path: [approval_policy], values: [never]}
+        severity: medium
+        effect: runs approved commands with full access to the machine and network
+      - rule: agent-sandbox-disabled
+        path: [default_permissions]
+        values: [":danger-full-access"]
+        unless: {path: [approval_policy], values: [never]}
+        severity: medium
+        effect: runs approved commands with full access to the machine and network
+
+  - agent: Gemini CLI
+    files: [.gemini/settings.json]
+    syntax: json
+    source: https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md (read 2026-12-10)
+    checks:
+      - rule: agent-shell-preapproved
+        path: [tools, allowed]
+        values: [run_shell_command]
+        severity: high
+        effect: runs every shell command without the confirmation dialog
+
+  # Not confirmed by the vendor documentation (project loading, or the exact syntax): for review.
+  - agent: Cursor
+    files: [.cursor/permissions.json]
+    syntax: json
+    confirmed: false
+    source: Cursor permissions.json reference (read 2026-12-10; docs host redirects, unconfirmed)
+    checks:
+      - rule: agent-shell-preapproved
+        path: [terminalAllowlist]
+        values: ["*"]
+        severity: medium
+        effect: lets the agent run any terminal command without approval in Run Mode
+      - rule: agent-mcp-auto-approved
+        path: [mcpAllowlist]
+        values: ["*"]
+        severity: medium
+        effect: lets the agent run any MCP tool without approval in Run Mode
+  - agent: Cursor CLI
+    files: [.cursor/cli.json]
+    syntax: json
+    confirmed: false
+    source: Cursor CLI permissions (search result text only, 2026-12-10)
+    checks:
+      - rule: agent-shell-preapproved
+        path: [permissions, allow]
+        values: ["Shell(*)"]
+        severity: medium
+        effect: pre-approves every shell command
+  - agent: VS Code (Copilot agent)
+    files: [.vscode/settings.json]
+    syntax: json
+    confirmed: false
+    source: https://code.visualstudio.com/docs/agents/run/approvals (read 2026-12-10)
+    checks:
+      - rule: agent-approval-bypassed
+        path: [chat.tools.global.autoApprove]
+        values: [true]
+        severity: medium
+        effect: approves every tool call without asking
+        note: The documentation places this setting in user settings; a workspace value may be ignored.
+  - agent: Aider
+    files: [.aider.conf.yml]
+    syntax: yaml
+    confirmed: false
+    source: https://aider.chat/docs/config/options.html (read 2026-12-10)
+    checks:
+      - rule: agent-approval-bypassed
+        path: [yes-always]
+        values: [true]
+        severity: medium
+        effect: answers yes to every confirmation, including running shell commands
+
+local_files:
+  - agent: Claude Code
+    file: .claude/settings.local.json
+    severity: low
+    effect: >-
+      is Claude Code's personal settings file (kept out of git only by the user's global
+      excludes); in the repository it applies one person's permissions to everyone
+    source: https://code.claude.com/docs/en/settings (read 2026-12-10)
+
+commands:
+  files:
+    - .github/workflows/*.yml
+    - .github/workflows/*.yaml
+    - .gitlab-ci.yml
+    - package.json
+    - Makefile
+    - makefile
+    - GNUmakefile
+    - justfile
+    - Justfile
+    - "*.sh"
+    - "*.bash"
+    - Dockerfile
+    - Dockerfile.*
+    - "*.Dockerfile"
+  agents:
+    - agent: Claude Code
+      programs: [claude, claude-code]
+      # The input of anthropics/claude-code-action that holds Claude Code's CLI flags.
+      keys: [claude_args]
+      severity: high
+      source: https://code.claude.com/docs/en/cli-reference (read 2026-12-10)
+      flags:
+        - [--dangerously-skip-permissions]
+        - [--permission-mode, bypassPermissions]
+    - agent: Codex CLI
+      programs: [codex]
+      severity: high
+      source: https://learn.chatgpt.com/docs/cli/reference (read 2026-12-10)
+      flags:
+        - [--dangerously-bypass-approvals-and-sandbox]
+        - [--yolo]
+        - [-s, danger-full-access]
+        - [--sandbox, danger-full-access]
+        - [-c, sandbox_mode=danger-full-access]
+        - [--config, sandbox_mode=danger-full-access]
+    - agent: Gemini CLI
+      programs: [gemini, gemini-cli]
+      severity: high
+      source: https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/cli-reference.md (read 2026-12-10)
+      flags:
+        - [--yolo]
+        - [-y]
+        - [--approval-mode, yolo]
+    - agent: Aider
+      programs: [aider, aider-chat]
+      severity: medium
+      confirmed: false
+      source: https://aider.chat/docs/config/options.html (read 2026-12-10)
+      flags:
+        - [--yes-always]
+    - agent: Cursor CLI
+      programs: [cursor-agent]
+      severity: medium
+      confirmed: false
+      source: Cursor CLI (search result text only, 2026-12-10)
+      flags:
+        - [--force]
+        - [-f]
+        - [--yolo]
+  inputs:
+    - agent: Claude Code
+      action: anthropics/claude-code-action
+      input: allowed_non_write_users
+      values: ["*"]
+      rule: agent-untrusted-trigger
+      severity: high
+      effect: lets anyone who can open an issue or comment start the agent
+      source: https://github.com/anthropics/claude-code-action (read 2026-12-10)

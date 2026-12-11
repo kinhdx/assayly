@@ -1,0 +1,3 @@
+# Codex asks before leaving the workspace sandbox.
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"

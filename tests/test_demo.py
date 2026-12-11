@@ -32,7 +32,7 @@ if not MANIFEST_PATH.is_file():  # a source distribution leaves the demo out
     pytest.skip("the demo project is not present", allow_module_level=True)
 
 # Checks that run without an external analyser or network access.
-LOCAL = ("app.supabase-rls", "ai.mcp-config", "ai.automations", "ai.eval-gaps")
+LOCAL = ("app.supabase-rls", "ai.mcp-config", "ai.agent-config", "ai.automations", "ai.eval-gaps")
 MANIFEST = load_manifest()
 
 

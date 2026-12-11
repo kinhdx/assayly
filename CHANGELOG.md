@@ -16,6 +16,10 @@ versioning: [SemVer](https://semver.org/).
   in one file stay apart. Semgrep rules point to the name with the `name` metadata key (a
   metavariable) and end their message with `[assayly-name: $NAME]`, since Semgrep reports bound
   metavariables only in the message; the marker is removed from the reported message.
+- `ai.agent-config`: coding-agent settings and commands that let an agent act without a human
+  approving it (Claude Code, Codex CLI, Gemini CLI; Cursor, VS Code Copilot and Aider for review),
+  from a dated catalog (`data/agent-settings.yaml`), with proof tests. The demo gains two planted
+  defects (D25, D26) and two decoys.
 
 ## [0.1.0] - 2026-12-04
 

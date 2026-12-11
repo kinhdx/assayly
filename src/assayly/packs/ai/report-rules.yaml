@@ -6,6 +6,21 @@
 #   covers: taxonomy items the check looks for, so a report can tell "no finding" from "not looked".
 # Read by assayly.checks.declared_rules; a report profile can override any entry.
 
+ai.agent-config:
+  rules:
+    - {match: agent-config-unreadable, coverage_gap: true}
+    - {match: agent-approval-bypassed, dimension: permissions, effort: S}
+    - {match: agent-shell-preapproved, dimension: permissions, effort: S}
+    - {match: agent-mcp-auto-approved, dimension: permissions, effort: S}
+    - {match: agent-sandbox-disabled, dimension: security, effort: S}
+    - {match: agent-unattended-flag, dimension: governance, effort: S}
+    - {match: agent-untrusted-trigger, dimension: governance, effort: S}
+    - {match: agent-setting-inert, dimension: governance, effort: S}
+    - {match: agent-local-settings-committed, dimension: governance, effort: S}
+  covers:
+    - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM06:2025]}
+    - {taxonomy: OWASP Agentic Top 10, version: 2026 (2025-12-09), ids: [ASI02, ASI03, ASI05]}
+
 ai.automations:
   rules:
     - {match: automation-schedule-unreadable, coverage_gap: true}

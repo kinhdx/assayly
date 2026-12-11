@@ -163,7 +163,7 @@ def read_config(config: ConfigFile) -> ConfigFile:
     Error texts never quote the file: parser messages can include the offending line, which may
     hold a credential.
     """
-    config.error = _read(config)
+    config.error = load_file(config)
     if config.error is not None:
         return config
     data = config.data
@@ -189,7 +189,8 @@ def read_config(config: ConfigFile) -> ConfigFile:
     return config
 
 
-def _read(config: ConfigFile) -> str | None:
+def load_file(config: ConfigFile) -> str | None:
+    """Read and parse the file into ``text`` and ``data``; the reason when it cannot be read."""
     try:
         if config.path.stat().st_size > MAX_BYTES:
             return f"larger than {MAX_BYTES // 1_000_000} MB"

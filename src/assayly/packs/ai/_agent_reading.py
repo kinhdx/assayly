@@ -1,0 +1,397 @@
+"""Reading coding-agent settings and agent commands, shared with the proof tests.
+
+Standard library only: proof tests embed this module, so they judge a file exactly as the check.
+
+- A setting rule names a key path in a parsed configuration file and what is risky there: exact
+  ``values`` (type and value) or a ``pattern`` a string must match whole. A list holds risky
+  entries; any other value is risky itself. ``when`` / ``unless`` are setting rules that must
+  (or must not) also find something in the same file. ``overridden_by`` names lists (deny, ask)
+  that take precedence: an entry with an equivalent entry there is not risky.
+- A command rule names an agent's programs, the keys that pass flags to it (``claude_args``) and
+  flag sequences that remove approvals. ``package.json`` scripts are read as JSON; other files
+  line by line, as a shell reads them (quotes, comments, ``;``, ``&&``, ``||``, ``|``, ``&``,
+  subshells), with a trailing backslash continuing a line and a YAML block scalar under one of
+  the keys (``claude_args: |``) belonging to it. The program must start its command, after YAML
+  keys and list dashes, Dockerfile instructions, ``NAME=value`` assignments, a Make ``@`` / ``+``
+  prefix and launchers (``npx``, ``sudo``, ``env``, ``pnpm dlx`` ...): a program named as an
+  argument (``echo "claude ..."``, ``pip uninstall gemini -y``) or a launcher's own ``-y`` never
+  counts. A line a shell could not parse (an unclosed quote) is skipped.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_WHOLE = re.compile(r"(?:\([ \t]*:?\*[ \t]*\)|__\*)$")
+_LAUNCHERS = frozenset({"npx", "bunx", "uvx", "sudo", "env", "exec", "time", "nohup", "command"})
+_LAUNCHER_PAIRS = frozenset({("pnpm", "dlx"), ("yarn", "dlx"), ("pipx", "run"), ("npm", "exec")})
+_DOCKERFILE = frozenset({"RUN", "CMD", "ENTRYPOINT"})
+_FOLDED = re.compile(r"^([ \t]*)(?:-[ \t]+)?[\w.-]+[ \t]*:[ \t]*>[-+0-9]*[ \t]*$")
+_INDENT = re.compile(r"^([ \t]*)(-[ \t]+)?")
+
+
+# --- settings -----------------------------------------------------------------------------------
+
+
+def value_at(data: Any, path: list[str]) -> tuple[bool, Any]:
+    """(True, value) at the key path of nested mappings, or (False, None) when it is absent."""
+    node = data
+    for key in path:
+        if not isinstance(node, dict) or key not in node:
+            return False, None
+        node = node[key]
+    return True, node
+
+
+def _risky(value: Any, rule: dict[str, Any]) -> bool:
+    if any(type(value) is type(wanted) and value == wanted for wanted in rule.get("values") or []):
+        return True
+    pattern = rule.get("pattern")
+    return (
+        isinstance(pattern, str) and isinstance(value, str) and bool(re.fullmatch(pattern, value))
+    )
+
+
+def _whole(entry: Any) -> Any:
+    """A permission entry without a catch-all suffix: ``Bash(*)`` reads as ``Bash``."""
+    return _WHOLE.sub("", entry.strip()) if isinstance(entry, str) else entry
+
+
+def shown(value: Any) -> str:
+    """A setting value as the configuration file writes it."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def setting_hits(data: Any, rule: dict[str, Any]) -> list[str]:
+    """The risky values (or list entries) the rule finds in the parsed file, as written."""
+    found, value = value_at(data, rule["path"])
+    if not found:
+        return []
+    if rule.get("when") and not setting_hits(data, rule["when"]):
+        return []
+    if rule.get("unless") and setting_hits(data, rule["unless"]):
+        return []
+    overriding: set[Any] = set()
+    for path in rule.get("overridden_by") or []:
+        _, entries = value_at(data, path)
+        if isinstance(entries, list):
+            overriding |= {_whole(e) for e in entries if isinstance(e, str)}
+    items = value if isinstance(value, list) else [value]
+    return [
+        shown(item)
+        for item in items
+        if _risky(item, rule) and not (isinstance(item, str) and _whole(item) in overriding)
+    ]
+
+
+# --- commands -----------------------------------------------------------------------------------
+
+
+def _program(token: str, programs: list[str]) -> bool:
+    """``claude``, ``/usr/bin/claude`` or ``@anthropic-ai/claude-code@1.2.3``."""
+    base = re.split(r"[/\\]", token)[-1]
+    if "@" in base[1:]:
+        base = base[: base.index("@", 1)]
+    return base in programs
+
+
+def _clean(token: str) -> str:
+    """Without brackets and commas around it (Dockerfile exec form) or a Make ``@`` / ``+``."""
+    return token.lstrip("[{@+").rstrip(",]}")
+
+
+def _substitution_end(text: str, start: int) -> int:
+    """Index of the ``)`` closing the ``$(`` whose ``(`` is at ``start``, or -1."""
+    depth, i, quote = 0, start, ""
+    while i < len(text):
+        char = text[i]
+        if char == "\\":
+            i += 2
+            continue
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _shell_segments(text: str, newlines: bool = True) -> list[list[str]] | None:
+    """The words of each simple command in ``text``, as a POSIX shell splits it.
+
+    Quotes are removed but keep what they hold as one word, so a quoted ``;`` is text, not an
+    operator. ``;``, ``&``, ``|``, ``(``, ``)``, a backtick and (when ``newlines``) an unquoted
+    newline end a command; ``#`` starting a word comments out the rest of the line; a backslash
+    escapes the next character. A ``$(...)`` or backtick substitution inside double quotes runs,
+    so its commands are read too. None when a quote is never closed.
+    """
+    segments: list[list[str]] = [[]]
+    nested: list[list[str]] = []
+    word: list[str] = []
+    started = False
+    unclosed = False  # after one unclosed substitution, later ones are not searched for again
+    i, size = 0, len(text)
+
+    def finish() -> None:
+        nonlocal started
+        if started:
+            segments[-1].append("".join(word))
+            word.clear()
+            started = False
+
+    while i < size:
+        char = text[i]
+        if char == "\\" and i + 1 < size:
+            if text[i + 1] != "\n":  # a backslash-newline joins the lines
+                word.append(text[i + 1])
+                started = True
+            i += 2
+            continue
+        if char == "'":
+            end = text.find("'", i + 1)
+            if end < 0:
+                return None
+            word.append(text[i + 1 : end])
+            started, i = True, end + 1
+            continue
+        if char == '"':
+            started, i = True, i + 1
+            while i < size and text[i] != '"':
+                inner = None
+                if not unclosed and text.startswith("$(", i):
+                    end = _substitution_end(text, i + 1)
+                    unclosed = end < 0
+                    inner, skip = (text[i + 2 : end], end + 1) if end > 0 else (None, i)
+                elif text[i] == "`":
+                    end = text.find("`", i + 1)
+                    inner, skip = (text[i + 1 : end], end + 1) if end > 0 else (None, i)
+                if inner is not None:
+                    nested.extend(_shell_segments(inner) or [])
+                    word.append(text[i:skip])
+                    i = skip
+                    continue
+                if text[i] == "\\" and i + 1 < size and text[i + 1] in '"\\$`':
+                    i += 1
+                word.append(text[i])
+                i += 1
+            if i >= size:
+                return None
+            i += 1
+            continue
+        if char == "#" and not started:
+            while i < size and text[i] != "\n":
+                i += 1
+            continue
+        if char == "&" and word and word[-1] in "<>":  # 2>&1 is a redirection
+            word.append(char)
+        elif char in ";&|()`" or (char == "\n" and newlines):
+            finish()
+            if segments[-1]:
+                segments.append([])
+        elif char in " \t\r\n":
+            finish()
+        else:
+            word.append(char)
+            started = True
+        i += 1
+    finish()
+    return [segment for segment in segments + nested if segment]
+
+
+def _start(tokens: list[str], programs: list[str], keys: list[str]) -> int | None:
+    """Index of the agent's program (or of a key passing flags to it) starting the command."""
+    i = 0
+    while i < len(tokens):
+        word = tokens[i]
+        if word.endswith(":") and word[:-1] in keys:
+            return i
+        if word == "-" or word.endswith(":") or word in _DOCKERFILE or _ASSIGNMENT.match(word):
+            i += 1
+            continue
+        launcher = word in _LAUNCHERS
+        if not launcher and i + 1 < len(tokens) and (word, tokens[i + 1]) in _LAUNCHER_PAIRS:
+            i += 1
+            launcher = True
+        if launcher:
+            i += 1
+            while i < len(tokens) and tokens[i].startswith("-"):  # the launcher's options
+                i += 1
+            continue
+        cleaned = _clean(word)
+        return i if cleaned and _program(cleaned, programs) else None
+    return None
+
+
+def _arguments(tokens: list[str]) -> list[str]:
+    out: list[str] = []
+    for token in map(_clean, tokens):
+        if token.startswith("-") and "=" in token:  # --flag=value reads as --flag value
+            out.extend(token.split("=", 1))
+        elif token:
+            out.append(token)
+    return out
+
+
+def _script_lines(text: str) -> list[tuple[int, str, bool]]:
+    """``package.json`` scripts: (line of the script's name, command). Invalid JSON raises."""
+    data = json.loads(text)
+    scripts = data.get("scripts") if isinstance(data, dict) else None
+    if not isinstance(scripts, dict):
+        return []
+    start = text.find('"scripts"')
+    out = []
+    for name, command in scripts.items():
+        if not isinstance(command, str):
+            continue
+        key = re.compile(re.escape(json.dumps(name, ensure_ascii=False)) + r"\s*:")
+        found = key.search(text, max(start, 0))
+        offset = found.start() if found else max(start, 0)
+        out.append((text.count("\n", 0, offset) + 1, command, False))
+    return out
+
+
+def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool]]:
+    """(first line, text, is a block of flags) for each command line in a file called ``name``.
+
+    The lines of a block under one of the ``keys`` all pass flags to one command, so a newline
+    there does not end the command.
+    """
+    if name == "package.json":
+        return _script_lines(text)
+    block = re.compile(
+        r"^([ \t]*)(?:-[ \t]+)?(?:"
+        + "|".join(map(re.escape, keys))
+        + r")[ \t]*:[ \t]*[|>][-+0-9]*[ \t]*$"
+    )
+    lines = text.split("\n")
+    out: list[tuple[int, str, bool]] = []
+    first, line_text = 0, ""
+    index = 0
+    while index < len(lines):
+        start, line = index + 1, lines[index]
+        index += 1
+        if line.lstrip().startswith("#"):
+            continue
+        while line.endswith("\\") and index < len(lines):
+            line = line[:-1] + " " + lines[index]
+            index += 1
+        folded = _FOLDED.match(line)
+        if folded:  # YAML joins the lines of a `>` block with spaces; a blank line ends a line
+            indent = len(folded.group(1))
+            # A key passing flags to the agent (`claude_args: >`) starts each folded line.
+            prefix = (
+                re.sub(r">[-+0-9]*[ \t]*$", "", line).strip() if keys and block.match(line) else ""
+            )
+            while index < len(lines) and (
+                not lines[index].strip() or len(lines[index]) - len(lines[index].lstrip()) > indent
+            ):
+                if lines[index].strip():
+                    first = first or index + 1
+                    line_text = ((line_text or prefix) + " " + lines[index].strip()).strip()
+                elif line_text:
+                    out.append((first, line_text, False))
+                    first, line_text = 0, ""
+                index += 1
+            if line_text:
+                out.append((first, line_text, False))
+            first, line_text = 0, ""
+            continue
+        opened = block.match(line) if keys else None
+        if opened:
+            indent = len(opened.group(1))
+            line = re.sub(r"[|>][-+0-9]*[ \t]*$", "", line)
+            while index < len(lines) and (
+                not lines[index].strip() or len(lines[index]) - len(lines[index].lstrip()) > indent
+            ):
+                line += "\n" + lines[index]  # a newline ends a comment, as in a shell
+                index += 1
+        out.append((start, line, bool(opened)))
+    return out
+
+
+def flag_hits(
+    text: str, name: str, programs: list[str], keys: list[str], flags: list[list[str]]
+) -> list[tuple[int, str]]:
+    """(line, flags as written) for each command running a program with one of the flags."""
+    hits: list[tuple[int, str]] = []
+    for line, command, block in commands(text, name, keys):
+        for segment in _shell_segments(command, newlines=not block) or []:
+            start = _start(segment, programs, keys)
+            if start is None:
+                continue
+            after = _arguments(segment[start + 1 :])
+            for flag in flags:
+                width = len(flag)
+                hit = (line, " ".join(flag))
+                if hit not in hits and any(
+                    after[i : i + width] == flag for i in range(len(after) - width + 1)
+                ):
+                    hits.append(hit)
+    return hits
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _step(lines: list[str], at: int) -> tuple[int, int]:
+    """(first, end) line indexes of the YAML list item (workflow step) holding line ``at``.
+
+    Without a list item around it, the mapping that holds the line.
+    """
+    key_indent = len(lines[at]) - len(lines[at].lstrip(" \t-"))
+    start = at
+    while start >= 0:
+        lead = _INDENT.match(lines[start])
+        if lead and lead.group(2) and len(lead.group(1)) < key_indent:
+            break
+        if lines[start].strip() and _indent(lines[start]) < key_indent:
+            start = -1
+            break
+        start -= 1
+    if start < 0:  # a plain mapping: its lines sit at the key's indent or deeper
+        start, limit = at, key_indent - 1
+        while start > 0 and (not lines[start - 1].strip() or _indent(lines[start - 1]) > limit):
+            start -= 1
+    else:
+        limit = _indent(lines[start])
+    end = start + 1
+    while end < len(lines):
+        body = lines[end]
+        if body.strip() and not body.lstrip().startswith("#") and _indent(body) <= limit:
+            break
+        end += 1
+    return start, end
+
+
+def input_hits(text: str, action: str, name: str, values: list[str]) -> list[int]:
+    """Lines setting ``name`` to a list holding one of ``values`` in a step that uses ``action``."""
+    lines = text.split("\n")
+    uses = re.compile(
+        rf"^[ \t]*(?:-[ \t]+)?uses[ \t]*:[ \t]*[\"']?{re.escape(action)}(?:@|[\"' \t]|$)"
+    )
+    setting = re.compile(rf"^[ \t]*{re.escape(name)}[ \t]*:[ \t]*([^#\n]*)")
+    hits: list[int] = []
+    for at, line in enumerate(lines):
+        if not uses.match(line):
+            continue
+        start, end = _step(lines, at)
+        for index in range(start, end):
+            found = setting.match(lines[index])
+            if not found:
+                continue
+            listed = {part.strip(" \t\"'") for part in found.group(1).split(",")}
+            if listed & set(values) and index + 1 not in hits:
+                hits.append(index + 1)
+    return hits
