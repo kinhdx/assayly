@@ -287,6 +287,66 @@ LLM-related findings are classified `LLM10:2025` (unbounded consumption).
 - Not read: Kubernetes `initContainers` and `kind: List`, `${{ github.action_path }}` paths, and
   provider-prefixed ids such as Bedrock's `anthropic.claude-...-v1:0`.
 
+## `ai.model-lifecycle`: deprecated, retired and floating model ids
+
+Reports model ids in shipped code and configuration that the provider has shut down, now serves
+with another model, or has deprecated, and floating `-latest` aliases. The ids, dates and
+replacements are data in the `lifecycle` block of
+[`data/models.yaml`](../src/assayly/packs/ai/data/models.yaml), copied from the providers' pages
+(read 2026-12-11):
+[Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations),
+[OpenAI](https://developers.openai.com/api/docs/deprecations) and
+[Google Gemini API](https://aistudio.google.com/docs/deprecations). Status is as of that date,
+not the day of the run, so the same code gives the same findings until the table is refreshed;
+every message gives the absolute shutdown date.
+
+### Files read
+
+Code and configuration files (`.py`, `.js`, `.ts`, `.go`, `.java`, `.rb`, `.php`, `.cs`, `.rs`,
+`.sh`, YAML, JSON, TOML, `.env` files, Dockerfiles, Makefiles and others; see `scope` in the
+catalog), CI workflows included. Tests (`tests/`, `test_*`, `*.test.*`, `*.spec.*`), docs,
+examples, fixtures, vendored code (`vendor/`, `third_party/`, `node_modules/`), Markdown,
+lockfiles and minified files are left out: a model named there does not run in production, and
+an SDK's own list of model names is not a call.
+
+An id counts only as a whole name, case ignored: `gpt-4` does not match `gpt-4o` or `gpt-4-turbo`
+(which is listed on its own), and a dated snapshot counts only when the page lists that snapshot.
+A router prefix (`openai/gpt-3.5-turbo`) and a fine-tuned model's base (`ft:gpt-3.5-turbo-0125:...`,
+which follows its base model's schedule) are allowed. Ids that are very short, plain words or also
+service names (`o1`, `o3`, `ada`, `davinci`, `tts-1`, `whisper-1`, `sora-2`; `keyed` in the
+catalog) count only after a model key (`model="o1"`, `defaultModel: "o1"`, `--model o3`, the
+first item of `models: [...]`). Floating aliases are `-latest` names of Claude, GPT, o-series,
+Codex and Gemini models (`gemini-flash-latest`, `gpt-5-chat-latest`), not any name ending in
+`-latest`.
+
+### Findings
+
+| Rule | Status | Severity | When |
+|---|---|---|---|
+| `model-retired` | confirmed | high | the provider shut the model down (Google: the id is under "Previous models"): calls fail |
+| `model-redirected` | confirmed | medium | the id still answers, but the provider serves another model under it (`gemini-2.5-pro`, `gemini-2.5-flash`) |
+| `model-deprecated` | confirmed | medium | deprecated, with the shutdown date (Google gives the earliest possible date) and the recommended replacement (when the page's replacement was shut down since, its successor) |
+| `model-floating-alias` | confirmed | low | a `-latest` alias of Claude, GPT, Gemini or Codex models: the model behind it changes with each release |
+| `model-lifecycle-incomplete` | review | info | a file in scope is over 1 MB or not UTF-8 and was not read |
+
+Each finding names one id in one file, at its first line, and says on how many more lines it
+appears. Confirmed findings come with a proof test that fails while the file still names the id.
+
+### Limits
+
+- Only ids the provider pages list are known. Bare aliases the page does not name are not
+  reported (OpenAI lists the dated `gpt-4o` snapshots, not `gpt-4o` itself), and models no longer
+  on the pages (Gemini 1.x) are not listed. Active models with a planned retirement date are not
+  reported. A `-latest` alias of a shut-down model that the page does not list
+  (`claude-3-opus-latest`) is reported as a floating alias only.
+- Ids on partner platforms (Amazon Bedrock `anthropic.claude-...-v1:0`, Vertex AI
+  `claude-...@date`, LiteLLM `azure/<deployment>`) follow their own schedules and are not read.
+- An id built at run time (`f"gpt-{version}"`, an environment variable set outside the
+  repository) is not seen. An id in a comment, a string shown to users or a tokenizer call
+  (`encoding_for_model("gpt-4")`) counts like a model call.
+- The table goes stale: providers announce deprecations every few weeks. The read date is in
+  every finding's evidence.
+
 ## `ai.eval-gaps`: evaluation gaps
 
 Where the target's code imports an LLM SDK, looks for the things that let a team notice when a

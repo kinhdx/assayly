@@ -38,6 +38,7 @@ assayly = "assayly.cli:app"
 "ai.automations" = "assayly.packs.ai.automations:AutomationsCheck"
 "ai.eval-gaps" = "assayly.packs.ai.eval_gaps:EvalGapsCheck"
 "ai.mcp-config" = "assayly.packs.ai.mcp_config:McpConfigCheck"
+"ai.model-lifecycle" = "assayly.packs.ai.model_lifecycle:ModelLifecycleCheck"
 "ai.promptfoo" = "assayly.packs.ai.promptfoo:PromptfooCheck"
 
 [dependency-groups]

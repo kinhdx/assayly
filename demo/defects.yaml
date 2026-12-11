@@ -207,6 +207,26 @@ defects:
       - {check: ai.eval-gaps, rule: eval/no-prompt-versioning, status: needs_review}
       - {check: ai.eval-gaps, rule: eval/no-golden-dataset, status: needs_review}
 
+  # --- Model lifecycle -------------------------------------------------------------------------
+  - id: D27
+    title: Assistant calls a model the provider shut down
+    path: server/assistant.js
+    severity: high
+    expect:
+      - {check: ai.model-lifecycle, rule: model-retired, status: confirmed, proof: true}
+  - id: D28
+    title: Assistant calls a deprecated model
+    path: server/assistant.js
+    severity: medium
+    expect:
+      - {check: ai.model-lifecycle, rule: model-deprecated, status: confirmed, proof: true}
+  - id: D29
+    title: Assistant classifies with a floating "-latest" model alias
+    path: server/assistant.js
+    severity: low
+    expect:
+      - {check: ai.model-lifecycle, rule: model-floating-alias, status: confirmed, proof: true}
+
 decoys:
   - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*"]}
   - {id: N02, title: Client component with browser-safe keys only, path: app/login/page.tsx, rules: ["client-exposed-*", service-role-key-in-client-code]}
@@ -218,6 +238,7 @@ decoys:
   - {id: N08, title: Weekly job with a small model, path: .github/workflows/weekly-digest.yml, rules: ["automation-*"]}
   - {id: N09, title: Codex asks before leaving its sandbox, path: .codex/config.toml, rules: ["agent-*"]}
   - {id: N10, title: Gemini CLI pre-approves one read-only command, path: .gemini/settings.json, rules: ["agent-*"]}
+  - {id: N11, title: Weekly digest on a current small model, path: scripts/digest.py, rules: ["model-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

@@ -95,6 +95,7 @@ say), the run keeps its findings and notes that the proof tests could not be wri
 | `mcp-plain-http` | the server's URL (`httpUrl`, `url` or `serverUrl`, else the remote a local proxy names) is not plain `http://` to a remote host |
 | `mcp-confirmations-skipped` | the Gemini CLI server no longer sets `trust: true` |
 | `dependency-not-in-registry` | no manifest in the project declares the package any more, read as the audit reads them (also behind a private registry, which the audit still reports for review) |
+| `model-retired`, `model-redirected`, `model-deprecated`, `model-floating-alias` | the file no longer names that model id, read as the audit reads it (or the file is gone) |
 | `vulnerable-dependency` | the lockfile no longer pins that version of the package |
 
 Dependency findings are confirmed only for the public registry: one that a private registry or an

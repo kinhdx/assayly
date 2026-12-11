@@ -36,6 +36,7 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
     ),
     "agent_flag_removed": ("assayly.packs.ai:_agent_reading",),
     "agent_input_removed": ("assayly.packs.ai:_agent_reading",),
+    "model_id_removed": ("assayly.packs.ai:_model_reading",),
     "dependency_removed": ("assayly.packs.app:_walk", "assayly.packs.app:_deps_reading"),
     "vulnerable_version_removed": ("assayly.packs.app:_lockfiles",),
 }

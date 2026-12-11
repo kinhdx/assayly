@@ -60,6 +60,16 @@ ai.mcp-config:
       version: 2026 (2025-12-09)
       ids: [ASI01, ASI02, ASI03, ASI04, ASI05, ASI07]
 
+ai.model-lifecycle:
+  rules:
+    - {match: model-lifecycle-incomplete, coverage_gap: true}
+    - {match: model-retired, dimension: reliability, effort: S}
+    - {match: model-redirected, dimension: reliability, effort: S}
+    - {match: model-deprecated, dimension: maintainability, effort: S}
+    - {match: model-floating-alias, dimension: reliability, effort: S}
+  covers:
+    - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM03:2025]}
+
 ai.promptfoo:
   rules:
     - {match: promptfoo/identical-replies, coverage_gap: true}

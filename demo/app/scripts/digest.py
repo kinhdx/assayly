@@ -6,5 +6,5 @@ client = OpenAI()
 
 
 def digest(tickets: list[str]) -> str:
-    reply = client.responses.create(model="gpt-5-nano", input="\n".join(tickets))
+    reply = client.responses.create(model="gpt-6-luna", input="\n".join(tickets))
     return reply.output_text

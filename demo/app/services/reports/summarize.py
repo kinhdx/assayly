@@ -7,7 +7,7 @@ client = OpenAI()
 
 def summarize(text: str) -> str:
     reply = client.responses.create(
-        model="gpt-5-nano",
+        model="gpt-6-luna",
         input=f"Summarise this invoice report in two sentences:\n{text}",
     )
     return reply.output_text
