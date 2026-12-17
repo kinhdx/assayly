@@ -270,6 +270,32 @@ defects:
     expect:
       - {check: app.semgrep, rule: llm-timeout-disabled, status: confirmed}
 
+  # --- Project hygiene -------------------------------------------------------------------------
+  - id: D36
+    title: Report service image on Python 3.9, past its end of life
+    path: services/reports/Dockerfile
+    severity: medium
+    expect:
+      - {check: app.project-hygiene, rule: runtime-end-of-life, status: confirmed}
+  - id: D37
+    title: Node.js version file pins the Node.js 18 LTS line, past its end of life
+    path: .nvmrc
+    severity: medium
+    expect:
+      - {check: app.project-hygiene, rule: runtime-end-of-life, status: confirmed}
+  - id: D38
+    title: Report service declares dependencies without a lockfile
+    path: services/reports/pyproject.toml
+    severity: low
+    expect:
+      - {check: app.project-hygiene, rule: manifest-without-lockfile, status: needs_review}
+  - id: D39
+    title: No test suite for the app's code
+    path: package.json
+    severity: low
+    expect:
+      - {check: app.project-hygiene, rule: no-test-suite, status: needs_review}
+
 decoys:
   - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*"]}
   - {id: N02, title: Client component with browser-safe keys only, path: app/login/page.tsx, rules: ["client-exposed-*", service-role-key-in-client-code]}
@@ -285,6 +311,8 @@ decoys:
   - {id: N12, title: Scheduled job with read-only token and a timeout, path: .github/workflows/weekly-digest.yml, rules: ["ci-*"]}
   - {id: N13, title: Search suggestions with a short timeout and SDK retries, path: server/search.js, rules: ["llm-*"]}
   - {id: N14, title: Report titles from a client with a request-sized timeout, path: services/reports/titles.py, rules: ["llm-*"]}
+  - {id: N15, title: Workspace package locked by the root lockfile, allowing current Node.js, path: packages/ui/package.json, rules: [manifest-without-lockfile, runtime-end-of-life]}
+  - {id: N16, title: Tool versions file on a supported Node.js line, path: packages/ui/.tool-versions, rules: [runtime-end-of-life]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

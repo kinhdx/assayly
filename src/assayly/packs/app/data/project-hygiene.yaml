@@ -1,0 +1,99 @@
+# Project hygiene rules, read by app.project-hygiene. Runtime support dates come from the projects'
+# own release data, read on the date below; a runtime counts as end of life when its date is on or
+# before that date, so the same files give the same findings until this table is updated.
+read: "2026-12-18"
+sources:
+  node: https://github.com/nodejs/Release/blob/main/schedule.json
+  python: https://peps.python.org/api/release-cycle.json
+
+# Folders whose projects are copies, samples or test inputs, not the audited project (any case).
+skip_dirs: [vendor, third_party, examples, example, samples, fixtures, testdata, docs]
+
+# Manifests and the lockfiles that pin what they declare. A lockfile in the manifest's folder or
+# any folder above it inside the target counts (workspaces keep one at the root).
+lockfiles:
+  package.json: [package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, bun.lockb]
+  pyproject.toml: [uv.lock, poetry.lock, pdm.lock, pylock.toml, Pipfile.lock]
+  Pipfile: [Pipfile.lock]
+# A requirements file whose every requirement is pinned with `==` also pins a pyproject.toml.
+pinned_requirements: "requirements*.txt"
+
+# Test suites: a file matching one of these, or a package.json test script other than npm's
+# placeholder, counts.
+tests:
+  dirs: [tests, test, __tests__, spec, e2e]
+  # Not matched on data files with these suffixes.
+  not_code: [.yml, .yaml, .json, .toml, .lock, .snap, .md, .txt, .env, .ini, .cfg]
+  names: [tests.py, "test_*.py", "*_test.py", "*.test.*", "*.spec.*", "*.cy.*", "*_test.go", "*Test.java", "*_spec.rb"]
+  npm_placeholder: "no test specified"
+# Source files that make a project worth testing, and how many of them.
+source_suffixes: [.py, .js, .jsx, .mjs, .cjs, .ts, .tsx, .go, .java, .rb]
+min_source_files: 3
+
+runtimes:
+  node:
+    # Major (or 0.x minor): end of life. From nodejs/Release schedule.json.
+    end_of_life:
+      "0.8": "2014-07-31"
+      "0.10": "2016-10-31"
+      "0.12": "2016-12-31"
+      "4": "2018-04-30"
+      "5": "2016-06-30"
+      "6": "2019-04-30"
+      "7": "2017-06-30"
+      "8": "2019-12-31"
+      "9": "2018-06-30"
+      "10": "2021-04-30"
+      "11": "2019-06-01"
+      "12": "2022-04-30"
+      "13": "2020-06-01"
+      "14": "2023-04-30"
+      "15": "2021-06-01"
+      "16": "2023-09-11"
+      "17": "2022-06-01"
+      "18": "2025-04-30"
+      "19": "2023-06-01"
+      "20": "2026-04-30"
+      "21": "2024-06-01"
+      "22": "2027-04-30"
+      "23": "2025-06-01"
+      "24": "2028-04-30"
+      "25": "2026-06-01"
+      "26": "2029-04-30"
+      "27": "2030-04-30"
+    # `lts/<codename>` in .nvmrc names an LTS major.
+    codenames:
+      argon: "4"
+      boron: "6"
+      carbon: "8"
+      dubnium: "10"
+      erbium: "12"
+      fermium: "14"
+      gallium: "16"
+      hydrogen: "18"
+      iron: "20"
+      jod: "22"
+      krypton: "24"
+      lithium: "26"
+  python:
+    # Minor: end of life (YYYY-MM for planned dates). From peps.python.org release-cycle.json.
+    end_of_life:
+      "2.6": "2013-10-29"
+      "2.7": "2020-01-01"
+      "3.0": "2009-06-27"
+      "3.1": "2012-04-09"
+      "3.2": "2016-02-20"
+      "3.3": "2017-09-29"
+      "3.4": "2019-03-18"
+      "3.5": "2020-09-30"
+      "3.6": "2021-12-23"
+      "3.7": "2023-06-27"
+      "3.8": "2024-10-07"
+      "3.9": "2025-10-31"
+      "3.10": "2026-10-01"
+      "3.11": "2027-10"
+      "3.12": "2028-10"
+      "3.13": "2029-10"
+      "3.14": "2030-10"
+      "3.15": "2031-10"
+      "3.16": "2032-10"

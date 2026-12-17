@@ -6,6 +6,11 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `app.project-hygiene`: Node.js and Python pins that allow only versions past their end of life
+  (`.nvmrc`, `.node-version`, `.python-version`, `.tool-versions`, official `node`/`python`
+  Dockerfile images, `engines.node`, `requires-python`; confirmed, judged on the date the release
+  data was read), manifests that declare dependencies without a lockfile and source code without
+  a test suite (both for review). The demo plants four (D36-D39) with two decoys.
 - `app.semgrep` rules for LLM calls that can hang or fail on the first transient error (OpenAI and
   Anthropic SDKs, Python and Node): `llm-timeout-disabled` (`timeout=None`, confirmed),
   `llm-retries-disabled` (`max_retries=0` / `maxRetries: 0`, for review) and

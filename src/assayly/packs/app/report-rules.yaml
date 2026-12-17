@@ -58,3 +58,12 @@ app.ci-workflows:
     - {match: ci-job-no-timeout, dimension: reliability, effort: S}
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-829, CWE-250, CWE-400]}
+
+app.project-hygiene:
+  rules:
+    - {match: project-files-unreadable, coverage_gap: true}
+    - {match: runtime-end-of-life, dimension: maintainability, effort: M}
+    - {match: manifest-without-lockfile, dimension: reliability, effort: S}
+    - {match: no-test-suite, dimension: maintainability, effort: L}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-1104, CWE-1357]}

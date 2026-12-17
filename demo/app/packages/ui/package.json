@@ -1,0 +1,7 @@
+{
+  "name": "@invoices/ui",
+  "private": true,
+  "version": "0.1.0",
+  "engines": { "node": ">=18" },
+  "dependencies": { "react": "19.0.0" }
+}

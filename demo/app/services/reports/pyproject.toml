@@ -1,0 +1,6 @@
+[project]
+name = "reports"
+version = "0.1.0"
+description = "Report service: builds and summarises invoice reports."
+requires-python = ">=3.9"
+dependencies = ["fastapi", "uvicorn", "openai", "anthropic"]

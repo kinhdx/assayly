@@ -32,7 +32,14 @@ if not MANIFEST_PATH.is_file():  # a source distribution leaves the demo out
     pytest.skip("the demo project is not present", allow_module_level=True)
 
 # Checks that run without an external analyser or network access.
-LOCAL = ("app.supabase-rls", "ai.mcp-config", "ai.agent-config", "ai.automations", "ai.eval-gaps")
+LOCAL = (
+    "app.supabase-rls",
+    "app.project-hygiene",
+    "ai.mcp-config",
+    "ai.agent-config",
+    "ai.automations",
+    "ai.eval-gaps",
+)
 MANIFEST = load_manifest()
 
 
@@ -66,7 +73,9 @@ def test_every_planted_rule_has_a_decoy_unless_none_is_meaningful() -> None:
     decoy_rules = [r for d in MANIFEST.decoys for r in d.rules]
     for exp in MANIFEST.expectations:
         covered = any(rule_matches(r, exp.rule) for r in decoy_rules)
-        assert covered or exp.check in {"app.osv", "app.deps-exist", "ai.eval-gaps"}, exp
+        # Live data, and project-level gaps (no evals, no tests) that no single file can decoy.
+        project_level = exp.check == "ai.eval-gaps" or exp.rule == "no-test-suite"
+        assert covered or project_level or exp.check in {"app.osv", "app.deps-exist"}, exp
 
 
 def _audit(

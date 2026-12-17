@@ -54,6 +54,12 @@ SHIPPED_RULES = {
         "dependency-not-in-registry",
     ],
     "app.supabase-rls": ["supabase-table-without-rls", "supabase-policy-allows-all-rows"],
+    "app.project-hygiene": [
+        "project-files-unreadable",
+        "runtime-end-of-life",
+        "manifest-without-lockfile",
+        "no-test-suite",
+    ],
     "app.semgrep": [
         "semgrep-files-not-analysed",
         "client-exposed-secret",
