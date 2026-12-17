@@ -29,8 +29,8 @@ inputs:
     default: "false"
   image:
     description: >-
-      Container image to run. Empty: build the full image from this action's Dockerfile (a few
-      minutes on a hosted runner).
+      Container image to run, for example a released full image (ghcr.io/kinhdx/assayly:0.2.0-full).
+      Empty: build the full image from this action's Dockerfile (a few minutes on a hosted runner).
     default: ""
   upload-sarif:
     description: >-

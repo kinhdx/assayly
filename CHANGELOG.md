@@ -5,6 +5,12 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Release images on GitHub Container Registry: `ghcr.io/kinhdx/assayly:<version>` (slim, also
+  `latest`) and `ghcr.io/kinhdx/assayly:<version>-full` (with the pinned analysers, also `full`),
+  published by `.github/workflows/release.yml` for each release tag. `docs/ci.md` and the action's
+  `image` input point to them.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
