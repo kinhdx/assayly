@@ -12,7 +12,7 @@ import json
 import os
 from pathlib import Path
 
-FACTS = json.loads(base64.b64decode("eyJlY29zeXN0ZW0iOiAiUHlQSSIsICJmaWxlIjogInJlcXVpcmVtZW50cy50eHQiLCAibmFtZSI6ICJ1cmxsaWIzIiwgInZlcnNpb24iOiAiMS4yNC4xIn0=").decode("utf-8"))
+FACTS = json.loads(base64.b64decode("eyJlY29zeXN0ZW0iOiAibnBtIiwgImZpbGUiOiAicGFja2FnZS1sb2NrLmpzb24iLCAibmFtZSI6ICJsb2Rhc2giLCAidmVyc2lvbiI6ICI0LjE3LjE1In0=").decode("utf-8"))
 
 
 def target() -> Path:

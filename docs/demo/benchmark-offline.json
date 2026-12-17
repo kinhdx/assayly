@@ -3,14 +3,24 @@
   "network": false,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261210T160936Z-3d5d6eed",
-  "seconds": 4.57,
+  "run_id": "20261217T125118Z-ffa5f4cb",
+  "seconds": 6.94,
   "checks": {
+    "ai.agent-config": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.03,
+      "expected": 2,
+      "found": 2,
+      "not_run": 0,
+      "false_positives": 0
+    },
     "ai.automations": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.02,
+      "seconds": 0.06,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -36,6 +46,16 @@
       "not_run": 0,
       "false_positives": 0
     },
+    "ai.model-lifecycle": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.05,
+      "expected": 3,
+      "found": 3,
+      "not_run": 0,
+      "false_positives": 0
+    },
     "ai.promptfoo": {
       "outcome": "skipped",
       "message": "Needs network access; enable allow_network to run it.",
@@ -43,6 +63,16 @@
       "seconds": 0.0,
       "expected": 0,
       "found": 0,
+      "not_run": 0,
+      "false_positives": 0
+    },
+    "app.ci-workflows": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.01,
+      "expected": 6,
+      "found": 6,
       "not_run": 0,
       "false_positives": 0
     },
@@ -62,7 +92,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.31,
+      "seconds": 0.49,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -84,7 +114,7 @@
       "tools": [
         "semgrep 1.187.0"
       ],
-      "seconds": 2.88,
+      "seconds": 4.08,
       "expected": 11,
       "found": 11,
       "not_run": 0,
@@ -102,24 +132,27 @@
     }
   },
   "summary": {
-    "expectations": 27,
-    "found": 27,
-    "found_confirmed": 13,
-    "found_review": 14,
+    "expectations": 38,
+    "found": 38,
+    "found_confirmed": 23,
+    "found_review": 15,
     "not_run": 6,
     "detection": 1.0,
     "false_positives": 0,
     "decoy_hits": 0,
-    "proofs_expected": 5,
-    "proofs_failing_before_fix": 5,
-    "proofs_fixed": 5,
+    "proofs_expected": 10,
+    "proofs_failing_before_fix": 10,
+    "proofs_fixed": 10,
     "fixed_tree_findings": 0,
     "live_data_findings": 0,
     "fixed_tree_live_data_findings": 0,
     "fixed_tree_checks_ran": [
+      "ai.agent-config",
       "ai.automations",
       "ai.eval-gaps",
       "ai.mcp-config",
+      "ai.model-lifecycle",
+      "app.ci-workflows",
       "app.gitleaks",
       "app.semgrep",
       "app.supabase-rls"
@@ -147,7 +180,7 @@
       "path": ".env.production",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/2",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -159,7 +192,7 @@
       "path": "server/billing.js",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/2",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -453,6 +486,30 @@
       "proof_verdict": "fixed"
     },
     {
+      "defect": "D25",
+      "check": "ai.agent-config",
+      "rule": "agent-shell-preapproved",
+      "path": ".claude/settings.json",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "ai.agent-config/1",
+      "proof_expected": true,
+      "proof_fails_before_fix": true,
+      "proof_verdict": "fixed"
+    },
+    {
+      "defect": "D26",
+      "check": "ai.agent-config",
+      "rule": "agent-unattended-flag",
+      "path": ".github/workflows/agent-fix.yml",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "ai.agent-config/2",
+      "proof_expected": true,
+      "proof_fails_before_fix": true,
+      "proof_verdict": "fixed"
+    },
+    {
       "defect": "D22",
       "check": "ai.automations",
       "rule": "automation-frontier-model-frequent",
@@ -520,6 +577,114 @@
       "status": "needs_review",
       "result": "found",
       "finding": "ai.eval-gaps/3",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D27",
+      "check": "ai.model-lifecycle",
+      "rule": "model-retired",
+      "path": "server/assistant.js",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "ai.model-lifecycle/1",
+      "proof_expected": true,
+      "proof_fails_before_fix": true,
+      "proof_verdict": "fixed"
+    },
+    {
+      "defect": "D28",
+      "check": "ai.model-lifecycle",
+      "rule": "model-deprecated",
+      "path": "server/assistant.js",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "ai.model-lifecycle/2",
+      "proof_expected": true,
+      "proof_fails_before_fix": true,
+      "proof_verdict": "fixed"
+    },
+    {
+      "defect": "D29",
+      "check": "ai.model-lifecycle",
+      "rule": "model-floating-alias",
+      "path": "server/assistant.js",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "ai.model-lifecycle/3",
+      "proof_expected": true,
+      "proof_fails_before_fix": true,
+      "proof_verdict": "fixed"
+    },
+    {
+      "defect": "D30",
+      "check": "app.ci-workflows",
+      "rule": "ci-untrusted-checkout",
+      "path": ".github/workflows/pr-label.yml",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.ci-workflows/5",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D31",
+      "check": "app.ci-workflows",
+      "rule": "ci-secret-to-unpinned-action",
+      "path": ".github/workflows/pr-label.yml",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.ci-workflows/3",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D31",
+      "check": "app.ci-workflows",
+      "rule": "ci-action-unpinned",
+      "path": ".github/workflows/pr-label.yml",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.ci-workflows/4",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D32",
+      "check": "app.ci-workflows",
+      "rule": "ci-permissions-write-all",
+      "path": ".github/workflows/pr-label.yml",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.ci-workflows/1",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D33",
+      "check": "app.ci-workflows",
+      "rule": "ci-job-no-timeout",
+      "path": ".github/workflows/pr-label.yml",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.ci-workflows/6",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D33",
+      "check": "app.ci-workflows",
+      "rule": "ci-permissions-default",
+      "path": ".github/workflows/pr-label.yml",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.ci-workflows/2",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
