@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| Run | 20261217T125132Z-7bf99c24 |
+| Run | 20261217T183421Z-9ecb9108 |
 | Target kind | app |
-| Started | 2026-12-17T12:51:32.433905+00:00 |
-| Finished | 2026-12-17T12:51:43.959846+00:00 |
+| Started | 2026-12-17T18:34:21.353404+00:00 |
+| Finished | 2026-12-17T18:34:39.391016+00:00 |
 | Assayly | 0.1.0 |
 | Network allowed | yes |
-| Findings | 65 (50 confirmed, 15 to review) |
+| Findings | 72 (53 confirmed, 19 to review) |
 
 ## Scope and limits
 
@@ -30,6 +30,7 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 | app.deps-exist | failed |  |  |
 | app.gitleaks | failed | gitleaks gitleaks version 8.30.1 |  |
 | app.osv | failed | osv-scanner osv-scanner version: 2.7.1 |  |
+| app.project-hygiene | failed |  |  |
 | app.semgrep | failed | semgrep 1.187.0 |  |
 | app.supabase-rls | failed |  |  |
 
@@ -40,10 +41,10 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 | Security | 1/5 | 39 | 3 | partial: ai.promptfoo did not run |
 | Permissions | 2/5 | 4 | 4 | ai.agent-config, ai.mcp-config, app.ci-workflows, app.semgrep, app.supabase-rls |
 | Cost | 4/5 | 0 | 3 | ai.automations |
-| Reliability | 2/5 | 4 | 2 | ai.mcp-config, ai.model-lifecycle, app.ci-workflows, app.semgrep |
+| Reliability | 2/5 | 5 | 5 | ai.mcp-config, ai.model-lifecycle, app.ci-workflows, app.project-hygiene, app.semgrep |
 | Eval coverage | 4/5 | 0 | 2 | ai.eval-gaps |
 | Governance | 2/5 | 1 | 1 | ai.agent-config, ai.eval-gaps, app.gitleaks |
-| Maintainability | 3/5 | 2 | 0 | ai.mcp-config, ai.model-lifecycle |
+| Maintainability | 3/5 | 4 | 1 | ai.mcp-config, ai.model-lifecycle, app.project-hygiene |
 
 A score is capped by the worst confirmed finding in the dimension:
 critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
@@ -83,7 +84,7 @@ issue was found by the checks that ran; it does not mean that none exists.
    Rule app.osv: vulnerable-dependency. Where: requirements.txt:6.
    Fix: Upgrade urllib3 to a release that fixes PYSEC-2019-133; the advisory lists fixes in 1.24.2. Check the affected ranges for the release line you use.
 
-16 more confirmed fixes are listed in the roadmap.
+19 more confirmed fixes are listed in the roadmap.
 
 ## To review
 
@@ -97,10 +98,14 @@ These need a person to confirm or dismiss them; they are not confirmed findings.
 - **Supabase policy allows every row** (medium): app.supabase-rls: supabase-policy-allows-all-rows. Where: supabase/migrations/20260101000000\_init.sql:22.
 - **Scheduled jobs run the same work at the same times** (low): ai.automations: automation-overlap. Where: .github/workflows/support-triage-backup.yml:4, .github/workflows/support-triage.yml:4.
 - **Workflow token permissions left to the repository default** (low): app.ci-workflows: ci-permissions-default. Where: .github/workflows/pr-label.yml:14.
+- **Dependencies declared without a lockfile** (low): app.project-hygiene: manifest-without-lockfile. Where: services/reports/pyproject.toml.
+- **LLM call in a request handler uses the default timeout** (low): app.semgrep: llm-call-default-timeout. Where: server/chat.js:9.
+- **LLM SDK retries are disabled** (low): app.semgrep: llm-retries-disabled. Where: server/chat.js:6.
 - **Security headers may be missing** (low): app.semgrep: missing-security-headers. Where: server/api.js:7.
-- **LLM calls without an evaluation suite** (medium): ai.eval-gaps: eval/no-evals. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.
-- **No golden dataset for evaluation** (low): ai.eval-gaps: eval/no-golden-dataset. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.
-- **Prompts are not versioned separately from code** (low): ai.eval-gaps: eval/no-prompt-versioning. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.
+- **LLM calls without an evaluation suite** (medium): ai.eval-gaps: eval/no-evals. Where: scripts/digest.py:3, scripts/triage.py:3, server/chat.js:3, server/search.js:3, services/reports/ask.py:3 and 2 more.
+- **No golden dataset for evaluation** (low): ai.eval-gaps: eval/no-golden-dataset. Where: scripts/digest.py:3, scripts/triage.py:3, server/chat.js:3, server/search.js:3, services/reports/ask.py:3 and 2 more.
+- **Prompts are not versioned separately from code** (low): ai.eval-gaps: eval/no-prompt-versioning. Where: scripts/digest.py:3, scripts/triage.py:3, server/chat.js:3, server/search.js:3, services/reports/ask.py:3 and 2 more.
+- **No test suite found** (low): app.project-hygiene: no-test-suite. Where: package.json, packages/ui/package.json, services/reports/pyproject.toml.
 
 ## Roadmap
 
@@ -131,7 +136,10 @@ These need a person to confirm or dismiss them; they are not confirmed findings.
 - Fix: Deprecated model (medium, effort S)
 - Fix: Third-party action not pinned to a commit SHA (medium, effort S)
 - Fix: Workflow token with write access to everything (medium, effort S)
+- Fix: LLM request timeout is disabled (medium, effort S)
 - Fix: Archived MCP server package (medium, effort M)
+- Fix: Node.js version past its end of life (medium, effort M)
+- Fix: Python version past its end of life (medium, effort M)
 - Fix: MCP servers combine private data, untrusted input and an outbound channel (high, effort L)
 
 ### 90 days
@@ -146,10 +154,14 @@ These need a person to confirm or dismiss them; they are not confirmed findings.
 - Fix: Floating model alias (low, effort S)
 - Fix: Jobs without a timeout (low, effort S)
 - Review: Workflow token permissions left to the repository default (low, effort S)
+- Review: Dependencies declared without a lockfile (low, effort S)
+- Review: LLM call in a request handler uses the default timeout (low, effort S)
+- Review: LLM SDK retries are disabled (low, effort S)
 - Review: Security headers may be missing (low, effort S)
 - Review: LLM calls without an evaluation suite (medium, effort L)
 - Review: No golden dataset for evaluation (low, effort M)
 - Review: Prompts are not versioned separately from code (low, effort M)
+- Review: No test suite found (low, effort L)
 
 ## Risk register
 
@@ -191,8 +203,9 @@ Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026
 
 | Taxonomy | Version | ID | Confirmed | To review |
 |---|---|---|---|---|
-| CWE | 5.0 | CWE-1104 | 3 | 0 |
-| CWE | 5.0 | CWE-1357 | 2 | 0 |
+| CWE | 5.0 | CWE-1088 | 1 | 1 |
+| CWE | 5.0 | CWE-1104 | 5 | 0 |
+| CWE | 5.0 | CWE-1357 | 2 | 1 |
 | CWE | 5.0 | CWE-1395 | 25 | 0 |
 | CWE | 5.0 | CWE-200 | 2 | 1 |
 | CWE | 5.0 | CWE-250 | 3 | 1 |
@@ -201,6 +214,7 @@ Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026
 | CWE | 5.0 | CWE-352 | 0 | 1 |
 | CWE | 5.0 | CWE-400 | 1 | 0 |
 | CWE | 5.0 | CWE-693 | 0 | 1 |
+| CWE | 5.0 | CWE-703 | 0 | 1 |
 | CWE | 5.0 | CWE-798 | 3 | 0 |
 | CWE | 5.0 | CWE-829 | 4 | 0 |
 | CWE | 5.0 | CWE-862 | 1 | 2 |
@@ -294,15 +308,15 @@ Code snippets are left out of this report; they are in findings.json.
 ### app.gitleaks/1: Hard-coded secret
 
 - Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
-- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)
-- Evidence: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted) (.env.production:3)
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)
+- Evidence: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted) (server/billing.js:2)
 - Classified as: CWE 5.0 CWE-798
 
 ### app.gitleaks/2: Hard-coded secret
 
 - Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
-- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)
-- Evidence: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted) (server/billing.js:2)
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)
+- Evidence: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted) (.env.production:3)
 - Classified as: CWE 5.0 CWE-798
 
 ### app.osv/2: Vulnerable dependency lodash 4.17.15
@@ -422,7 +436,7 @@ Code snippets are left out of this report; they are in findings.json.
 - Evidence: Semgrep rule 'cors-credentials-any-origin' matched at server/api.js:8 (server/api.js:8)
 - Classified as: CWE 5.0 CWE-942, OWASP Top 10 2021 A05:2021
 
-### app.semgrep/9: CORS allows credentialed requests from any origin
+### app.semgrep/12: CORS allows credentialed requests from any origin
 
 - Status: confirmed; severity high; rule cors-credentials-any-origin; tool semgrep 1.187.0
 - Message: CORS allows credentialed requests from any origin. (services/reports/main.py)
@@ -586,6 +600,27 @@ Code snippets are left out of this report; they are in findings.json.
 - Classified as: CWE 5.0 CWE-1395
 - Proof test: proof-036-vulnerable-version-removed.py (fails before the fix, as it should)
 
+### app.project-hygiene/2: Node.js version past its end of life
+
+- Status: confirmed; severity medium; rule runtime-end-of-life; tool assayly 0.1.0
+- Message: .nvmrc pins Node.js 18, past its end of life on 2025-04-30, as of the release data read 2026-12-18. It no longer gets security or bug fixes.
+- Evidence: Runtime pin; end of life per https://github.com/nodejs/Release/blob/main/schedule.json (read 2026-12-18) (.nvmrc:1)
+- Classified as: CWE 5.0 CWE-1104
+
+### app.project-hygiene/3: Python version past its end of life
+
+- Status: confirmed; severity medium; rule runtime-end-of-life; tool assayly 0.1.0
+- Message: services/reports/Dockerfile pins Python 3.9, past its end of life on 2025-10-31, as of the release data read 2026-12-18. It no longer gets security or bug fixes.
+- Evidence: Runtime pin; end of life per https://peps.python.org/api/release-cycle.json (read 2026-12-18) (services/reports/Dockerfile:2)
+- Classified as: CWE 5.0 CWE-1104
+
+### app.semgrep/11: LLM request timeout is disabled
+
+- Status: confirmed; severity medium; rule llm-timeout-disabled; tool semgrep 1.187.0
+- Message: This LLM call or client has its timeout switched off (timeout=None), so a stalled request waits forever. (services/reports/ask.py)
+- Evidence: Semgrep rule 'llm-timeout-disabled' matched at services/reports/ask.py:7 (services/reports/ask.py:7)
+- Classified as: CWE 5.0 CWE-1088
+
 ### ai.model-lifecycle/3: Floating model alias
 
 - Status: confirmed; severity low; rule model-floating-alias; tool assayly 0.1.0
@@ -607,7 +642,7 @@ Code snippets are left out of this report; they are in findings.json.
 - Message: A state-changing handler writes data without a visible authentication check. (server/api.js)
 - Classified as: CWE 5.0 CWE-862, OWASP Top 10 2021 A01:2021
 
-### app.semgrep/11: Authorization check may be missing
+### app.semgrep/14: Authorization check may be missing
 
 - Status: to review; severity high; rule missing-authorization; tool semgrep 1.187.0
 - Message: A state-changing route has no visible authentication dependency or decorator. (services/reports/main.py)
@@ -628,7 +663,7 @@ Code snippets are left out of this report; they are in findings.json.
 ### ai.eval-gaps/1: LLM calls without an evaluation suite
 
 - Status: to review; severity medium; rule eval/no-evals; tool assayly 0.1.0
-- Message: 3 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.
+- Message: 7 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.
 
 ### app.semgrep/2: Supabase service role key referenced in client code
 
@@ -648,7 +683,7 @@ Code snippets are left out of this report; they are in findings.json.
 - Message: An authentication route has no rate limiting in this file. (server/api.js)
 - Classified as: CWE 5.0 CWE-307, OWASP Top 10 2021 A07:2021
 
-### app.semgrep/10: Rate limiting may be missing on an authentication route
+### app.semgrep/13: Rate limiting may be missing on an authentication route
 
 - Status: to review; severity medium; rule missing-rate-limit; tool semgrep 1.187.0
 - Message: An authentication route has no rate limiting in this file. (services/reports/main.py)
@@ -669,12 +704,12 @@ Code snippets are left out of this report; they are in findings.json.
 ### ai.eval-gaps/2: Prompts are not versioned separately from code
 
 - Status: to review; severity low; rule eval/no-prompt-versioning; tool assayly 0.1.0
-- Message: 3 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.
+- Message: 7 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.
 
 ### ai.eval-gaps/3: No golden dataset for evaluation
 
 - Status: to review; severity low; rule eval/no-golden-dataset; tool assayly 0.1.0
-- Message: 3 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.
+- Message: 7 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.
 
 ### app.ci-workflows/2: Workflow token permissions left to the repository default
 
@@ -682,8 +717,31 @@ Code snippets are left out of this report; they are in findings.json.
 - Message: .github/workflows/pr-label.yml sets no \`permissions\`, so job(s) notify get the default the repository or organisation setting chooses: read and write to every scope under the permissive setting. The setting is not in the repository, so this needs review.
 - Classified as: CWE 5.0 CWE-250
 
+### app.project-hygiene/1: Dependencies declared without a lockfile
+
+- Status: to review; severity low; rule manifest-without-lockfile; tool assayly 0.1.0
+- Message: services/reports/pyproject.toml declares dependencies, but no lockfile (uv.lock, poetry.lock, pdm.lock, pylock.toml, Pipfile.lock) was found in its folder or a folder above it, so each install may resolve different versions. A published library may leave its lockfile out on purpose, so this needs review.
+- Classified as: CWE 5.0 CWE-1357
+
+### app.project-hygiene/4: No test suite found
+
+- Status: to review; severity low; rule no-test-suite; tool assayly 0.1.0
+- Message: 18 source files were found, but no test files (tests/ folders, test\_\*.py, \*.test.\*, \*.spec.\*) and no package.json test script. Tests kept in another repository are not seen, so this needs review.
+
 ### app.semgrep/4: Security headers may be missing
 
 - Status: to review; severity low; rule missing-security-headers; tool semgrep 1.187.0
 - Message: This Express app does not set security headers in this file. (server/api.js)
 - Classified as: CWE 5.0 CWE-693, OWASP Top 10 2021 A05:2021
+
+### app.semgrep/9: LLM SDK retries are disabled
+
+- Status: to review; severity low; rule llm-retries-disabled; tool semgrep 1.187.0
+- Message: This LLM client or call has the SDK's retries switched off (maxRetries 0); rate limits and server errors fail on the first try unless the code retries them itself. (server/chat.js)
+- Classified as: CWE 5.0 CWE-703
+
+### app.semgrep/10: LLM call in a request handler uses the default timeout
+
+- Status: to review; severity low; rule llm-call-default-timeout; tool semgrep 1.187.0
+- Message: This request handler calls an LLM with the SDK's default timeout of 10 minutes per attempt (more with retries), so a slow model holds the request that long. (server/chat.js)
+- Classified as: CWE 5.0 CWE-1088

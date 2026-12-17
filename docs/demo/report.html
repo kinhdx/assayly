@@ -46,13 +46,13 @@ ol.fixes > li { margin-bottom: 12px; }
 <body>
 <h1>Audit report: assayly-demo / ledgerly</h1>
 <dl class="summary">
-<dt>Run</dt><dd><code>20261217T125132Z-7bf99c24</code></dd>
+<dt>Run</dt><dd><code>20261217T183421Z-9ecb9108</code></dd>
 <dt>Target kind</dt><dd>app</dd>
-<dt>Started</dt><dd>2026-12-17T12:51:32.433905+00:00</dd>
-<dt>Finished</dt><dd>2026-12-17T12:51:43.959846+00:00</dd>
+<dt>Started</dt><dd>2026-12-17T18:34:21.353404+00:00</dd>
+<dt>Finished</dt><dd>2026-12-17T18:34:39.391016+00:00</dd>
 <dt>Assayly</dt><dd>0.1.0</dd>
 <dt>Network allowed</dt><dd>yes</dd>
-<dt>Findings</dt><dd>65 (50 confirmed, 15 to review)</dd>
+<dt>Findings</dt><dd>72 (53 confirmed, 19 to review)</dd>
 </dl>
 
 <h2 id="scope">Scope and limits</h2>
@@ -74,6 +74,7 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 <tr><td><code>app.deps-exist</code></td><td>failed</td><td></td><td></td></tr>
 <tr><td><code>app.gitleaks</code></td><td>failed</td><td>gitleaks gitleaks version 8.30.1</td><td></td></tr>
 <tr><td><code>app.osv</code></td><td>failed</td><td>osv-scanner osv-scanner version: 2.7.1</td><td></td></tr>
+<tr><td><code>app.project-hygiene</code></td><td>failed</td><td></td><td></td></tr>
 <tr><td><code>app.semgrep</code></td><td>failed</td><td>semgrep 1.187.0</td><td></td></tr>
 <tr><td><code>app.supabase-rls</code></td><td>failed</td><td></td><td></td></tr>
 </tbody></table></div>
@@ -106,9 +107,9 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 <tr>
 <td>Reliability<br><span class="muted">Rate limits, pinned versions and other guards against unexpected change or load.</span></td>
 <td><span class="score">2/5</span></td>
-<td>4</td>
-<td>2</td>
-<td>ai.mcp-config, ai.model-lifecycle, app.ci-workflows, app.semgrep</td>
+<td>5</td>
+<td>5</td>
+<td>ai.mcp-config, ai.model-lifecycle, app.ci-workflows, app.project-hygiene, app.semgrep</td>
 </tr>
 <tr>
 <td>Eval coverage<br><span class="muted">Evaluations, datasets and CI runs for the code that calls models.</span></td>
@@ -127,9 +128,9 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 <tr>
 <td>Maintainability<br><span class="muted">Maintained, current components.</span></td>
 <td><span class="score">3/5</span></td>
-<td>2</td>
-<td>0</td>
-<td>ai.mcp-config, ai.model-lifecycle</td>
+<td>4</td>
+<td>1</td>
+<td>ai.mcp-config, ai.model-lifecycle, app.project-hygiene</td>
 </tr>
 </tbody></table></div>
 <p class="muted">A score is capped by the worst confirmed finding in the dimension:
@@ -170,7 +171,7 @@ checks that ran; it does not mean that none exists.</p>
 <span class="muted">Rule <code>app.osv: vulnerable-dependency</code>. Where: requirements.txt:6.</span>
 <br>Fix: Upgrade urllib3 to a release that fixes PYSEC-2019-133; the advisory lists fixes in 1.24.2. Check the affected ranges for the release line you use.</li>
 </ol>
-<p class="muted">16 more confirmed fixes are listed in the roadmap.</p>
+<p class="muted">19 more confirmed fixes are listed in the roadmap.</p>
 
 <h2 id="to-review">To review</h2>
 <p>These need a person to confirm or dismiss them; they are not confirmed findings.</p>
@@ -183,10 +184,14 @@ checks that ran; it does not mean that none exists.</p>
 <li class="review"><strong>Supabase policy allows every row</strong> (medium): <code>app.supabase-rls: supabase-policy-allows-all-rows</code>. Where: supabase/migrations/20260101000000_init.sql:22.</li>
 <li class="review"><strong>Scheduled jobs run the same work at the same times</strong> (low): <code>ai.automations: automation-overlap</code>. Where: .github/workflows/support-triage-backup.yml:4, .github/workflows/support-triage.yml:4.</li>
 <li class="review"><strong>Workflow token permissions left to the repository default</strong> (low): <code>app.ci-workflows: ci-permissions-default</code>. Where: .github/workflows/pr-label.yml:14.</li>
+<li class="review"><strong>Dependencies declared without a lockfile</strong> (low): <code>app.project-hygiene: manifest-without-lockfile</code>. Where: services/reports/pyproject.toml.</li>
+<li class="review"><strong>LLM call in a request handler uses the default timeout</strong> (low): <code>app.semgrep: llm-call-default-timeout</code>. Where: server/chat.js:9.</li>
+<li class="review"><strong>LLM SDK retries are disabled</strong> (low): <code>app.semgrep: llm-retries-disabled</code>. Where: server/chat.js:6.</li>
 <li class="review"><strong>Security headers may be missing</strong> (low): <code>app.semgrep: missing-security-headers</code>. Where: server/api.js:7.</li>
-<li class="review"><strong>LLM calls without an evaluation suite</strong> (medium): <code>ai.eval-gaps: eval/no-evals</code>. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.</li>
-<li class="review"><strong>No golden dataset for evaluation</strong> (low): <code>ai.eval-gaps: eval/no-golden-dataset</code>. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.</li>
-<li class="review"><strong>Prompts are not versioned separately from code</strong> (low): <code>ai.eval-gaps: eval/no-prompt-versioning</code>. Where: scripts/digest.py:3, scripts/triage.py:3, services/reports/summarize.py:3.</li>
+<li class="review"><strong>LLM calls without an evaluation suite</strong> (medium): <code>ai.eval-gaps: eval/no-evals</code>. Where: scripts/digest.py:3, scripts/triage.py:3, server/chat.js:3, server/search.js:3, services/reports/ask.py:3 and 2 more.</li>
+<li class="review"><strong>No golden dataset for evaluation</strong> (low): <code>ai.eval-gaps: eval/no-golden-dataset</code>. Where: scripts/digest.py:3, scripts/triage.py:3, server/chat.js:3, server/search.js:3, services/reports/ask.py:3 and 2 more.</li>
+<li class="review"><strong>Prompts are not versioned separately from code</strong> (low): <code>ai.eval-gaps: eval/no-prompt-versioning</code>. Where: scripts/digest.py:3, scripts/triage.py:3, server/chat.js:3, server/search.js:3, services/reports/ask.py:3 and 2 more.</li>
+<li class="review"><strong>No test suite found</strong> (low): <code>app.project-hygiene: no-test-suite</code>. Where: package.json, packages/ui/package.json, services/reports/pyproject.toml.</li>
 </ul>
 
 <h2 id="roadmap">Roadmap</h2>
@@ -217,7 +222,10 @@ checks that ran; it does not mean that none exists.</p>
 <li>Fix: Deprecated model <span class="sev sev-medium">medium</span> effort S</li>
 <li>Fix: Third-party action not pinned to a commit SHA <span class="sev sev-medium">medium</span> effort S</li>
 <li>Fix: Workflow token with write access to everything <span class="sev sev-medium">medium</span> effort S</li>
+<li>Fix: LLM request timeout is disabled <span class="sev sev-medium">medium</span> effort S</li>
 <li>Fix: Archived MCP server package <span class="sev sev-medium">medium</span> effort M</li>
+<li>Fix: Node.js version past its end of life <span class="sev sev-medium">medium</span> effort M</li>
+<li>Fix: Python version past its end of life <span class="sev sev-medium">medium</span> effort M</li>
 <li>Fix: MCP servers combine private data, untrusted input and an outbound channel <span class="sev sev-high">high</span> effort L</li>
 </ul>
 <h3>90 days</h3>
@@ -232,10 +240,14 @@ checks that ran; it does not mean that none exists.</p>
 <li>Fix: Floating model alias <span class="sev sev-low">low</span> effort S</li>
 <li>Fix: Jobs without a timeout <span class="sev sev-low">low</span> effort S</li>
 <li class="review">Review: Workflow token permissions left to the repository default <span class="sev sev-low">low</span> effort S</li>
+<li class="review">Review: Dependencies declared without a lockfile <span class="sev sev-low">low</span> effort S</li>
+<li class="review">Review: LLM call in a request handler uses the default timeout <span class="sev sev-low">low</span> effort S</li>
+<li class="review">Review: LLM SDK retries are disabled <span class="sev sev-low">low</span> effort S</li>
 <li class="review">Review: Security headers may be missing <span class="sev sev-low">low</span> effort S</li>
 <li class="review">Review: LLM calls without an evaluation suite <span class="sev sev-medium">medium</span> effort L</li>
 <li class="review">Review: No golden dataset for evaluation <span class="sev sev-low">low</span> effort M</li>
 <li class="review">Review: Prompts are not versioned separately from code <span class="sev sev-low">low</span> effort M</li>
+<li class="review">Review: No test suite found <span class="sev sev-low">low</span> effort L</li>
 </ul>
 
 <h2 id="risk-register">Risk register</h2>
@@ -275,8 +287,9 @@ checks that ran; it does not mean that none exists.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Taxonomy</th><th>Version</th><th>ID</th><th>Confirmed</th><th>To review</th></tr></thead>
 <tbody>
-<tr><td>CWE</td><td>5.0</td><td><code>CWE-1104</code></td><td>3</td><td>0</td></tr>
-<tr><td>CWE</td><td>5.0</td><td><code>CWE-1357</code></td><td>2</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-1088</code></td><td>1</td><td>1</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-1104</code></td><td>5</td><td>0</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-1357</code></td><td>2</td><td>1</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-1395</code></td><td>25</td><td>0</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-200</code></td><td>2</td><td>1</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-250</code></td><td>3</td><td>1</td></tr>
@@ -285,6 +298,7 @@ checks that ran; it does not mean that none exists.</p>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-352</code></td><td>0</td><td>1</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-400</code></td><td>1</td><td>0</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-693</code></td><td>0</td><td>1</td></tr>
+<tr><td>CWE</td><td>5.0</td><td><code>CWE-703</code></td><td>0</td><td>1</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-798</code></td><td>3</td><td>0</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-829</code></td><td>4</td><td>0</td></tr>
 <tr><td>CWE</td><td>5.0</td><td><code>CWE-862</code></td><td>1</td><td>2</td></tr>
@@ -398,8 +412,8 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>app.gitleaks/1</code> Hard-coded secret</h3>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
 <ul>
-<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)</li>
-<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted) (<code>.env.production:3</code>)</li>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted) (<code>server/billing.js:2</code>)</li>
 <li>Classified as: CWE 5.0 CWE-798</li>
 </ul>
 </section>
@@ -407,8 +421,8 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>app.gitleaks/2</code> Hard-coded secret</h3>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
 <ul>
-<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)</li>
-<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted) (<code>server/billing.js:2</code>)</li>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted) (<code>.env.production:3</code>)</li>
 <li>Classified as: CWE 5.0 CWE-798</li>
 </ul>
 </section>
@@ -560,7 +574,7 @@ checks that ran; it does not mean that none exists.</p>
 </ul>
 </section>
 <section class="finding">
-<h3><code>app.semgrep/9</code> CORS allows credentialed requests from any origin</h3>
+<h3><code>app.semgrep/12</code> CORS allows credentialed requests from any origin</h3>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>cors-credentials-any-origin</code> · semgrep 1.187.0</div>
 <ul>
 <li>CORS allows credentialed requests from any origin. (services/reports/main.py)</li>
@@ -766,6 +780,33 @@ checks that ran; it does not mean that none exists.</p>
 </ul>
 </section>
 <section class="finding">
+<h3><code>app.project-hygiene/2</code> Node.js version past its end of life</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>runtime-end-of-life</code> · assayly 0.1.0</div>
+<ul>
+<li>.nvmrc pins Node.js 18, past its end of life on 2025-04-30, as of the release data read 2026-12-18. It no longer gets security or bug fixes.</li>
+<li>Evidence: Runtime pin; end of life per https://github.com/nodejs/Release/blob/main/schedule.json (read 2026-12-18) (<code>.nvmrc:1</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1104</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.project-hygiene/3</code> Python version past its end of life</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>runtime-end-of-life</code> · assayly 0.1.0</div>
+<ul>
+<li>services/reports/Dockerfile pins Python 3.9, past its end of life on 2025-10-31, as of the release data read 2026-12-18. It no longer gets security or bug fixes.</li>
+<li>Evidence: Runtime pin; end of life per https://peps.python.org/api/release-cycle.json (read 2026-12-18) (<code>services/reports/Dockerfile:2</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1104</li>
+</ul>
+</section>
+<section class="finding">
+<h3><code>app.semgrep/11</code> LLM request timeout is disabled</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>llm-timeout-disabled</code> · semgrep 1.187.0</div>
+<ul>
+<li>This LLM call or client has its timeout switched off (timeout=None), so a stalled request waits forever. (services/reports/ask.py)</li>
+<li>Evidence: Semgrep rule &#39;llm-timeout-disabled&#39; matched at services/reports/ask.py:7 (<code>services/reports/ask.py:7</code>)</li>
+<li>Classified as: CWE 5.0 CWE-1088</li>
+</ul>
+</section>
+<section class="finding">
 <h3><code>ai.model-lifecycle/3</code> Floating model alias</h3>
 <div><span class="sev sev-low">low</span> confirmed · rule <code>model-floating-alias</code> · assayly 0.1.0</div>
 <ul>
@@ -793,7 +834,7 @@ checks that ran; it does not mean that none exists.</p>
 </ul>
 </section>
 <section class="finding review">
-<h3><code>app.semgrep/11</code> Authorization check may be missing</h3>
+<h3><code>app.semgrep/14</code> Authorization check may be missing</h3>
 <div><span class="sev sev-high">high</span> to review · rule <code>missing-authorization</code> · semgrep 1.187.0</div>
 <ul>
 <li>A state-changing route has no visible authentication dependency or decorator. (services/reports/main.py)</li>
@@ -820,7 +861,7 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>ai.eval-gaps/1</code> LLM calls without an evaluation suite</h3>
 <div><span class="sev sev-medium">medium</span> to review · rule <code>eval/no-evals</code> · assayly 0.1.0</div>
 <ul>
-<li>3 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.</li>
+<li>7 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.</li>
 </ul>
 </section>
 <section class="finding review">
@@ -848,7 +889,7 @@ checks that ran; it does not mean that none exists.</p>
 </ul>
 </section>
 <section class="finding review">
-<h3><code>app.semgrep/10</code> Rate limiting may be missing on an authentication route</h3>
+<h3><code>app.semgrep/13</code> Rate limiting may be missing on an authentication route</h3>
 <div><span class="sev sev-medium">medium</span> to review · rule <code>missing-rate-limit</code> · semgrep 1.187.0</div>
 <ul>
 <li>An authentication route has no rate limiting in this file. (services/reports/main.py)</li>
@@ -875,14 +916,14 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>ai.eval-gaps/2</code> Prompts are not versioned separately from code</h3>
 <div><span class="sev sev-low">low</span> to review · rule <code>eval/no-prompt-versioning</code> · assayly 0.1.0</div>
 <ul>
-<li>3 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.</li>
+<li>7 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.</li>
 </ul>
 </section>
 <section class="finding review">
 <h3><code>ai.eval-gaps/3</code> No golden dataset for evaluation</h3>
 <div><span class="sev sev-low">low</span> to review · rule <code>eval/no-golden-dataset</code> · assayly 0.1.0</div>
 <ul>
-<li>3 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.</li>
+<li>7 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.</li>
 </ul>
 </section>
 <section class="finding review">
@@ -894,11 +935,42 @@ checks that ran; it does not mean that none exists.</p>
 </ul>
 </section>
 <section class="finding review">
+<h3><code>app.project-hygiene/1</code> Dependencies declared without a lockfile</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>manifest-without-lockfile</code> · assayly 0.1.0</div>
+<ul>
+<li>services/reports/pyproject.toml declares dependencies, but no lockfile (uv.lock, poetry.lock, pdm.lock, pylock.toml, Pipfile.lock) was found in its folder or a folder above it, so each install may resolve different versions. A published library may leave its lockfile out on purpose, so this needs review.</li>
+<li>Classified as: CWE 5.0 CWE-1357</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.project-hygiene/4</code> No test suite found</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>no-test-suite</code> · assayly 0.1.0</div>
+<ul>
+<li>18 source files were found, but no test files (tests/ folders, test_*.py, *.test.*, *.spec.*) and no package.json test script. Tests kept in another repository are not seen, so this needs review.</li>
+</ul>
+</section>
+<section class="finding review">
 <h3><code>app.semgrep/4</code> Security headers may be missing</h3>
 <div><span class="sev sev-low">low</span> to review · rule <code>missing-security-headers</code> · semgrep 1.187.0</div>
 <ul>
 <li>This Express app does not set security headers in this file. (server/api.js)</li>
 <li>Classified as: CWE 5.0 CWE-693, OWASP Top 10 2021 A05:2021</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/9</code> LLM SDK retries are disabled</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>llm-retries-disabled</code> · semgrep 1.187.0</div>
+<ul>
+<li>This LLM client or call has the SDK&#39;s retries switched off (maxRetries 0); rate limits and server errors fail on the first try unless the code retries them itself. (server/chat.js)</li>
+<li>Classified as: CWE 5.0 CWE-703</li>
+</ul>
+</section>
+<section class="finding review">
+<h3><code>app.semgrep/10</code> LLM call in a request handler uses the default timeout</h3>
+<div><span class="sev sev-low">low</span> to review · rule <code>llm-call-default-timeout</code> · semgrep 1.187.0</div>
+<ul>
+<li>This request handler calls an LLM with the SDK&#39;s default timeout of 10 minutes per attempt (more with retries), so a slow model holds the request that long. (server/chat.js)</li>
+<li>Classified as: CWE 5.0 CWE-1088</li>
 </ul>
 </section>
 </body>

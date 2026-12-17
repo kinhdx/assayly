@@ -3,8 +3,8 @@
   "network": false,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261217T125118Z-ffa5f4cb",
-  "seconds": 6.94,
+  "run_id": "20261217T183406Z-63310102",
+  "seconds": 7.48,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
@@ -20,7 +20,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.06,
+      "seconds": 0.07,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -30,7 +30,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.0,
+      "seconds": 0.01,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.05,
+      "seconds": 0.08,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -92,7 +92,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.49,
+      "seconds": 0.5,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -108,15 +108,25 @@
       "not_run": 4,
       "false_positives": 0
     },
+    "app.project-hygiene": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.01,
+      "expected": 4,
+      "found": 4,
+      "not_run": 0,
+      "false_positives": 0
+    },
     "app.semgrep": {
       "outcome": "failed",
       "message": null,
       "tools": [
         "semgrep 1.187.0"
       ],
-      "seconds": 4.08,
-      "expected": 11,
-      "found": 11,
+      "seconds": 4.53,
+      "expected": 14,
+      "found": 14,
       "not_run": 0,
       "false_positives": 0
     },
@@ -132,10 +142,10 @@
     }
   },
   "summary": {
-    "expectations": 38,
-    "found": 38,
-    "found_confirmed": 23,
-    "found_review": 15,
+    "expectations": 45,
+    "found": 45,
+    "found_confirmed": 26,
+    "found_review": 19,
     "not_run": 6,
     "detection": 1.0,
     "false_positives": 0,
@@ -154,6 +164,7 @@
       "ai.model-lifecycle",
       "app.ci-workflows",
       "app.gitleaks",
+      "app.project-hygiene",
       "app.semgrep",
       "app.supabase-rls"
     ],
@@ -180,7 +191,7 @@
       "path": ".env.production",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/2",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -192,7 +203,7 @@
       "path": "server/billing.js",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/2",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -240,7 +251,7 @@
       "path": "services/reports/main.py",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.semgrep/9",
+      "finding": "app.semgrep/12",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -288,7 +299,7 @@
       "path": "services/reports/main.py",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.semgrep/10",
+      "finding": "app.semgrep/13",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -312,7 +323,7 @@
       "path": "services/reports/main.py",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.semgrep/11",
+      "finding": "app.semgrep/14",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -685,6 +696,90 @@
       "status": "needs_review",
       "result": "found",
       "finding": "app.ci-workflows/2",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D34",
+      "check": "app.semgrep",
+      "rule": "llm-retries-disabled",
+      "path": "server/chat.js",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.semgrep/9",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D34",
+      "check": "app.semgrep",
+      "rule": "llm-call-default-timeout",
+      "path": "server/chat.js",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.semgrep/10",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D35",
+      "check": "app.semgrep",
+      "rule": "llm-timeout-disabled",
+      "path": "services/reports/ask.py",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.semgrep/11",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D36",
+      "check": "app.project-hygiene",
+      "rule": "runtime-end-of-life",
+      "path": "services/reports/Dockerfile",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.project-hygiene/3",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D37",
+      "check": "app.project-hygiene",
+      "rule": "runtime-end-of-life",
+      "path": ".nvmrc",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.project-hygiene/2",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D38",
+      "check": "app.project-hygiene",
+      "rule": "manifest-without-lockfile",
+      "path": "services/reports/pyproject.toml",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.project-hygiene/1",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D39",
+      "check": "app.project-hygiene",
+      "rule": "no-test-suite",
+      "path": "package.json",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.project-hygiene/4",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null

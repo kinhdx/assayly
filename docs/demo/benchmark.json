@@ -3,14 +3,14 @@
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261217T125132Z-7bf99c24",
-  "seconds": 11.61,
+  "run_id": "20261217T183421Z-9ecb9108",
+  "seconds": 18.13,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.02,
+      "seconds": 0.03,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -20,7 +20,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.06,
+      "seconds": 0.07,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -30,7 +30,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.0,
+      "seconds": 0.01,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.05,
+      "seconds": 0.08,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -82,7 +82,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.24,
+      "seconds": 0.2,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -94,7 +94,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.49,
+      "seconds": 0.54,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -106,7 +106,17 @@
       "tools": [
         "osv-scanner osv-scanner version: 2.7.1"
       ],
-      "seconds": 1.4,
+      "seconds": 6.67,
+      "expected": 4,
+      "found": 4,
+      "not_run": 0,
+      "false_positives": 0
+    },
+    "app.project-hygiene": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.01,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -118,9 +128,9 @@
       "tools": [
         "semgrep 1.187.0"
       ],
-      "seconds": 4.07,
-      "expected": 11,
-      "found": 11,
+      "seconds": 5.1,
+      "expected": 14,
+      "found": 14,
       "not_run": 0,
       "false_positives": 0
     },
@@ -136,10 +146,10 @@
     }
   },
   "summary": {
-    "expectations": 44,
-    "found": 44,
-    "found_confirmed": 29,
-    "found_review": 15,
+    "expectations": 51,
+    "found": 51,
+    "found_confirmed": 32,
+    "found_review": 19,
     "not_run": 0,
     "detection": 1.0,
     "false_positives": 0,
@@ -149,7 +159,7 @@
     "proofs_fixed": 16,
     "fixed_tree_findings": 0,
     "live_data_findings": 0,
-    "fixed_tree_live_data_findings": 13,
+    "fixed_tree_live_data_findings": 26,
     "fixed_tree_checks_ran": [
       "ai.agent-config",
       "ai.automations",
@@ -160,6 +170,7 @@
       "app.deps-exist",
       "app.gitleaks",
       "app.osv",
+      "app.project-hygiene",
       "app.semgrep",
       "app.supabase-rls"
     ],
@@ -186,7 +197,7 @@
       "path": ".env.production",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/2",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -198,7 +209,7 @@
       "path": "server/billing.js",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.gitleaks/2",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -246,7 +257,7 @@
       "path": "services/reports/main.py",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.semgrep/9",
+      "finding": "app.semgrep/12",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -294,7 +305,7 @@
       "path": "services/reports/main.py",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.semgrep/10",
+      "finding": "app.semgrep/13",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -318,7 +329,7 @@
       "path": "services/reports/main.py",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.semgrep/11",
+      "finding": "app.semgrep/14",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -694,6 +705,90 @@
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
+    },
+    {
+      "defect": "D34",
+      "check": "app.semgrep",
+      "rule": "llm-retries-disabled",
+      "path": "server/chat.js",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.semgrep/9",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D34",
+      "check": "app.semgrep",
+      "rule": "llm-call-default-timeout",
+      "path": "server/chat.js",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.semgrep/10",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D35",
+      "check": "app.semgrep",
+      "rule": "llm-timeout-disabled",
+      "path": "services/reports/ask.py",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.semgrep/11",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D36",
+      "check": "app.project-hygiene",
+      "rule": "runtime-end-of-life",
+      "path": "services/reports/Dockerfile",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.project-hygiene/3",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D37",
+      "check": "app.project-hygiene",
+      "rule": "runtime-end-of-life",
+      "path": ".nvmrc",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.project-hygiene/2",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D38",
+      "check": "app.project-hygiene",
+      "rule": "manifest-without-lockfile",
+      "path": "services/reports/pyproject.toml",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.project-hygiene/1",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D39",
+      "check": "app.project-hygiene",
+      "rule": "no-test-suite",
+      "path": "package.json",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.project-hygiene/4",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
     }
   ],
   "false_positives": [],
@@ -803,6 +898,110 @@
       "title": "Vulnerable dependency tqdm 4.9.0",
       "paths": [
         "requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency anyio 4.9.0",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency anyio 4.9.0",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency certifi 2026.7.22",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency idna 3.9.0",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency starlette 0.41.3",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency starlette 0.41.3",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency starlette 0.41.3",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency starlette 0.41.3",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency starlette 0.41.3",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency starlette 0.41.3",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency starlette 0.41.3",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency tqdm 4.9.0",
+      "paths": [
+        "services/reports/requirements.txt"
+      ]
+    },
+    {
+      "check": "app.osv",
+      "rule": "vulnerable-dependency",
+      "title": "Vulnerable dependency tqdm 4.9.0",
+      "paths": [
+        "services/reports/requirements.txt"
       ]
     }
   ],
