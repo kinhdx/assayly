@@ -487,6 +487,23 @@ def test_a_large_env_shared_by_many_steps_is_read_once(
 
 
 @pytest.mark.parametrize(
+    "own",
+    ["        with: {a: b}\n", "        env: {Z: x}\n", "        with: {t: '${{ secrets.S7 }}'}\n"],
+    ids=["plain input", "plain env", "an input naming a secret the env names"],
+)
+def test_steps_adding_no_secret_reuse_the_jobs_sorted_names(
+    own: str, config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    env = "".join(f"  K{i}: ${{{{ secrets.S{i} }}}}\n" for i in range(3000))
+    steps = f"      - uses: acme/a@v1\n{own}" * 3000
+    head = "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n"
+    started = time.perf_counter()
+    found = _rules(f"env:\n{env}{head}    steps:\n{steps}", config, clock)
+    assert found.count("ci-secret-to-unpinned-action") == 3000
+    assert time.perf_counter() - started < 5
+
+
+@pytest.mark.parametrize(
     "step",
     [
         "      - uses: acme/a@v1\n",
@@ -744,6 +761,32 @@ jobs:
     steps: *s
 """
     assert _rules(text, config, clock) == ["ci-action-unpinned", "ci-secret-to-unpinned-action"]
+
+
+@pytest.mark.parametrize(
+    "job_env",
+    ["{{L{i}: plain}}", "{{L{i}: '${{{{ secrets.J{i} }}}}'}}"],
+    ids=["jobs add no secret", "each job adds a secret"],
+)
+def test_many_jobs_with_their_own_env_do_not_each_hold_the_workflow_env(
+    job_env: str, config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    env = "".join(f"  K{i}: ${{{{ secrets.S{i} }}}}\n" for i in range(2000))
+    jobs = "".join(
+        f"  j{i}:\n    runs-on: x\n    timeout-minutes: 5\n    env: {job_env.format(i=i)}\n"
+        "    steps:\n      - uses: acme/a@v1\n"
+        for i in range(2000)
+    )
+    text = f"on: push\npermissions: {{}}\nenv:\n{env}jobs:\n{jobs}"
+    tracemalloc.start()
+    try:
+        found = _rules(text, config, clock)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert found.count("ci-secret-to-unpinned-action") == 2000
+    # A merged copy of the 2000 workflow variables kept per job would pass 100 MB.
+    assert peak < 60_000_000
 
 
 @pytest.mark.parametrize(

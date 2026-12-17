@@ -14,6 +14,7 @@ rule follows (``data/ci-workflows.yaml``):
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -308,37 +309,59 @@ _Env = dict[str | None, frozenset[str]]  # variable name -> secret names in its 
 
 
 class _SecretReader:
-    """Secret names passed to a use, read from ``${{ }}`` expressions only. Each node, and each
-    workflow-and-job `env` pair, is read once however many steps share it."""
+    """Secret names passed to a use, read from ``${{ }}`` expressions only. Each node and each
+    `env` mapping is read once. Only the current job's merged `env` and the last result are kept:
+    the steps of a job come one after another, so they reuse them, and memory does not grow with
+    the number of jobs or steps."""
 
     def __init__(self) -> None:
         self._nodes: dict[int, frozenset[str]] = {}
         self._envs: dict[int, _Env] = {}
-        self._bases: dict[tuple[int, int], tuple[_Env, frozenset[str]]] = {}
-        self._sorted: dict[int, tuple[frozenset[str], tuple[str, ...]]] = {}  # keeps the set alive
-        self._shared: dict[tuple[str, ...], tuple[str, ...]] = {}
+        # The current job: its env layers' ids, merged env, names in it, and those sorted with
+        # their digest (computed when first needed).
+        self._job: tuple[tuple[int, ...], _Env, frozenset[str]] | None = None
+        self._job_sorted: tuple[tuple[str, ...], bytes] | None = None
+        self._last: tuple[tuple[object, ...], tuple[str, ...], bytes] | None = None
 
-    def names(self, use: _Use) -> tuple[str, ...]:
-        """Sorted names. Equal results are one shared object, kept alive here, so callers may
-        key on its ``id`` instead of holding a copy per step."""
-        parts = [frozenset({"all secrets"})] if use.inherits else []
-        parts += [self._node(node) for node in use.secret_nodes]
-        if use.env:
-            *outer, step = use.env
-            base, base_names = self._base(*outer)
-            if step is None:
-                parts.append(base_names)
-            else:  # the step's `env` overrides the workflow's and the job's
-                parts += {**base, **self._env(step)}.values()
-        parts = [part for part in parts if part]
-        if len(parts) == 1:  # often one shared env: sort it once
-            if id(parts[0]) not in self._sorted:
-                self._sorted[id(parts[0])] = (parts[0], self._share(tuple(sorted(parts[0]))))
-            return self._sorted[id(parts[0])][1]
-        return self._share(tuple(sorted(frozenset().union(*parts))))
+    def names(self, use: _Use) -> tuple[tuple[str, ...], bytes]:
+        """Sorted names, and a digest that tells equal results apart without keeping them."""
+        key = (use.inherits, tuple(map(id, use.secret_nodes)), tuple(map(id, use.env)))
+        if self._last is None or self._last[0] != key:
+            self._last = (key, *self._read(use))
+        return self._last[1], self._last[2]
 
-    def _share(self, names: tuple[str, ...]) -> tuple[str, ...]:
-        return self._shared.setdefault(names, names)
+    def _read(self, use: _Use) -> tuple[tuple[str, ...], bytes]:
+        extra: set[str] = {"all secrets"} if use.inherits else set()
+        for node in use.secret_nodes:
+            extra |= self._node(node)
+        if not use.env:
+            return _sorted(extra)
+        *outer, step = use.env
+        merged, base = self._base(tuple(outer))
+        own = self._env(step)
+        if any(merged.get(variable) for variable in own):
+            # The step's `env` hides a variable that names secrets: merge it all again.
+            names = set(extra)
+            for found in {**merged, **own}.values():
+                names |= found
+            return _sorted(names)
+        for found in own.values():
+            extra |= found
+        if extra <= base:  # most steps: the job's names, sorted once per job
+            if self._job_sorted is None:
+                self._job_sorted = _sorted(base)
+            return self._job_sorted
+        return _sorted(base | extra)
+
+    def _base(self, layers: tuple[yaml.Node | None, ...]) -> tuple[_Env, frozenset[str]]:
+        key = tuple(map(id, layers))
+        if self._job is None or self._job[0] != key:
+            merged: _Env = {}
+            for layer in layers:  # a later layer overrides a variable by name
+                merged.update(self._env(layer))
+            self._job = (key, merged, frozenset().union(*merged.values()))
+            self._job_sorted = None
+        return self._job[1], self._job[2]
 
     def _node(self, node: yaml.Node) -> frozenset[str]:
         if id(node) not in self._nodes:
@@ -361,14 +384,10 @@ class _SecretReader:
                 self._envs[id(node)] = {None: self._node(node)}
         return self._envs[id(node)]
 
-    def _base(self, *layers: yaml.Node | None) -> tuple[_Env, frozenset[str]]:
-        key = (id(layers[0]), id(layers[1]))
-        if key not in self._bases:
-            merged: _Env = {}
-            for layer in layers:
-                merged.update(self._env(layer))
-            self._bases[key] = (merged, frozenset().union(*merged.values()))
-        return self._bases[key]
+
+def _sorted(names: set[str] | frozenset[str]) -> tuple[tuple[str, ...], bytes]:
+    ordered = tuple(sorted(names))
+    return ordered, hashlib.sha256("\0".join(ordered).encode()).digest()
 
 
 def _scalars(node: yaml.Node) -> list[str]:
@@ -398,16 +417,16 @@ def _pinning(
     reader = _SecretReader()
     # A step shared through a YAML alias is one line, but each job may pass it other secrets.
     lined: set[int] = set()
-    reported: set[tuple[int, int]] = set()  # (step, shared names) ids, not a copy per step
+    reported: set[tuple[int, bytes]] = set()  # (step id, names digest), not a copy per step
     for use in _uses(workflow.root, jobs):
         if not _unpinned(use.ref, trusted):
             continue
         if id(use.node) not in lined:
             lined.add(id(use.node))
             lines.setdefault(use.ref, []).append(use)
-        secrets = reader.names(use)
-        if secrets and (id(use.node), id(secrets)) not in reported:
-            reported.add((id(use.node), id(secrets)))
+        secrets, digest = reader.names(use)
+        if secrets and (id(use.node), digest) not in reported:
+            reported.add((id(use.node), digest))
             found.append(_secret_to_unpinned(ctx, rules, workflow, use, secrets))
     for ref, uses in lines.items():
         found.append(_unpinned_finding(ctx, rules, workflow, ref, uses))
