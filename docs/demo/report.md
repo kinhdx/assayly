@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Run | 20261217T183421Z-9ecb9108 |
+| Run | 20261217T194854Z-99591dca |
 | Target kind | app |
-| Started | 2026-12-17T18:34:21.353404+00:00 |
-| Finished | 2026-12-17T18:34:39.391016+00:00 |
-| Assayly | 0.1.0 |
+| Started | 2026-12-17T19:48:54.869258+00:00 |
+| Finished | 2026-12-17T19:49:06.912587+00:00 |
+| Assayly | 0.2.0 |
 | Network allowed | yes |
 | Findings | 72 (53 confirmed, 19 to review) |
 
@@ -238,7 +238,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.agent-config/1: Coding agent may run any shell command without approval
 
-- Status: confirmed; severity high; rule agent-shell-preapproved; tool assayly 0.1.0
+- Status: confirmed; severity high; rule agent-shell-preapproved; tool assayly 0.2.0
 - Message: .claude/settings.json sets \`permissions.allow\` to Bash(\*) for Claude Code, which pre-approves every shell command.
 - Evidence: Setting (.claude/settings.json:5)
 - Classified as: CWE 5.0 CWE-250, OWASP LLM Top 10 2025 LLM06:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI02, OWASP Agentic Top 10 2026 (2025-12-09) ASI05
@@ -246,7 +246,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.agent-config/2: Script or CI runs a coding agent with approvals turned off
 
-- Status: confirmed; severity high; rule agent-unattended-flag; tool assayly 0.1.0
+- Status: confirmed; severity high; rule agent-unattended-flag; tool assayly 0.2.0
 - Message: .github/workflows/agent-fix.yml:13 runs Claude Code with \`--dangerously-skip-permissions\`, so it acts without anyone approving its commands.
 - Evidence: Setting (.github/workflows/agent-fix.yml:13)
 - Classified as: CWE 5.0 CWE-250, OWASP LLM Top 10 2025 LLM06:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI02, OWASP Agentic Top 10 2026 (2025-12-09) ASI03, OWASP Agentic Top 10 2026 (2025-12-09) ASI05
@@ -254,7 +254,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.mcp-config/1: Credential written in an MCP configuration
 
-- Status: confirmed; severity high; rule mcp-literal-credential; tool assayly 0.1.0
+- Status: confirmed; severity high; rule mcp-literal-credential; tool assayly 0.2.0
 - Message: MCP server 'github' in .cursor/mcp.json sets 'GITHUB\_PERSONAL\_ACCESS\_TOKEN' to a literal value. The file is part of the project, so anyone who can read the project files has the credential.
 - Evidence: Credential-like setting with a literal value (value not stored). (.cursor/mcp.json:7)
 - Classified as: CWE 5.0 CWE-798, OWASP LLM Top 10 2025 LLM02:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI03
@@ -262,14 +262,14 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.mcp-config/5: MCP servers combine private data, untrusted input and an outbound channel
 
-- Status: confirmed; severity high; rule mcp-toxic-flow; tool assayly 0.1.0
+- Status: confirmed; severity high; rule mcp-toxic-flow; tool assayly 0.2.0
 - Message: .cursor/mcp.json loads servers that together form a data-exfiltration path (reads private data: github; ingests content outsiders can write: github; can send data out: github). Content an outsider writes can instruct the agent to send the private data out.
 - Evidence: Servers and the capabilities recorded in the catalog (.cursor/mcp.json:1)
 - Classified as: OWASP LLM Top 10 2025 LLM01:2025, OWASP LLM Top 10 2025 LLM02:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI01, OWASP Agentic Top 10 2026 (2025-12-09) ASI02
 
 ### ai.model-lifecycle/1: Model that the provider has shut down
 
-- Status: confirmed; severity high; rule model-retired; tool assayly 0.1.0
+- Status: confirmed; severity high; rule model-retired; tool assayly 0.2.0
 - Message: server/assistant.js calls model 'claude-sonnet-4-5-20250929', which Anthropic shut down on 2026-11-30: calls to it fail. Anthropic recommends claude-sonnet-5-5.
 - Evidence: Model id; status per https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-11) (server/assistant.js:3)
 - Classified as: CWE 5.0 CWE-1104, OWASP LLM Top 10 2025 LLM03:2025
@@ -277,21 +277,21 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### app.ci-workflows/3: Secrets passed to an action not pinned to a commit SHA
 
-- Status: confirmed; severity high; rule ci-secret-to-unpinned-action; tool assayly 0.1.0
+- Status: confirmed; severity high; rule ci-secret-to-unpinned-action; tool assayly 0.2.0
 - Message: .github/workflows/pr-label.yml gives SLACK\_WEBHOOK\_URL to 'slackapi/slack-github-action@v2', which is not pinned to a commit SHA: a moved tag would hand those secrets to whatever code it then points to.
 - Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/security/secure-use (read 2026-12-11) (.github/workflows/pr-label.yml:17)
 - Classified as: CWE 5.0 CWE-829
 
 ### app.ci-workflows/5: Pull request code checked out by a privileged workflow
 
-- Status: confirmed; severity high; rule ci-untrusted-checkout; tool assayly 0.1.0
+- Status: confirmed; severity high; rule ci-untrusted-checkout; tool assayly 0.2.0
 - Message: .github/workflows/pr-label.yml runs on pull\_request\_target, with the repository's token and secrets, and checks out the pull request's code: if a later step builds, tests or runs it, the pull request's author runs code with those privileges.
 - Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/security/securely-using-pull\_request\_target (read 2026-12-11) (.github/workflows/pr-label.yml:10)
 - Classified as: CWE 5.0 CWE-829
 
 ### app.deps-exist/1: Dependency express-session-guardian-plus does not exist in the public registry
 
-- Status: confirmed; severity high; rule dependency-not-in-registry; tool assayly 0.1.0
+- Status: confirmed; severity high; rule dependency-not-in-registry; tool assayly 0.2.0
 - Message: express-session-guardian-plus is declared as a npm dependency but the public registry has no package with that name (https://registry.npmjs.org/express-session-guardian-plus returned 404). Anyone can publish a package under this name and it would then be installed.
 - Evidence: HEAD https://registry.npmjs.org/express-session-guardian-plus returned HTTP 404 (package.json:16)
 - Classified as: CWE 5.0 CWE-1357
@@ -299,7 +299,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### app.deps-exist/2: Dependency fastapi-tenant-guard-utils does not exist in the public registry
 
-- Status: confirmed; severity high; rule dependency-not-in-registry; tool assayly 0.1.0
+- Status: confirmed; severity high; rule dependency-not-in-registry; tool assayly 0.2.0
 - Message: fastapi-tenant-guard-utils is declared as a PyPI dependency but the public registry has no package with that name (https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned 404). Anyone can publish a package under this name and it would then be installed.
 - Evidence: HEAD https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned HTTP 404 (requirements.txt:7)
 - Classified as: CWE 5.0 CWE-1357
@@ -308,15 +308,15 @@ Code snippets are left out of this report; they are in findings.json.
 ### app.gitleaks/1: Hard-coded secret
 
 - Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
-- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)
-- Evidence: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted) (server/billing.js:2)
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)
+- Evidence: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted) (.env.production:3)
 - Classified as: CWE 5.0 CWE-798
 
 ### app.gitleaks/2: Hard-coded secret
 
 - Status: confirmed; severity high; rule secret/generic-api-key; tool gitleaks gitleaks version 8.30.1
-- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)
-- Evidence: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted) (.env.production:3)
+- Message: Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)
+- Evidence: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted) (server/billing.js:2)
 - Classified as: CWE 5.0 CWE-798
 
 ### app.osv/2: Vulnerable dependency lodash 4.17.15
@@ -445,7 +445,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### app.supabase-rls/1: Supabase table without row level security
 
-- Status: confirmed; severity high; rule supabase-table-without-rls; tool assayly 0.1.0
+- Status: confirmed; severity high; rule supabase-table-without-rls; tool assayly 0.2.0
 - Message: Table public.invoices is in the API-exposed public schema and no migration enables row level security on it, so anyone with the anon key can read and change its rows.
 - Evidence: public.invoices created at supabase/migrations/20260101000000\_init.sql:10; no migration enables row level security on it (supabase/migrations/20260101000000\_init.sql:10)
 - Classified as: CWE 5.0 CWE-862
@@ -453,7 +453,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.mcp-config/2: MCP server package without a fixed version
 
-- Status: confirmed; severity medium; rule mcp-unpinned-package; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule mcp-unpinned-package; tool assayly 0.2.0
 - Message: MCP server 'github' in .cursor/mcp.json runs '@modelcontextprotocol/server-github' through npx without an exact version, so every start may fetch a different release.
 - Evidence: Package spec (.cursor/mcp.json:3)
 - Classified as: CWE 5.0 CWE-829, OWASP LLM Top 10 2025 LLM03:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI04
@@ -461,14 +461,14 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.mcp-config/3: Archived MCP server package
 
-- Status: confirmed; severity medium; rule mcp-archived-package; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule mcp-archived-package; tool assayly 0.2.0
 - Message: MCP server 'github' in .cursor/mcp.json runs '@modelcontextprotocol/server-github', which is archived and unmaintained: it receives no security fixes.
 - Evidence: Package (.cursor/mcp.json:3)
 - Classified as: CWE 5.0 CWE-1104, OWASP LLM Top 10 2025 LLM03:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI04
 
 ### ai.mcp-config/4: Remote MCP server over plain HTTP
 
-- Status: confirmed; severity medium; rule mcp-plain-http; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule mcp-plain-http; tool assayly 0.2.0
 - Message: MCP server 'analytics' in .cursor/mcp.json connects to mcp.analytics.ledgerly.test without TLS; requests, credentials and tool results can be read or changed in transit.
 - Evidence: Server URL scheme and host (.cursor/mcp.json:10)
 - Classified as: CWE 5.0 CWE-319, OWASP Agentic Top 10 2026 (2025-12-09) ASI07
@@ -476,7 +476,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.mcp-config/6: MCP server trusted without confirmations
 
-- Status: confirmed; severity medium; rule mcp-confirmations-skipped; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule mcp-confirmations-skipped; tool assayly 0.2.0
 - Message: MCP server 'handbook' in .gemini/settings.json sets \`trust: true\`, so Gemini CLI calls its tools without asking for confirmation.
 - Evidence: Setting (.gemini/settings.json:6)
 - Classified as: OWASP LLM Top 10 2025 LLM06:2025, OWASP Agentic Top 10 2026 (2025-12-09) ASI02
@@ -484,7 +484,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.model-lifecycle/2: Deprecated model
 
-- Status: confirmed; severity medium; rule model-deprecated; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule model-deprecated; tool assayly 0.2.0
 - Message: server/assistant.js calls model 'claude-opus-4-5', which Anthropic has deprecated; it shuts down on 2027-01-22. Anthropic recommends claude-opus-5-5.
 - Evidence: Model id; status per https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-11) (server/assistant.js:4)
 - Classified as: CWE 5.0 CWE-1104, OWASP LLM Top 10 2025 LLM03:2025
@@ -492,14 +492,14 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### app.ci-workflows/1: Workflow token with write access to everything
 
-- Status: confirmed; severity medium; rule ci-permissions-write-all; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule ci-permissions-write-all; tool assayly 0.2.0
 - Message: .github/workflows/pr-label.yml gives the GITHUB\_TOKEN write access to every scope for job(s) label: any step, or an action it runs, can push code, publish packages and change issues and releases.
 - Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax (read 2026-12-11) (.github/workflows/pr-label.yml:8)
 - Classified as: CWE 5.0 CWE-250
 
 ### app.ci-workflows/4: Third-party action not pinned to a commit SHA
 
-- Status: confirmed; severity medium; rule ci-action-unpinned; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule ci-action-unpinned; tool assayly 0.2.0
 - Message: .github/workflows/pr-label.yml runs the action 'slackapi/slack-github-action@v2' by a tag or branch: whoever controls that repository can move the tag and run other code in this workflow, with its token and secrets.
 - Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/security/secure-use (read 2026-12-11) (.github/workflows/pr-label.yml:17)
 - Classified as: CWE 5.0 CWE-829
@@ -602,14 +602,14 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### app.project-hygiene/2: Node.js version past its end of life
 
-- Status: confirmed; severity medium; rule runtime-end-of-life; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule runtime-end-of-life; tool assayly 0.2.0
 - Message: .nvmrc pins Node.js 18, past its end of life on 2025-04-30, as of the release data read 2026-12-18. It no longer gets security or bug fixes.
 - Evidence: Runtime pin; end of life per https://github.com/nodejs/Release/blob/main/schedule.json (read 2026-12-18) (.nvmrc:1)
 - Classified as: CWE 5.0 CWE-1104
 
 ### app.project-hygiene/3: Python version past its end of life
 
-- Status: confirmed; severity medium; rule runtime-end-of-life; tool assayly 0.1.0
+- Status: confirmed; severity medium; rule runtime-end-of-life; tool assayly 0.2.0
 - Message: services/reports/Dockerfile pins Python 3.9, past its end of life on 2025-10-31, as of the release data read 2026-12-18. It no longer gets security or bug fixes.
 - Evidence: Runtime pin; end of life per https://peps.python.org/api/release-cycle.json (read 2026-12-18) (services/reports/Dockerfile:2)
 - Classified as: CWE 5.0 CWE-1104
@@ -623,7 +623,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.model-lifecycle/3: Floating model alias
 
-- Status: confirmed; severity low; rule model-floating-alias; tool assayly 0.1.0
+- Status: confirmed; severity low; rule model-floating-alias; tool assayly 0.2.0
 - Message: server/assistant.js calls 'gemini-flash-latest', an alias the provider moves to each new release: output, cost and limits can change without a code change.
 - Evidence: Floating alias ('-latest'); see https://aistudio.google.com/docs/models (server/assistant.js:5)
 - Classified as: OWASP LLM Top 10 2025 LLM03:2025
@@ -631,7 +631,7 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### app.ci-workflows/6: Jobs without a timeout
 
-- Status: confirmed; severity low; rule ci-job-no-timeout; tool assayly 0.1.0
+- Status: confirmed; severity low; rule ci-job-no-timeout; tool assayly 0.2.0
 - Message: .github/workflows/pr-label.yml: job(s) label, notify set no \`timeout-minutes\`, so a hung step runs (and bills) for up to 360 minutes before GitHub cancels it.
 - Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax (read 2026-12-11) (.github/workflows/pr-label.yml:6)
 - Classified as: CWE 5.0 CWE-400
@@ -650,19 +650,19 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### ai.automations/1: Frontier-tier model on a frequent schedule
 
-- Status: to review; severity medium; rule automation-frontier-model-frequent; tool assayly 0.1.0
+- Status: to review; severity medium; rule automation-frontier-model-frequent; tool assayly 0.2.0
 - Message: github-actions job 'Support triage (backup)' in .github/workflows/support-triage-backup.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.
 - Classified as: OWASP LLM Top 10 2025 LLM10:2025
 
 ### ai.automations/2: Frontier-tier model on a frequent schedule
 
-- Status: to review; severity medium; rule automation-frontier-model-frequent; tool assayly 0.1.0
+- Status: to review; severity medium; rule automation-frontier-model-frequent; tool assayly 0.2.0
 - Message: github-actions job 'Support triage' in .github/workflows/support-triage.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.
 - Classified as: OWASP LLM Top 10 2025 LLM10:2025
 
 ### ai.eval-gaps/1: LLM calls without an evaluation suite
 
-- Status: to review; severity medium; rule eval/no-evals; tool assayly 0.1.0
+- Status: to review; severity medium; rule eval/no-evals; tool assayly 0.2.0
 - Message: 7 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.
 
 ### app.semgrep/2: Supabase service role key referenced in client code
@@ -691,41 +691,41 @@ Code snippets are left out of this report; they are in findings.json.
 
 ### app.supabase-rls/2: Supabase policy allows every row
 
-- Status: to review; severity medium; rule supabase-policy-allows-all-rows; tool assayly 0.1.0
+- Status: to review; severity medium; rule supabase-policy-allows-all-rows; tool assayly 0.2.0
 - Message: Policy "comments are readable" on public.comments has 'using (true)', so it applies to every row. Confirm the table is meant to be open to the roles it targets.
 - Classified as: CWE 5.0 CWE-863
 
 ### ai.automations/3: Scheduled jobs run the same work at the same times
 
-- Status: to review; severity low; rule automation-overlap; tool assayly 0.1.0
+- Status: to review; severity low; rule automation-overlap; tool assayly 0.2.0
 - Message: 2 jobs run the same work and fire together (up to about 144 times a day): github-actions job 'Support triage (backup)' in .github/workflows/support-triage-backup.yml; github-actions job 'Support triage' in .github/workflows/support-triage.yml. Duplicate runs multiply the load and any model cost.
 - Classified as: OWASP LLM Top 10 2025 LLM10:2025
 
 ### ai.eval-gaps/2: Prompts are not versioned separately from code
 
-- Status: to review; severity low; rule eval/no-prompt-versioning; tool assayly 0.1.0
+- Status: to review; severity low; rule eval/no-prompt-versioning; tool assayly 0.2.0
 - Message: 7 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.
 
 ### ai.eval-gaps/3: No golden dataset for evaluation
 
-- Status: to review; severity low; rule eval/no-golden-dataset; tool assayly 0.1.0
+- Status: to review; severity low; rule eval/no-golden-dataset; tool assayly 0.2.0
 - Message: 7 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.
 
 ### app.ci-workflows/2: Workflow token permissions left to the repository default
 
-- Status: to review; severity low; rule ci-permissions-default; tool assayly 0.1.0
+- Status: to review; severity low; rule ci-permissions-default; tool assayly 0.2.0
 - Message: .github/workflows/pr-label.yml sets no \`permissions\`, so job(s) notify get the default the repository or organisation setting chooses: read and write to every scope under the permissive setting. The setting is not in the repository, so this needs review.
 - Classified as: CWE 5.0 CWE-250
 
 ### app.project-hygiene/1: Dependencies declared without a lockfile
 
-- Status: to review; severity low; rule manifest-without-lockfile; tool assayly 0.1.0
+- Status: to review; severity low; rule manifest-without-lockfile; tool assayly 0.2.0
 - Message: services/reports/pyproject.toml declares dependencies, but no lockfile (uv.lock, poetry.lock, pdm.lock, pylock.toml, Pipfile.lock) was found in its folder or a folder above it, so each install may resolve different versions. A published library may leave its lockfile out on purpose, so this needs review.
 - Classified as: CWE 5.0 CWE-1357
 
 ### app.project-hygiene/4: No test suite found
 
-- Status: to review; severity low; rule no-test-suite; tool assayly 0.1.0
+- Status: to review; severity low; rule no-test-suite; tool assayly 0.2.0
 - Message: 18 source files were found, but no test files (tests/ folders, test\_\*.py, \*.test.\*, \*.spec.\*) and no package.json test script. Tests kept in another repository are not seen, so this needs review.
 
 ### app.semgrep/4: Security headers may be missing

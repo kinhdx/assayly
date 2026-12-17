@@ -46,11 +46,11 @@ ol.fixes > li { margin-bottom: 12px; }
 <body>
 <h1>Audit report: assayly-demo / ledgerly</h1>
 <dl class="summary">
-<dt>Run</dt><dd><code>20261217T183421Z-9ecb9108</code></dd>
+<dt>Run</dt><dd><code>20261217T194854Z-99591dca</code></dd>
 <dt>Target kind</dt><dd>app</dd>
-<dt>Started</dt><dd>2026-12-17T18:34:21.353404+00:00</dd>
-<dt>Finished</dt><dd>2026-12-17T18:34:39.391016+00:00</dd>
-<dt>Assayly</dt><dd>0.1.0</dd>
+<dt>Started</dt><dd>2026-12-17T19:48:54.869258+00:00</dd>
+<dt>Finished</dt><dd>2026-12-17T19:49:06.912587+00:00</dd>
+<dt>Assayly</dt><dd>0.2.0</dd>
 <dt>Network allowed</dt><dd>yes</dd>
 <dt>Findings</dt><dd>72 (53 confirmed, 19 to review)</dd>
 </dl>
@@ -323,7 +323,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.agent-config/1</code> Coding agent may run any shell command without approval</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>agent-shell-preapproved</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>agent-shell-preapproved</code> · assayly 0.2.0</div>
 <ul>
 <li>.claude/settings.json sets `permissions.allow` to Bash(*) for Claude Code, which pre-approves every shell command.</li>
 <li>Evidence: Setting (<code>.claude/settings.json:5</code>)</li>
@@ -333,7 +333,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.agent-config/2</code> Script or CI runs a coding agent with approvals turned off</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>agent-unattended-flag</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>agent-unattended-flag</code> · assayly 0.2.0</div>
 <ul>
 <li>.github/workflows/agent-fix.yml:13 runs Claude Code with `--dangerously-skip-permissions`, so it acts without anyone approving its commands.</li>
 <li>Evidence: Setting (<code>.github/workflows/agent-fix.yml:13</code>)</li>
@@ -343,7 +343,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.mcp-config/1</code> Credential written in an MCP configuration</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>mcp-literal-credential</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>mcp-literal-credential</code> · assayly 0.2.0</div>
 <ul>
 <li>MCP server &#39;github&#39; in .cursor/mcp.json sets &#39;GITHUB_PERSONAL_ACCESS_TOKEN&#39; to a literal value. The file is part of the project, so anyone who can read the project files has the credential.</li>
 <li>Evidence: Credential-like setting with a literal value (value not stored). (<code>.cursor/mcp.json:7</code>)</li>
@@ -353,7 +353,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.mcp-config/5</code> MCP servers combine private data, untrusted input and an outbound channel</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>mcp-toxic-flow</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>mcp-toxic-flow</code> · assayly 0.2.0</div>
 <ul>
 <li>.cursor/mcp.json loads servers that together form a data-exfiltration path (reads private data: github; ingests content outsiders can write: github; can send data out: github). Content an outsider writes can instruct the agent to send the private data out.</li>
 <li>Evidence: Servers and the capabilities recorded in the catalog (<code>.cursor/mcp.json:1</code>)</li>
@@ -362,7 +362,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.model-lifecycle/1</code> Model that the provider has shut down</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>model-retired</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>model-retired</code> · assayly 0.2.0</div>
 <ul>
 <li>server/assistant.js calls model &#39;claude-sonnet-4-5-20250929&#39;, which Anthropic shut down on 2026-11-30: calls to it fail. Anthropic recommends claude-sonnet-5-5.</li>
 <li>Evidence: Model id; status per https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-11) (<code>server/assistant.js:3</code>)</li>
@@ -372,7 +372,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.ci-workflows/3</code> Secrets passed to an action not pinned to a commit SHA</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>ci-secret-to-unpinned-action</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>ci-secret-to-unpinned-action</code> · assayly 0.2.0</div>
 <ul>
 <li>.github/workflows/pr-label.yml gives SLACK_WEBHOOK_URL to &#39;slackapi/slack-github-action@v2&#39;, which is not pinned to a commit SHA: a moved tag would hand those secrets to whatever code it then points to.</li>
 <li>Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/security/secure-use (read 2026-12-11) (<code>.github/workflows/pr-label.yml:17</code>)</li>
@@ -381,7 +381,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.ci-workflows/5</code> Pull request code checked out by a privileged workflow</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>ci-untrusted-checkout</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>ci-untrusted-checkout</code> · assayly 0.2.0</div>
 <ul>
 <li>.github/workflows/pr-label.yml runs on pull_request_target, with the repository&#39;s token and secrets, and checks out the pull request&#39;s code: if a later step builds, tests or runs it, the pull request&#39;s author runs code with those privileges.</li>
 <li>Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target (read 2026-12-11) (<code>.github/workflows/pr-label.yml:10</code>)</li>
@@ -390,7 +390,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.deps-exist/1</code> Dependency express-session-guardian-plus does not exist in the public registry</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>dependency-not-in-registry</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>dependency-not-in-registry</code> · assayly 0.2.0</div>
 <ul>
 <li>express-session-guardian-plus is declared as a npm dependency but the public registry has no package with that name (https://registry.npmjs.org/express-session-guardian-plus returned 404). Anyone can publish a package under this name and it would then be installed.</li>
 <li>Evidence: HEAD https://registry.npmjs.org/express-session-guardian-plus returned HTTP 404 (<code>package.json:16</code>)</li>
@@ -400,7 +400,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.deps-exist/2</code> Dependency fastapi-tenant-guard-utils does not exist in the public registry</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>dependency-not-in-registry</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>dependency-not-in-registry</code> · assayly 0.2.0</div>
 <ul>
 <li>fastapi-tenant-guard-utils is declared as a PyPI dependency but the public registry has no package with that name (https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned 404). Anyone can publish a package under this name and it would then be installed.</li>
 <li>Evidence: HEAD https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned HTTP 404 (<code>requirements.txt:7</code>)</li>
@@ -412,8 +412,8 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>app.gitleaks/1</code> Hard-coded secret</h3>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
 <ul>
-<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)</li>
-<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted) (<code>server/billing.js:2</code>)</li>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted) (<code>.env.production:3</code>)</li>
 <li>Classified as: CWE 5.0 CWE-798</li>
 </ul>
 </section>
@@ -421,8 +421,8 @@ checks that ran; it does not mean that none exists.</p>
 <h3><code>app.gitleaks/2</code> Hard-coded secret</h3>
 <div><span class="sev sev-high">high</span> confirmed · rule <code>secret/generic-api-key</code> · gitleaks gitleaks version 8.30.1</div>
 <ul>
-<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (.env.production)</li>
-<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted) (<code>.env.production:3</code>)</li>
+<li>Detected a Generic API Key, potentially exposing access to various services and sensitive operations. (server/billing.js)</li>
+<li>Evidence: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted) (<code>server/billing.js:2</code>)</li>
 <li>Classified as: CWE 5.0 CWE-798</li>
 </ul>
 </section>
@@ -584,7 +584,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.supabase-rls/1</code> Supabase table without row level security</h3>
-<div><span class="sev sev-high">high</span> confirmed · rule <code>supabase-table-without-rls</code> · assayly 0.1.0</div>
+<div><span class="sev sev-high">high</span> confirmed · rule <code>supabase-table-without-rls</code> · assayly 0.2.0</div>
 <ul>
 <li>Table public.invoices is in the API-exposed public schema and no migration enables row level security on it, so anyone with the anon key can read and change its rows.</li>
 <li>Evidence: public.invoices created at supabase/migrations/20260101000000_init.sql:10; no migration enables row level security on it (<code>supabase/migrations/20260101000000_init.sql:10</code>)</li>
@@ -594,7 +594,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.mcp-config/2</code> MCP server package without a fixed version</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-unpinned-package</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-unpinned-package</code> · assayly 0.2.0</div>
 <ul>
 <li>MCP server &#39;github&#39; in .cursor/mcp.json runs &#39;@modelcontextprotocol/server-github&#39; through npx without an exact version, so every start may fetch a different release.</li>
 <li>Evidence: Package spec (<code>.cursor/mcp.json:3</code>)</li>
@@ -604,7 +604,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.mcp-config/3</code> Archived MCP server package</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-archived-package</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-archived-package</code> · assayly 0.2.0</div>
 <ul>
 <li>MCP server &#39;github&#39; in .cursor/mcp.json runs &#39;@modelcontextprotocol/server-github&#39;, which is archived and unmaintained: it receives no security fixes.</li>
 <li>Evidence: Package (<code>.cursor/mcp.json:3</code>)</li>
@@ -613,7 +613,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.mcp-config/4</code> Remote MCP server over plain HTTP</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-plain-http</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-plain-http</code> · assayly 0.2.0</div>
 <ul>
 <li>MCP server &#39;analytics&#39; in .cursor/mcp.json connects to mcp.analytics.ledgerly.test without TLS; requests, credentials and tool results can be read or changed in transit.</li>
 <li>Evidence: Server URL scheme and host (<code>.cursor/mcp.json:10</code>)</li>
@@ -623,7 +623,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.mcp-config/6</code> MCP server trusted without confirmations</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-confirmations-skipped</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>mcp-confirmations-skipped</code> · assayly 0.2.0</div>
 <ul>
 <li>MCP server &#39;handbook&#39; in .gemini/settings.json sets `trust: true`, so Gemini CLI calls its tools without asking for confirmation.</li>
 <li>Evidence: Setting (<code>.gemini/settings.json:6</code>)</li>
@@ -633,7 +633,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.model-lifecycle/2</code> Deprecated model</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>model-deprecated</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>model-deprecated</code> · assayly 0.2.0</div>
 <ul>
 <li>server/assistant.js calls model &#39;claude-opus-4-5&#39;, which Anthropic has deprecated; it shuts down on 2027-01-22. Anthropic recommends claude-opus-5-5.</li>
 <li>Evidence: Model id; status per https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-11) (<code>server/assistant.js:4</code>)</li>
@@ -643,7 +643,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.ci-workflows/1</code> Workflow token with write access to everything</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>ci-permissions-write-all</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>ci-permissions-write-all</code> · assayly 0.2.0</div>
 <ul>
 <li>.github/workflows/pr-label.yml gives the GITHUB_TOKEN write access to every scope for job(s) label: any step, or an action it runs, can push code, publish packages and change issues and releases.</li>
 <li>Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax (read 2026-12-11) (<code>.github/workflows/pr-label.yml:8</code>)</li>
@@ -652,7 +652,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.ci-workflows/4</code> Third-party action not pinned to a commit SHA</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>ci-action-unpinned</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>ci-action-unpinned</code> · assayly 0.2.0</div>
 <ul>
 <li>.github/workflows/pr-label.yml runs the action &#39;slackapi/slack-github-action@v2&#39; by a tag or branch: whoever controls that repository can move the tag and run other code in this workflow, with its token and secrets.</li>
 <li>Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/security/secure-use (read 2026-12-11) (<code>.github/workflows/pr-label.yml:17</code>)</li>
@@ -781,7 +781,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.project-hygiene/2</code> Node.js version past its end of life</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>runtime-end-of-life</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>runtime-end-of-life</code> · assayly 0.2.0</div>
 <ul>
 <li>.nvmrc pins Node.js 18, past its end of life on 2025-04-30, as of the release data read 2026-12-18. It no longer gets security or bug fixes.</li>
 <li>Evidence: Runtime pin; end of life per https://github.com/nodejs/Release/blob/main/schedule.json (read 2026-12-18) (<code>.nvmrc:1</code>)</li>
@@ -790,7 +790,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.project-hygiene/3</code> Python version past its end of life</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>runtime-end-of-life</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> confirmed · rule <code>runtime-end-of-life</code> · assayly 0.2.0</div>
 <ul>
 <li>services/reports/Dockerfile pins Python 3.9, past its end of life on 2025-10-31, as of the release data read 2026-12-18. It no longer gets security or bug fixes.</li>
 <li>Evidence: Runtime pin; end of life per https://peps.python.org/api/release-cycle.json (read 2026-12-18) (<code>services/reports/Dockerfile:2</code>)</li>
@@ -808,7 +808,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>ai.model-lifecycle/3</code> Floating model alias</h3>
-<div><span class="sev sev-low">low</span> confirmed · rule <code>model-floating-alias</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> confirmed · rule <code>model-floating-alias</code> · assayly 0.2.0</div>
 <ul>
 <li>server/assistant.js calls &#39;gemini-flash-latest&#39;, an alias the provider moves to each new release: output, cost and limits can change without a code change.</li>
 <li>Evidence: Floating alias (&#39;-latest&#39;); see https://aistudio.google.com/docs/models (<code>server/assistant.js:5</code>)</li>
@@ -818,7 +818,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding">
 <h3><code>app.ci-workflows/6</code> Jobs without a timeout</h3>
-<div><span class="sev sev-low">low</span> confirmed · rule <code>ci-job-no-timeout</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> confirmed · rule <code>ci-job-no-timeout</code> · assayly 0.2.0</div>
 <ul>
 <li>.github/workflows/pr-label.yml: job(s) label, notify set no `timeout-minutes`, so a hung step runs (and bills) for up to 360 minutes before GitHub cancels it.</li>
 <li>Evidence: Workflow value; rule per https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax (read 2026-12-11) (<code>.github/workflows/pr-label.yml:6</code>)</li>
@@ -843,7 +843,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>ai.automations/1</code> Frontier-tier model on a frequent schedule</h3>
-<div><span class="sev sev-medium">medium</span> to review · rule <code>automation-frontier-model-frequent</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>automation-frontier-model-frequent</code> · assayly 0.2.0</div>
 <ul>
 <li>github-actions job &#39;Support triage (backup)&#39; in .github/workflows/support-triage-backup.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.</li>
 <li>Classified as: OWASP LLM Top 10 2025 LLM10:2025</li>
@@ -851,7 +851,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>ai.automations/2</code> Frontier-tier model on a frequent schedule</h3>
-<div><span class="sev sev-medium">medium</span> to review · rule <code>automation-frontier-model-frequent</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>automation-frontier-model-frequent</code> · assayly 0.2.0</div>
 <ul>
 <li>github-actions job &#39;Support triage&#39; in .github/workflows/support-triage.yml calls claude-opus-5-5 about 144 times a day. Estimated cost: about $17.28 a day (20,000 input and 2,000 output tokens per run assumed, list prices). A smaller model or a lower frequency may do the same work.</li>
 <li>Classified as: OWASP LLM Top 10 2025 LLM10:2025</li>
@@ -859,7 +859,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>ai.eval-gaps/1</code> LLM calls without an evaluation suite</h3>
-<div><span class="sev sev-medium">medium</span> to review · rule <code>eval/no-evals</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>eval/no-evals</code> · assayly 0.2.0</div>
 <ul>
 <li>7 files call an LLM SDK, but no eval configuration, eval framework, eval directory or test importing an LLM SDK was found. Changes to prompts or models cannot be checked for regressions.</li>
 </ul>
@@ -898,7 +898,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>app.supabase-rls/2</code> Supabase policy allows every row</h3>
-<div><span class="sev sev-medium">medium</span> to review · rule <code>supabase-policy-allows-all-rows</code> · assayly 0.1.0</div>
+<div><span class="sev sev-medium">medium</span> to review · rule <code>supabase-policy-allows-all-rows</code> · assayly 0.2.0</div>
 <ul>
 <li>Policy &#34;comments are readable&#34; on public.comments has &#39;using (true)&#39;, so it applies to every row. Confirm the table is meant to be open to the roles it targets.</li>
 <li>Classified as: CWE 5.0 CWE-863</li>
@@ -906,7 +906,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>ai.automations/3</code> Scheduled jobs run the same work at the same times</h3>
-<div><span class="sev sev-low">low</span> to review · rule <code>automation-overlap</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> to review · rule <code>automation-overlap</code> · assayly 0.2.0</div>
 <ul>
 <li>2 jobs run the same work and fire together (up to about 144 times a day): github-actions job &#39;Support triage (backup)&#39; in .github/workflows/support-triage-backup.yml; github-actions job &#39;Support triage&#39; in .github/workflows/support-triage.yml. Duplicate runs multiply the load and any model cost.</li>
 <li>Classified as: OWASP LLM Top 10 2025 LLM10:2025</li>
@@ -914,21 +914,21 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>ai.eval-gaps/2</code> Prompts are not versioned separately from code</h3>
-<div><span class="sev sev-low">low</span> to review · rule <code>eval/no-prompt-versioning</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> to review · rule <code>eval/no-prompt-versioning</code> · assayly 0.2.0</div>
 <ul>
 <li>7 files call an LLM SDK, but no prompt files (prompts/ directory, .prompt, .prompty) and no prompt registry calls were found; prompts appear to be written inline.</li>
 </ul>
 </section>
 <section class="finding review">
 <h3><code>ai.eval-gaps/3</code> No golden dataset for evaluation</h3>
-<div><span class="sev sev-low">low</span> to review · rule <code>eval/no-golden-dataset</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> to review · rule <code>eval/no-golden-dataset</code> · assayly 0.2.0</div>
 <ul>
 <li>7 files call an LLM SDK, but no dataset files (in eval, golden or dataset directories) and no dataset objects in code were found.</li>
 </ul>
 </section>
 <section class="finding review">
 <h3><code>app.ci-workflows/2</code> Workflow token permissions left to the repository default</h3>
-<div><span class="sev sev-low">low</span> to review · rule <code>ci-permissions-default</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> to review · rule <code>ci-permissions-default</code> · assayly 0.2.0</div>
 <ul>
 <li>.github/workflows/pr-label.yml sets no `permissions`, so job(s) notify get the default the repository or organisation setting chooses: read and write to every scope under the permissive setting. The setting is not in the repository, so this needs review.</li>
 <li>Classified as: CWE 5.0 CWE-250</li>
@@ -936,7 +936,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>app.project-hygiene/1</code> Dependencies declared without a lockfile</h3>
-<div><span class="sev sev-low">low</span> to review · rule <code>manifest-without-lockfile</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> to review · rule <code>manifest-without-lockfile</code> · assayly 0.2.0</div>
 <ul>
 <li>services/reports/pyproject.toml declares dependencies, but no lockfile (uv.lock, poetry.lock, pdm.lock, pylock.toml, Pipfile.lock) was found in its folder or a folder above it, so each install may resolve different versions. A published library may leave its lockfile out on purpose, so this needs review.</li>
 <li>Classified as: CWE 5.0 CWE-1357</li>
@@ -944,7 +944,7 @@ checks that ran; it does not mean that none exists.</p>
 </section>
 <section class="finding review">
 <h3><code>app.project-hygiene/4</code> No test suite found</h3>
-<div><span class="sev sev-low">low</span> to review · rule <code>no-test-suite</code> · assayly 0.1.0</div>
+<div><span class="sev sev-low">low</span> to review · rule <code>no-test-suite</code> · assayly 0.2.0</div>
 <ul>
 <li>18 source files were found, but no test files (tests/ folders, test_*.py, *.test.*, *.spec.*) and no package.json test script. Tests kept in another repository are not seen, so this needs review.</li>
 </ul>

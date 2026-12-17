@@ -1,10 +1,10 @@
 {
-  "assayly": "0.1.0",
+  "assayly": "0.2.0",
   "network": false,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261217T183406Z-63310102",
-  "seconds": 7.48,
+  "run_id": "20261217T194838Z-e5785d3e",
+  "seconds": 8.02,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
@@ -124,7 +124,7 @@
       "tools": [
         "semgrep 1.187.0"
       ],
-      "seconds": 4.53,
+      "seconds": 5.02,
       "expected": 14,
       "found": 14,
       "not_run": 0,
