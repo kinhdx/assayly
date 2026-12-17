@@ -6,6 +6,11 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `app.semgrep` rules for LLM calls that can hang or fail on the first transient error (OpenAI and
+  Anthropic SDKs, Python and Node): `llm-timeout-disabled` (`timeout=None`, confirmed),
+  `llm-retries-disabled` (`max_retries=0` / `maxRetries: 0`, for review) and
+  `llm-call-default-timeout` (a call in a request handler on a client without a timeout, for
+  review); scored under reliability. The demo plants one of each (D34, D35) with two decoys.
 - A full container image (`docker build --target full .`) with gitleaks, osv-scanner and Semgrep
   at the versions in `ci/analyser-versions.sh`, which the CI `tools` job now reads too; the
   default image stays slim.

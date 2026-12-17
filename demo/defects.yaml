@@ -255,6 +255,21 @@ defects:
       - {check: app.ci-workflows, rule: ci-job-no-timeout, status: confirmed}
       - {check: app.ci-workflows, rule: ci-permissions-default, status: needs_review}
 
+  # --- LLM call resilience ---------------------------------------------------------------------
+  - id: D34
+    title: Support chat calls a model with SDK retries off and the 10-minute default timeout
+    path: server/chat.js
+    severity: low
+    expect:
+      - {check: app.semgrep, rule: llm-retries-disabled, status: needs_review}
+      - {check: app.semgrep, rule: llm-call-default-timeout, status: needs_review}
+  - id: D35
+    title: Report questions sent to a model with no timeout at all
+    path: services/reports/ask.py
+    severity: medium
+    expect:
+      - {check: app.semgrep, rule: llm-timeout-disabled, status: confirmed}
+
 decoys:
   - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*"]}
   - {id: N02, title: Client component with browser-safe keys only, path: app/login/page.tsx, rules: ["client-exposed-*", service-role-key-in-client-code]}
@@ -268,6 +283,8 @@ decoys:
   - {id: N10, title: Gemini CLI pre-approves one read-only command, path: .gemini/settings.json, rules: ["agent-*"]}
   - {id: N11, title: Weekly digest on a current small model, path: scripts/digest.py, rules: ["model-*"]}
   - {id: N12, title: Scheduled job with read-only token and a timeout, path: .github/workflows/weekly-digest.yml, rules: ["ci-*"]}
+  - {id: N13, title: Search suggestions with a short timeout and SDK retries, path: server/search.js, rules: ["llm-*"]}
+  - {id: N14, title: Report titles from a client with a request-sized timeout, path: services/reports/titles.py, rules: ["llm-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

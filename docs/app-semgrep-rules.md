@@ -100,3 +100,39 @@ These rules flag what a file does not show; the control may live elsewhere.
   a non-auth helper.
 - Rate limiting and CSRF protection are judged by middleware names and order in the file; path-mounted
   limiters, limiters held in variables, and per-route CSRF middleware are not followed.
+
+## LLM call resilience (OpenAI and Anthropic SDKs)
+
+Read from the SDK sources (Python openai 3.72 and anthropic 2.22, Node openai 7.77 and
+@anthropic-ai/sdk 1.22, 2026-12-17): every client defaults to a 10-minute timeout and 2 retries with
+backoff.
+
+Clients are the SDK classes (`OpenAI`, `AsyncOpenAI`, `AzureOpenAI`, `Anthropic`, `AsyncAnthropic`,
+the Bedrock and Vertex variants). In Python they count when imported from `openai` or `anthropic`
+(aliases included); in Node by the class name after `new`. `with_options()` / `withOptions()` and
+calls count only on a client created with one of these classes in the same file, since other APIs
+(ORMs, queues, storage clients) also take `model`, `timeout` or `maxRetries`. Model calls are
+`create`, `parse` and `stream` on `responses`, `chat.completions`, `completions`, `embeddings` and
+`messages`, with a `model` argument; other resources (fine-tuning jobs, files, audio) are not.
+
+- `llm-timeout-disabled` (confirmed, Python): `timeout=None` on a client, its `with_options()` or a
+  model call removes the timeout, so a stalled request waits forever. In Node `timeout: null` falls
+  back to the default, so there is no Node rule.
+- `llm-retries-disabled` (needs_review): `max_retries=0` / `maxRetries: 0` on a client, its
+  `with_options()` / `withOptions()`, or a Node model call's options. The code may retry by itself (a
+  queue, a `tenacity` decorator), which a pattern cannot tell.
+- `llm-call-default-timeout` (needs_review): a model call inside a request handler, on a client
+  created in the same file without a timeout (on the client, a `with_options()` it was replaced with,
+  or its `http_client`), with no timeout on the call. A Node `timeout: null` or `undefined` counts as
+  none, since the SDK replaces it with the default. Handlers are routes of a FastAPI, APIRouter,
+  Flask or Blueprint app created in the same file, Express app and router routes, and Next.js route
+  handlers (`export async function POST`, `export const POST = async () => ...`). The 10-minute
+  default may suit a batch job, so calls outside handlers are not reported, nor calls bounded by
+  `asyncio.wait_for(..., timeout=...)` with a timeout other than `None`.
+
+Known limits: a client created in another module (the common `llm.py` / `lib/openai.ts` pattern), a
+client passed in or held on `self`, `timeout=None` passed through a variable, a Node client created as
+`new openai.OpenAI(...)` or under a renamed import, a client rebound to a client without a timeout
+after one with a timeout, a call chained on `with_options(...)` / `withOptions(...)` or made on a client
+opened with `async with`, and other SDKs (LangChain, LiteLLM, Google GenAI, Vercel AI SDK) are not
+followed.

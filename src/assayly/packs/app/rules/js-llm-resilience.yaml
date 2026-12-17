@@ -1,0 +1,144 @@
+# LLM SDK calls that fail on the first transient error or hold a request for minutes (OpenAI and
+# Anthropic Node SDKs). Read from the SDK sources (openai 7.77, @anthropic-ai/sdk 1.22, 2026-12-17):
+# clients default to a 600 000 ms timeout and 2 retries; maxRetries: 0 removes the retries, and
+# timeout: null falls back to the default, so there is no "timeout disabled" rule here. withOptions()
+# and calls count only on a client created in the same file with `new OpenAI(...)` (or another SDK
+# class), since other libraries take `maxRetries` and `model` too.
+#
+# Shared parts (YAML anchors): the client a call is made on, and the calls that wait for a model.
+x-client: &client
+  patterns:
+    - pattern-inside: |
+        $C = new $SDK(...);
+        ...
+    - metavariable-regex:
+        metavariable: $SDK
+        regex: ^(OpenAI|AzureOpenAI|Anthropic|AnthropicBedrock|AnthropicVertex)$
+x-model-call: &model-call
+  patterns:
+    - pattern-either:
+        - pattern: '$C.responses.$OP({..., model: $M, ...}, ...)'
+        - pattern: '$C.chat.completions.$OP({..., model: $M, ...}, ...)'
+        - pattern: '$C.completions.$OP({..., model: $M, ...}, ...)'
+        - pattern: '$C.embeddings.$OP({..., model: $M, ...}, ...)'
+        - pattern: '$C.messages.$OP({..., model: $M, ...}, ...)'
+    - metavariable-regex:
+        metavariable: $OP
+        regex: ^(create|parse|stream)$
+
+rules:
+  - id: js-llm-retries-disabled
+    languages: [javascript, typescript]
+    severity: INFO
+    message: This LLM client or call has the SDK's retries switched off (maxRetries 0); rate limits and server errors fail on the first try unless the code retries them itself.
+    metadata:
+      assayly:
+        id: llm-retries-disabled
+        title: LLM SDK retries are disabled
+        severity: low
+        status: needs_review
+      cwe: [CWE-703]
+      remediation: >-
+        Keep the SDK's retries (the default is 2, with backoff) or confirm the caller retries
+        rate-limit and server errors itself.
+    pattern-either:
+      - patterns:
+          - pattern: 'new $SDK({..., maxRetries: 0, ...})'
+          - metavariable-regex:
+              metavariable: $SDK
+              regex: ^(OpenAI|AzureOpenAI|Anthropic|AnthropicBedrock|AnthropicVertex)$
+      - patterns:
+          - pattern: '$C.withOptions({..., maxRetries: 0, ...})'
+          - *client
+      - patterns:
+          - *model-call
+          # On the model call itself, not on a call wrapping it.
+          - pattern: '$F({..., model: $M, ...}, {..., maxRetries: 0, ...})'
+          - *client
+
+  - id: js-llm-call-default-timeout
+    languages: [javascript, typescript]
+    severity: INFO
+    message: This request handler calls an LLM with the SDK's default timeout of 10 minutes per attempt (more with retries), so a slow model holds the request that long.
+    metadata:
+      assayly:
+        id: llm-call-default-timeout
+        title: LLM call in a request handler uses the default timeout
+        severity: low
+        status: needs_review
+      cwe: [CWE-1088]
+      remediation: >-
+        Pass a timeout that fits the request (on the client, withOptions or the call's options)
+        and return an error or a fallback when it expires.
+    # match syntax: a negation here may carry a condition (a timeout that is not null or
+    # undefined, which the SDK replaces with its default).
+    match:
+      all:
+        - any:
+            - '$C.responses.$OP({..., model: $M, ...}, ...)'
+            - '$C.chat.completions.$OP({..., model: $M, ...}, ...)'
+            - '$C.completions.$OP({..., model: $M, ...}, ...)'
+            - '$C.embeddings.$OP({..., model: $M, ...}, ...)'
+            - '$C.messages.$OP({..., model: $M, ...}, ...)'
+        - not:
+            all:
+              - '$F({..., model: $M, ...}, {..., timeout: $T, ...})'
+            where:
+              - metavariable: $T
+                regex: ^(?!(?:null|undefined)$)
+        # In an Express route or a Next.js route handler.
+        - any:
+            - all:
+                - inside: $APP.$VERB($PATH, ...)
+                - inside:
+                    any:
+                      - |
+                          $APP = express();
+                          ...
+                      - |
+                          $APP = express.Router();
+                          ...
+                      - |
+                          $APP = Router();
+                          ...
+              where:
+                - metavariable: $VERB
+                  regex: ^(get|post|put|patch|delete|all)$
+            - all:
+                - inside:
+                    any:
+                      - export async function $METHOD(...) { ... }
+                      - export function $METHOD(...) { ... }
+                      - export const $METHOD = async (...) => { ... }
+                      - export const $METHOD = (...) => { ... }
+              where:
+                - metavariable: $METHOD
+                  regex: ^(GET|POST|PUT|PATCH|DELETE)$
+        # A client created in this file without a timeout of its own (on the client or a
+        # withOptions() it was replaced with).
+        - inside: |
+            $C = new $SDK(...);
+            ...
+        - not:
+            inside:
+              all:
+                - |
+                    $C = new $SDK({..., timeout: $T, ...});
+                    ...
+              where:
+                - metavariable: $T
+                  regex: ^(?!(?:null|undefined)$)
+        - not:
+            inside:
+              all:
+                - |
+                    $C = $X.withOptions({..., timeout: $T, ...});
+                    ...
+              where:
+                - metavariable: $T
+                  regex: ^(?!(?:null|undefined)$)
+      where:
+        - metavariable: $OP
+          regex: ^(create|parse|stream)$
+        - metavariable: $SDK
+          regex: ^(OpenAI|AzureOpenAI|Anthropic|AnthropicBedrock|AnthropicVertex)$

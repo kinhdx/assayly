@@ -60,7 +60,8 @@ class SemgrepCheck(Check):
     title = "Insecure code patterns and missing controls"
     description = (
         "Runs Semgrep with assayly's own rules for client-exposed credentials, permissive CORS, "
-        "and missing authorization, CSRF protection, security headers and rate limiting. The "
+        "missing authorization, CSRF protection, security headers and rate limiting, and LLM SDK "
+        "calls without a usable timeout or with retries switched off. The "
         "target's nosemgrep comments, .semgrepignore and .gitignore are not honoured."
     )
     required_tools: ClassVar[tuple[str, ...]] = ("semgrep",)
