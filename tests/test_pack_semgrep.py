@@ -321,18 +321,26 @@ def test_every_rule_has_triggering_and_clean_fixtures() -> None:
         assert ("ok", rule["id"]) in seen, f"no clean fixture for {rule['id']}"
 
 
+# Output of a semgrep --test run that a load spike or a settings-file race can cause.
+_TRANSIENT = ("produced errors", "Found rule id mismatch")
+
+
 @pytest.mark.tools
 @needs_tool("semgrep")
 def test_rule_fixtures_pass_semgrep_test() -> None:
     """Runs `semgrep --test`: every ruleid/ok annotation in tests/semgrep must hold."""
     semgrep = tool_path("semgrep") or "semgrep"
     with rules_dir() as rules:
-        for _ in range(6):  # semgrep --test can race on its settings file on Windows
+        # Retried: semgrep --test can race on its settings file on Windows, and it scans with
+        # Semgrep's 5 s default timeout whatever `--timeout` says (1.187 passes none to the scan).
+        # On a busy machine the large generated CORS rules then report nothing, which semgrep
+        # calls a rule id mismatch. A real mismatch or error comes back on every try.
+        for _ in range(6):
             proc = subprocess.run(  # noqa: S603 - fixed tool and arguments
                 [
                     semgrep,
                     "--test",
-                    # As in the check: Semgrep's 5 s default is reached on busy machines.
+                    # As in the check, for a Semgrep that applies it in test mode.
                     "--timeout",
                     "30",
                     "--metrics=off",
@@ -347,7 +355,7 @@ def test_rule_fixtures_pass_semgrep_test() -> None:
                 errors="replace",
                 check=False,
             )
-            if "produced errors" not in proc.stdout + proc.stderr:
+            if not any(t in proc.stdout + proc.stderr for t in _TRANSIENT):
                 break
     output = proc.stdout + proc.stderr
     assert proc.returncode == 0, output
