@@ -3,12 +3,19 @@
 Assayly runs in CI as a container: the **full image** holds Assayly with gitleaks, osv-scanner and
 Semgrep at the versions pinned in [`ci/analyser-versions.sh`](../ci/analyser-versions.sh), so every
 check runs (promptfoo is not included: `ai.promptfoo` needs an authorized endpoint and is set up per
-engagement). No image is published yet; it is built from this repository, which takes a few minutes
-on a hosted runner.
+engagement). Each release publishes both images to GitHub Container Registry (linux/amd64):
 
 ```bash
-docker build -t assayly .                     # slim: Assayly only, checks that need an analyser are skipped
-docker build --target full -t assayly:full .  # full: with the analysers (linux/amd64)
+docker pull ghcr.io/kinhdx/assayly:0.2.0       # slim: Assayly only, checks that need an analyser are skipped
+docker pull ghcr.io/kinhdx/assayly:0.2.0-full  # full: with the analysers
+```
+
+`latest` and `full` follow the newest release; pin a version (or a digest) in CI. To build the
+images from this repository instead, which takes a few minutes on a hosted runner:
+
+```bash
+docker build -t assayly .                     # slim
+docker build --target full -t assayly:full .  # full
 ```
 
 ## What fails the job
@@ -125,11 +132,10 @@ that can, or write the output elsewhere and copy it into the project directory f
 ## Plain Docker
 
 ```bash
-docker build --target full -t assayly:full .
 mkdir -p runs
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/my-app:/target:ro" -v "$PWD/runs:/out" \
-  assayly:full run /target --out /out --fail-on high
+  ghcr.io/kinhdx/assayly:0.2.0-full run /target --out /out --fail-on high
 ```
 
 `HOME=/tmp` gives the analysers a writable home when `--user` names a user the image does not

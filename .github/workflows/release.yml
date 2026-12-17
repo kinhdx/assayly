@@ -1,0 +1,51 @@
+name: Release images
+
+# Publishes the slim and full images to GitHub Container Registry for each release tag:
+#   ghcr.io/<owner>/assayly:<version>        slim (Assayly only), also :latest
+#   ghcr.io/<owner>/assayly:<version>-full   with the analysers in ci/analyser-versions.sh, also :full
+# A run by hand publishes an existing tag (for tags pushed before this workflow existed).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (for example v0.2.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Build and check the images
+        run: |
+          case "$TAG" in v[0-9]*) ;; *) echo "not a release tag: $TAG" >&2; exit 1 ;; esac
+          version="${TAG#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          source="--label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+          docker build $source --label "org.opencontainers.image.version=$version" \
+            --target slim -t "$image:$version" -t "$image:latest" .
+          docker build $source --label "org.opencontainers.image.version=$version" \
+            --target full -t "$image:$version-full" -t "$image:full" .
+          # The tag and the packaged version must agree.
+          test "$(docker run --rm "$image:$version" --version)" = "assayly $version"
+          test "$(docker run --rm "$image:$version-full" --version)" = "assayly $version"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Push to GitHub Container Registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$IMAGE"

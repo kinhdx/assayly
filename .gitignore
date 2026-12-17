@@ -20,5 +20,6 @@ runs/
 targets/
 *.sarif
 
-# local planning notes, not part of the published repo
+# local planning notes and agent instructions, not part of the published repo
 /plans/
+/CLAUDE.md
