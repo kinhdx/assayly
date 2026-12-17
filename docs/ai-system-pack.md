@@ -157,14 +157,21 @@ proof test that fails while the setting, flag or input is present.
 - `.claude/settings.local.json` is reported when present; whether it is committed is not checked
   (no git command is run).
 - Commands built at run time (variables holding flags, aliases, wrapper scripts) are not followed;
-  a command a shell could not parse (an unclosed quote), a quoted argument spanning several lines
-  in a script (`claude --yolo -p "line one` / `line two"`), a whole command quoted as a YAML
-  string (`run: "claude ..."`), and a launcher option that takes a value (`sudo -u user claude`)
-  are not read.
-- A heredoc body counts as commands only when a shell reads it on the opening line (`bash <<EOF`,
-  `cat <<EOF | sh`); a shell named in quotes (`'/bin/bash' <<EOF`) or a pipe continued after the
-  body is not seen, so such a body is skipped. A command substitution inside an unquoted heredoc
-  body (`cat <<EOF` ... `$(claude ...)`) is not read, and `allowed_non_write_users` written as a YAML block scalar (`|` or `>`) is not read.
+  a command a shell could not parse (an unclosed quote), a whole command quoted as a YAML string
+  (`run: "claude ..."`), and a launcher option that takes a value (`sudo -u user claude`) are not
+  read. In `.sh` and `.bash` scripts, a line a shell could not read alone because a quote runs on
+  is also read together with the lines up to that quote's end, when that comes within 100 lines
+  and 20,000 characters and before any `<<` (at most 200 such reads per file). Each line is still
+  read on its own as well, so this can add a command but not hide one; a command after the
+  closing quote is reported on the line where the quote opens, and a quote the reader misreads
+  could add a command that is not there. In workflow, Make and Dockerfile lines a quote never
+  runs over lines (an apostrophe there is often text).
+- A heredoc body counts as commands only when a shell reads it: on the opening line
+  (`bash <<EOF`, `'/bin/bash' <<EOF`, `cat <<EOF | sh`, `cat <<EOF |& sh`) or on the line after
+  the bodies when the opening line ends with a pipe. A delimiter is read as a whole word (`EOF`,
+  `'EOF'`, `"EOF"`, `\EOF`); one the reader cannot read whole (`<<E"OF"`) opens no heredoc, so
+  its body is read as commands. A command substitution inside an unquoted heredoc body (`cat <<EOF` ...
+  `$(claude ...)`) is not read.
 - Agent formats change often: entries carry the date the documentation was read; Cursor, VS Code
   and Aider entries could not be fully confirmed and are reported for review.
 

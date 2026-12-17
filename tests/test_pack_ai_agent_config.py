@@ -592,9 +592,118 @@ def test_a_long_word_is_read_in_linear_time() -> None:
         ("a.sh", "while true; do claude --yolo; done\n", [(1, "--yolo")]),
         ("a.sh", "! claude --yolo\n{ claude --yolo; }\n", [(1, "--yolo"), (2, "--yolo")]),
         ("a.sh", "test -n claude && echo if --yolo\n", []),
+        # A pipe continued after the bodies, |& and a shell named in quotes read the body.
+        ("a.sh", "cat <<'EOF' |\nclaude --yolo\nEOF\nbash\n", [(2, "--yolo")]),
+        ("a.sh", "cat <<'EOF' |\nclaude --yolo\nEOF\ngrep x\n", []),
+        # Only the pipeline that reads the pipe: not a command after `;`, `&&` or `||`.
+        ("a.sh", "cat <<'EOF' |\nclaude --yolo\nEOF\ncat >/dev/null; bash -c 'echo done'\n", []),
+        ("a.sh", "cat <<'EOF' |\nclaude --yolo\nEOF\ncat || bash x.sh\n", []),
+        # A shell inside a substitution argument does not read the body.
+        ("a.sh", "cat <<'EOF' | grep \"$(bash -c 'printf x')\"\nclaude --yolo\nEOF\n", []),
+        ("a.sh", "cat <<'EOF' |\nclaude --yolo\nEOF\ntee log | bash; echo done\n", [(2, "--yolo")]),
+        ("a.sh", "cat <<'EOF' ||\nclaude --yolo\nEOF\nbash\n", []),  # a list, not a pipe
+        ("a.sh", "cat <<'EOF' |& bash\nclaude --yolo\nEOF\n", [(2, "--yolo")]),
+        ("a.sh", "'/bin/bash' <<'EOF'\nclaude --yolo\nEOF\n", [(2, "--yolo")]),
+        ("a.sh", "cat <<'EOF' | grep \"sh\"\nclaude --yolo\nEOF\n", []),  # a quoted argument
+        # The delimiter is the whole word.
+        ("a.sh", "cat <<true!\nhello\ntrue!\nclaude --yolo\ntrue\n", [(4, "--yolo")]),
+        ("a.sh", "cat <<'END!'\nclaude --yolo\nEND!\nclaude --yolo\n", [(4, "--yolo")]),
     ],
 )
 def test_heredoc_bodies_and_control_words(
     name: str, text: str, expected: list[tuple[int, str]]
 ) -> None:
     assert flag_hits(text, name, ["claude"], [], [["--yolo"]]) == expected
+
+
+CLAUDE = "claude --dangerously-skip-permissions\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        # A quoted argument running over lines in a shell script is one command.
+        ("a.sh", 'claude --dangerously-skip-permissions -p "Fix the bug.\nRun the tests."\n', [1]),
+        ("a.sh", "claude -p 'one\ntwo' \\\n  --dangerously-skip-permissions\n", [1]),
+        ("a.sh", 'echo "claude\n--dangerously-skip-permissions"\n', []),  # text in quotes
+        # A quote that does not close soon is left as it is: the lines after it are still read.
+        (
+            "a.sh",
+            "echo don't\n" + "echo x\n" * 200 + "claude --dangerously-skip-permissions\n",
+            [202],
+        ),
+        # A quote the reader misreads may add a read, never hide the lines after it.
+        ("a.sh", "echo $'don\\'t'\n" + CLAUDE + "# can't stop\n", [2]),
+        ("a.sh", "cat <<\\EOF\nDon't run as root.\nEOF\n" + CLAUDE + "# can't stop\n", [4]),
+        ("a.sh", "cat <<'EOF'x\nDon't run as root.\nEOFx\n" + CLAUDE + "# can't stop\n", [4]),
+        ("a.sh", 'x="${y:-"don\'t"}"\n' + CLAUDE + "# can't stop\n", [2]),
+        ("a.sh", 'echo "$(echo "don\'t")"\n' + CLAUDE + "# can't stop\n", [2]),
+        ("a.sh", 'echo "`echo "don\'t"`"\n' + CLAUDE + "# can't stop\n", [2]),
+        # ... nor add one: ANSI-C quotes and heredoc bodies are not read as a quote's text.
+        ("a.sh", "echo $'it\\'s'\necho it\\'s ready; " + CLAUDE, [2]),
+        ("a.sh", "echo $'it\\'s'\ncat <<\"EOF\"\nIt's simple; " + CLAUDE + "EOF\n", []),
+        ("a.sh", "cat <<\\EOF\nWe can't.\nIt's simple; " + CLAUDE + "EOF\n", []),
+        ("a.sh", "cat <<\\EOF\n" + CLAUDE + "EOF\n" + CLAUDE, [4]),  # a quoted delimiter
+        # Only shell scripts: in YAML an apostrophe is often plain text.
+        (
+            "ci.yml",
+            "- name: Don't stop\n  run: claude --dangerously-skip-permissions\n- name: it's\n",
+            [2],
+        ),
+    ],
+)
+def test_quoted_arguments_over_several_lines(name: str, text: str, expected: list[int]) -> None:
+    flag = [["--dangerously-skip-permissions"]]
+    assert [line for line, _ in flag_hits(text, name, ["claude"], [], flag)] == expected
+
+
+def _seconds(text: str) -> float:
+    """Best of two runs of the reader over ``text`` as a shell script."""
+    best = float("inf")
+    for _ in range(2):
+        start = time.perf_counter()
+        flag_hits(text, "a.sh", ["claude"], [], [["--yolo"]])
+        best = min(best, time.perf_counter() - start)
+    return best
+
+
+@pytest.mark.parametrize(
+    "unit",
+    ["'\n\"\n", "'a\na' \\\n", "x='a\nb' <<a\na\n"],
+    ids=["unclosed quotes", "quotes and continued lines", "quotes and heredocs"],
+)
+def test_hostile_scripts_are_read_in_linear_time(unit: str) -> None:
+    # Four times the input takes about four times as long; a quadratic reader takes sixteen.
+    small, large = _seconds(unit * 20_000), _seconds(unit * 80_000)
+    assert large < 8 * small + 0.5
+
+
+def test_many_heredocs_on_one_line_are_read_quickly() -> None:
+    start = time.perf_counter()
+    flag_hits("cat" + " <<a" * 3000 + "\n" + "a\n" * 3000, "a.sh", ["claude"], [], [["--yolo"]])
+    assert time.perf_counter() - start < 5
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("allowed_non_write_users: >-\n            *\n", [7]),
+        ("allowed_non_write_users: |\n            alice,\n            *\n", [7]),
+        ("allowed_non_write_users: >-\n            alice\n          prompt: '*'\n", []),
+        # Folded lines join with a space: `alice *` is one entry, as inline.
+        ("allowed_non_write_users: >-\n            alice\n            *\n", []),
+        ("allowed_non_write_users: |\n            alice\n            *\n", []),
+        ("allowed_non_write_users: >-\n            alice,\n            *\n", [7]),
+        # In a block scalar quotes are text: "*" is not the wildcard.
+        ('allowed_non_write_users: |\n            "*"\n', []),
+        ('allowed_non_write_users: >-\n            alice,"*"\n', []),
+    ],
+)
+def test_an_input_written_as_a_block_scalar_is_read(value: str, expected: list[int]) -> None:
+    steps = (
+        "jobs:\n  a:\n    steps:\n      - name: Claude\n"
+        "        uses: anthropics/claude-code-action@v1\n"
+        f"        with:\n          {value}"
+    )
+    action, name = "anthropics/claude-code-action", "allowed_non_write_users"
+    assert input_hits(steps, action, name, ["*"]) == expected

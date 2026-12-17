@@ -31,11 +31,23 @@ _LAUNCHER_PAIRS = frozenset({("pnpm", "dlx"), ("yarn", "dlx"), ("pipx", "run"), 
 _DOCKERFILE = frozenset({"RUN", "CMD", "ENTRYPOINT"})
 # Shell words that come before a command: `if claude ...; then claude ...; fi`.
 _CONTROL = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!", "{"})
-_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z0-9_.-]+)\1")
+# The delimiter is a whole word: quoted (`'EOF'`, `"EOF"`, `\EOF`) or a plain word. A word the
+# pattern cannot read whole (`<<E"OF"`) opens no heredoc, so the lines after it are read as
+# commands.
+_HEREDOC = re.compile(
+    r"(?<!<)<<(?!<)-?[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([^\s;&|<>()'\"\\]+))"
+    r"(?![^\s;&|<>()])"
+)
+# How far a quoted argument may run over lines in a shell script, and how many such reads one
+# file gets: bounded so a file of unbalanced quotes stays linear.
+_QUOTE_LINES = 100
+_QUOTE_CHARS = 20_000
+_QUOTE_TRIES = 200
 # Programs that run the heredoc they read as a script (and Dockerfile `RUN <<EOF`).
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "RUN"})
 _FOLDED = re.compile(r"^([ \t]*)(?:-[ \t]+)?[\w.-]+[ \t]*:[ \t]*>[-+0-9]*[ \t]*$")
 _INDENT = re.compile(r"^([ \t]*)(-[ \t]+)?")
+_BLOCK_SCALAR = re.compile(r"^[|>][-+0-9]*[ \t]*$")
 
 
 # --- settings -----------------------------------------------------------------------------------
@@ -132,7 +144,9 @@ def _substitution_end(text: str, start: int) -> int:
     return -1
 
 
-def _shell_segments(text: str, newlines: bool = True) -> list[list[str]] | None:
+def _shell_segments(
+    text: str, newlines: bool = True, substitutions: bool = True
+) -> list[list[str]] | None:
     """The words of each simple command in ``text``, as a POSIX shell splits it.
 
     Quotes are removed but keep what they hold as one word, so a quoted ``;`` is text, not an
@@ -211,7 +225,7 @@ def _shell_segments(text: str, newlines: bool = True) -> list[list[str]] | None:
             started = True
         i += 1
     finish()
-    return [segment for segment in segments + nested if segment]
+    return [segment for segment in segments + (nested if substitutions else []) if segment]
 
 
 def _start(tokens: list[str], programs: list[str], keys: list[str]) -> int | None:
@@ -299,32 +313,134 @@ def _unquoted(line: str) -> str:
     return "".join(out)
 
 
+def _runs_in_shell(command: str) -> bool:
+    """Whether a shell is the program of one of the simple commands in ``command``."""
+    # A shell inside a `$(...)` argument does not read the pipeline's input.
+    for segment in _shell_segments(command, newlines=False, substitutions=False) or []:
+        words = [w for w in segment if not _ASSIGNMENT.match(w) and w not in _LAUNCHERS]
+        if words and words[0].rsplit("/", 1)[-1] in _SHELLS:
+            return True
+    return False
+
+
+def _first_pipeline(line: str) -> str:
+    """``line`` up to the first unquoted ``;``, ``&``, ``&&`` or ``||``: the pipeline that reads
+    what a pipe ending the line before sends."""
+    syntax = re.sub(r"[<>]&|&>", "  ", _unquoted(line)).replace("|&", "| ")
+    cut = min(
+        (p for p in (syntax.find(";"), syntax.find("&"), syntax.find("||")) if p >= 0),
+        default=len(line),
+    )
+    return line[:cut].replace("|&", "| ")
+
+
 def _heredoc_text(line: str, lines: list[str], index: int) -> set[int]:
     """Indexes of the lines that are heredoc text, for the heredocs ``line`` opens.
 
     Bodies follow ``index`` in the order the heredocs are opened. A body fed to a shell, before
-    or after a pipe (``bash <<EOF``, ``cat <<EOF | sh``, Dockerfile ``RUN <<EOF``), runs, so it
-    is not text; any other body (``cat <<'EOF'``) is, with its delimiter line. A ``<<`` in quotes
-    or a comment opens nothing, and a heredoc whose delimiter never comes ends the search.
+    or after a pipe (``bash <<EOF``, ``cat <<EOF | sh``, ``cat <<EOF |& sh``, a pipe continued on
+    the line after the bodies, Dockerfile ``RUN <<EOF``), runs, so it is not text; any other
+    body (``cat <<'EOF'``) is, with its delimiter line. A ``<<`` in quotes or a comment opens
+    nothing, and a heredoc whose delimiter never comes ends the search.
     """
-    syntax = re.sub(r"[<>]&|&>", "  ", _unquoted(line))  # 2>&1 and &> are redirections
-    text: set[int] = set()
+    # 2>&1 and &> are redirections, and |& is a pipe: none of them ends a pipeline.
+    syntax = re.sub(r"[<>]&|&>", "  ", _unquoted(line)).replace("|&", "| ")
+    piped_on = syntax.rstrip().endswith("|") and not syntax.rstrip().endswith("||")
+    bodies: list[tuple[int, int, bool, bool]] = []  # (first, last, runs, reaches the line end)
+    shells: dict[tuple[int, int], bool] = {}  # per pipeline: several heredocs may share one
     for found in _HEREDOC.finditer(line):
         if syntax[found.start() : found.start() + 2] != "<<":  # quoted or in a comment
             continue
         start = max(syntax.rfind(";", 0, found.start()), syntax.rfind("&", 0, found.start())) + 1
         ends = [p for p in (syntax.find(";", found.end()), syntax.find("&", found.end())) if p >= 0]
-        pipeline = syntax[start : min(ends) if ends else len(syntax)]
-        runs = any(word.rsplit("/", 1)[-1] in _SHELLS for word in re.split(r"[\s|()]+", pipeline))
-        end = next(
-            (i for i in range(index, len(lines)) if lines[i].strip() == found.group(2)), None
-        )
+        stop = min(ends) if ends else len(syntax)
+        if (start, stop) not in shells:
+            shells[start, stop] = any(
+                word.rsplit("/", 1)[-1] in _SHELLS
+                for word in re.split(r"[\s|()]+", syntax[start:stop])
+            ) or _runs_in_shell(line[start:stop].replace("|&", "| "))  # a shell named in quotes
+        runs = shells[start, stop]
+        delimiter = found.group(1) or found.group(2) or found.group(3)
+        end = next((i for i in range(index, len(lines)) if lines[i].strip() == delimiter), None)
         if end is None:
             break
-        if not runs:
-            text.update(range(index, end + 1))
+        bodies.append((index, end, runs, not ends))
         index = end + 1
+    # `cat <<EOF |` then the body, then `bash`: the pipe goes on after the bodies.
+    continued = piped_on and index < len(lines) and _runs_in_shell(_first_pipeline(lines[index]))
+    text: set[int] = set()
+    for first, last, runs, to_end in bodies:
+        if not (runs or (to_end and continued)):
+            text.update(range(first, last + 1))
     return text
+
+
+def _quote_after(text: str, quote: str) -> str:
+    """The quote still open after ``text``, read from inside ``quote``: ``'``, ``"``, ``$'``
+    (ANSI-C quoting, where a backslash escapes the next character) or none."""
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if quote == "$'":
+            if char == "\\":
+                i += 1
+            elif char == "'":
+                quote = ""
+        elif quote == "'":
+            quote = "" if char == "'" else quote
+        elif quote == '"':
+            if char == "\\":
+                i += 1
+            elif char == '"':
+                quote = ""
+        elif char == "\\":
+            i += 1
+        elif char == "$" and text.startswith("'", i + 1):
+            quote = "$'"
+            i += 1
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and (i == 0 or text[i - 1] in " \t;&|("):
+            break  # a comment
+        i += 1
+    return quote
+
+
+class _QuoteBudget:
+    """How much more one file may spend reading quoted arguments over several lines."""
+
+    def __init__(self) -> None:
+        self.tries = _QUOTE_TRIES
+
+
+def _quoted_command(lines: list[str], line: str, index: int, budget: _QuoteBudget) -> str | None:
+    """``line`` read on with the lines a quote opened in it runs over, or None.
+
+    None when the line reads alone, when the quote does not close within ``_QUOTE_LINES`` lines or
+    ``_QUOTE_CHARS`` characters, or when the file's budget is spent. The lines stay commands of
+    their own as well: this text is read in addition, so a misread quote can add a command but
+    never hide one.
+    """
+    quote = _quote_after(line, "")
+    # Only a line a shell could not read alone (the shell reader knows `"$(...)"` quoting).
+    if not quote or budget.tries <= 0 or _shell_segments(line) is not None:
+        return None
+    budget.tries -= 1
+    parts, at, size = [line], index, len(line)
+    stop = min(len(lines), index + _QUOTE_LINES)
+    while quote and at < stop and size < _QUOTE_CHARS:
+        quote = _quote_after(lines[at], quote)
+        parts.append(lines[at])
+        size += len(lines[at])
+        at += 1
+    # A quote that runs into a heredoc was most likely misread: the body is not its text.
+    if quote or any("<<" in part for part in parts[1:]):
+        return None
+    while parts[-1].endswith("\\") and at < stop and size < _QUOTE_CHARS:  # then continued
+        parts[-1] = parts[-1][:-1] + " " + lines[at]
+        size += len(lines[at])
+        at += 1
+    return "\n".join(parts)
 
 
 def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool]]:
@@ -341,6 +457,8 @@ def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool
         + r")[ \t]*:[ \t]*[|>][-+0-9]*[ \t]*$"
     )
     lines = text.split("\n")
+    shell = name.endswith((".sh", ".bash"))
+    budget = _QuoteBudget()
     out: list[tuple[int, str, bool]] = []
     first, line_text = 0, ""
     text_lines: set[int] = set()  # heredoc bodies that are only text
@@ -353,6 +471,11 @@ def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool
         while line.endswith("\\") and index < len(lines):
             line = line[:-1] + " " + lines[index]
             index += 1
+        # A quoted argument may run over lines in a script (in YAML and Make lines an apostrophe
+        # is often plain text): read on to its end, besides reading each line as before.
+        quoted = _quoted_command(lines, line, index, budget) if shell else None
+        if quoted is not None:
+            out.append((start, quoted, False))
         text_lines |= _heredoc_text(line, lines, index)
         folded = _FOLDED.match(line)
         if folded:  # YAML joins the lines of a `>` block with spaces; a blank line ends a line
@@ -459,7 +582,24 @@ def input_hits(text: str, action: str, name: str, values: list[str]) -> list[int
             found = setting.match(lines[index])
             if not found:
                 continue
-            listed = {part.strip(" \t\"'") for part in found.group(1).split(",")}
+            value = found.group(1)
+            block = bool(_BLOCK_SCALAR.match(value))
+            if block:  # `|` or `>`: the value is the indented lines below
+                deeper = _indent(lines[index])
+                body = []
+                for below in lines[index + 1 : end]:
+                    if below.strip() and _indent(below) <= deeper:
+                        break
+                    body.append(below.strip())
+                # As YAML reads it: `|` keeps the line breaks, `>` joins the lines with spaces
+                # (a blank line still breaks). Only commas separate entries, as inline.
+                folded = value.startswith(">")
+                value = "\n".join(body)
+                if folded:
+                    value = re.sub(r"(?<=[^\n])\n(?=[^\n])", " ", value)
+            # Quotes around an inline value are YAML's; in a block scalar they are its text.
+            quotes = "" if block else "\"'"
+            listed = {part.strip(" \t\r\n" + quotes) for part in value.split(",")}
             if listed & set(values) and index + 1 not in hits:
                 hits.append(index + 1)
     return hits

@@ -26,7 +26,10 @@ versioning: [SemVer](https://semver.org/).
 - `ai.agent-config`: coding-agent settings and commands that let an agent act without a human
   approving it (Claude Code, Codex CLI, Gemini CLI; Cursor, VS Code Copilot and Aider for review),
   from a dated catalog (`data/agent-settings.yaml`), with proof tests. The demo gains two planted
-  defects (D25, D26) and two decoys.
+  defects (D25, D26) and two decoys. Shell scripts are read with quoted arguments that run over
+  lines, heredoc bodies a shell reads through `|&`, a pipe continued after the body or a quoted
+  shell name are read as commands, heredoc delimiters are matched as whole words, and action
+  inputs written as YAML block scalars are read.
 - `ai.model-lifecycle`: model ids in code and configuration that the provider has shut down,
   serves with another model or has deprecated, and floating `-latest` aliases, from a dated table
   of the Anthropic, OpenAI and Gemini API deprecation pages (`lifecycle` in `data/models.yaml`),
