@@ -45,7 +45,7 @@ competing with commercial SAST engines.
 | A5 | LLM call resilience: Semgrep rules for disabled timeouts and retries, default timeouts in request handlers | done |
 | A4 | `app.project-hygiene`: lockfiles, end-of-life runtimes, missing test suites | done |
 
-0.2.0 is released once A4 is done.
+Released as 0.2.0 on 2026-12-18.
 
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.

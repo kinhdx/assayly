@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Added
 - `app.project-hygiene`: Node.js and Python pins that allow only versions past their end of life
   (`.nvmrc`, `.node-version`, `.python-version`, `.tool-versions`, official `node`/`python`
@@ -200,5 +202,6 @@ benchmark).
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
 
-[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kinhdx/assayly/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kinhdx/assayly/releases/tag/v0.1.0
