@@ -1,0 +1,146 @@
+name: Assayly audit
+description: >-
+  Audit a repository with Assayly in its full container image (gitleaks, osv-scanner and Semgrep
+  included), upload the SARIF to code scanning and the reports as an artifact, and fail on findings
+  at or above a severity.
+branding:
+  icon: check-square
+  color: blue
+
+inputs:
+  path:
+    description: Directory to audit, relative to the workspace.
+    default: "."
+  fail-on:
+    description: >-
+      Fail when a confirmed finding has this severity or higher (info, low, medium, high,
+      critical). Empty: never fail on findings.
+    default: ""
+  baseline:
+    description: >-
+      findings.json of an earlier run, relative to the workspace: with fail-on, only findings not in
+      it fail the job.
+    default: ""
+  config:
+    description: Run configuration file, relative to the workspace.
+    default: ""
+  allow-network:
+    description: Let the checks that need network access run (app.osv, app.deps-exist).
+    default: "false"
+  image:
+    description: >-
+      Container image to run. Empty: build the full image from this action's Dockerfile (a few
+      minutes on a hosted runner).
+    default: ""
+  upload-sarif:
+    description: >-
+      Upload findings.sarif to GitHub code scanning (needs code scanning enabled and the
+      `security-events: write` permission).
+    default: "true"
+  artifact-name:
+    description: >-
+      Name of the artifact holding the reports. Empty: no artifact.
+    default: assayly-report
+
+outputs:
+  run-dir:
+    description: Directory holding findings.json, findings.sarif, report.md and report.html.
+    value: ${{ steps.audit.outputs.run-dir }}
+  sarif:
+    description: >-
+      The SARIF as uploaded to code scanning: paths relative to the repository root.
+    value: ${{ steps.audit.outputs.sarif }}
+  exit-code:
+    description: Exit code of `assayly run` (1 when fail-on is reached).
+    value: ${{ steps.audit.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build the full image
+      if: inputs.image == ''
+      shell: bash
+      run: docker build --target full -t assayly-action:local "$GITHUB_ACTION_PATH"
+
+    - name: Run the audit
+      id: audit
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image || 'assayly-action:local' }}
+        TARGET: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        BASELINE: ${{ inputs.baseline }}
+        CONFIG: ${{ inputs.config }}
+        NETWORK: ${{ inputs.allow-network }}
+      run: |
+        # A folder of its own, so a second audit in the job never finds this one's reports.
+        out=$(mktemp -d "$RUNNER_TEMP/assayly-XXXXXX")
+        mkdir "$out/runs"
+        args=(run "/work/$TARGET" --out /out)
+        if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
+        if [ -n "$BASELINE" ]; then args+=(--baseline "/work/$BASELINE"); fi
+        if [ -n "$CONFIG" ]; then args+=(--config "/work/$CONFIG"); fi
+        if [ "$NETWORK" = "true" ]; then args+=(--allow-network); fi
+        # The workspace is mounted read-only; HOME is writable for the analysers' own settings.
+        set +e
+        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+          -v "$GITHUB_WORKSPACE:/work:ro" -v "$out/runs:/out" "$IMAGE" "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        run_dir=$(dirname "$(find "$out/runs" -name findings.json -print -quit)")
+        if [ ! -f "$run_dir/findings.json" ]; then exit 0; fi
+        echo "run-dir=$run_dir" >> "$GITHUB_OUTPUT"
+        # SARIF locations are relative to the audited folder; code scanning reads them from the
+        # repository root, so the copy to upload gets the folder in front of each path. The
+        # folder also goes into each run's category (the part of automationDetails.id before
+        # the last "/"), so audits of two folders in one commit do not replace each other.
+        python3 - "$run_dir/findings.sarif" "$out/upload.sarif" "$TARGET" <<'PY'
+        import json, posixpath, sys, urllib.parse
+        source, dest, target = sys.argv[1:]
+        folder = posixpath.normpath(target.replace("\\", "/")).strip("/")
+        prefix = "" if folder == "." else urllib.parse.quote(folder, safe="/") + "/"
+        def rebase(node):
+            if isinstance(node, dict):
+                where = node.get("artifactLocation")
+                if isinstance(where, dict) and where.get("uriBaseId") == "TARGETROOT":
+                    where["uri"] = prefix + where.get("uri", "")
+                    del where["uriBaseId"]
+                for value in node.values():
+                    rebase(value)
+            elif isinstance(node, list):
+                for value in node:
+                    rebase(value)
+        with open(source, encoding="utf-8") as f:
+            sarif = json.load(f)
+        rebase(sarif)
+        if prefix:
+            for run in sarif.get("runs", []):
+                details = run.get("automationDetails")
+                if isinstance(details, dict) and "/" in details.get("id", ""):
+                    category, _, run_id = details["id"].rpartition("/")
+                    details["id"] = f"{category}/{folder}/{run_id}"
+        with open(dest, "w", encoding="utf-8") as f:
+            json.dump(sarif, f)
+        PY
+        echo "sarif=$out/upload.sarif" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF to code scanning
+      if: inputs.upload-sarif == 'true' && steps.audit.outputs.run-dir != ''
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        # Categories come from each run's automationDetails.id in the file.
+        sarif_file: ${{ steps.audit.outputs.sarif }}
+
+    - name: Upload the reports
+      if: inputs.artifact-name != '' && steps.audit.outputs.run-dir != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.audit.outputs.run-dir }}
+
+    - name: Fail on the audit's exit code
+      shell: bash
+      env:
+        CODE: ${{ steps.audit.outputs.exit-code }}
+      run: exit "$CODE"

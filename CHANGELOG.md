@@ -6,6 +6,13 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A full container image (`docker build --target full .`) with gitleaks, osv-scanner and Semgrep
+  at the versions in `ci/analyser-versions.sh`, which the CI `tools` job now reads too; the
+  default image stays slim.
+- A composite GitHub Action (`action.yml`): builds or takes the full image, audits the workspace
+  read-only, uploads the SARIF to code scanning and the reports as an artifact, and fails on the
+  audit's exit code (inputs `fail-on`, `baseline`, `config`, `allow-network`). Setup for GitHub
+  Actions, GitLab CI and plain Docker in `docs/ci.md`.
 - SARIF results carry a fingerprint (`partialFingerprints`, key `assaylyFinding/v1`) built from
   the check, rule, severity, path and what the finding says; findings with a code snippet keep it
   when code moves, the others include their line. Limits: see the README's CI gating section.

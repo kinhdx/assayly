@@ -30,6 +30,21 @@ competing with commercial SAST engines.
 | 5 | Reports | rubric 0-5 on 7 dimensions (security, permissions, cost, reliability, eval coverage, governance, maintainability); top-10 fixes by severity x effort; risk register mapped to OWASP LLM Top 10 2025 and OWASP Agentic Top 10 (pin versions); evidence appendix; 30/60/90 roadmap; HTML via templates | done |
 | 6 | Demo + benchmark | intentionally flawed sample app (own code, documented planted defects), published audit, detection / false-positive / runtime numbers | done |
 
+## v0.2: thin dimensions and CI adoption
+
+| # | Item | Status |
+|---|---|---|
+| A1 | `ai.agent-config`: agent settings and commands that remove human approval | done |
+| A2 | `ai.model-lifecycle`: retired, redirected and deprecated model ids, floating aliases | done |
+| A3 | `app.ci-workflows`: GitHub Actions pinning, permissions, pull request checkouts, timeouts | done |
+| C1 | SARIF `partialFingerprints`, stable across runs | done |
+| C2 | `--baseline <findings.json>`: the gate counts only new findings | done |
+| C3 | Full container image with the pinned analysers (built, not published) | done |
+| C4 | Composite GitHub Action (`action.yml`) | done |
+| C5 | [`docs/ci.md`](ci.md): GitHub Actions, GitLab CI, plain Docker | done |
+
+A4 (`app.project-hygiene`) and A5 (LLM call resilience rules) are not scheduled.
+
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.
 - Map to CWE and OWASP IDs with the list version recorded.

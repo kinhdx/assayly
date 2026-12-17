@@ -45,9 +45,10 @@ assayly doctor          # shows which optional analysers are installed
 ```
 
 Or as a container, which reads the target from a mounted folder and runs as a non-root user (uid
-10001 unless `--user` says otherwise; outputs are readable by their owner only). The image holds
-Assayly only: checks that need Semgrep, gitleaks or osv-scanner are skipped, and say so in the
-report.
+10001 unless `--user` says otherwise; outputs are readable by their owner only). The default image
+holds Assayly only: checks that need Semgrep, gitleaks or osv-scanner are skipped, and say so in the
+report. `--target full` builds the image with those analysers; [docs/ci.md](docs/ci.md) covers it,
+the GitHub Action and GitLab CI.
 
 ```bash
 docker build -t assayly "https://github.com/kinhdx/assayly.git#v0.1.0"
@@ -57,7 +58,8 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/my-app:/target:ro" -v "$PWD/
 ```
 
 Optional external analysers, used when present on `PATH`: Semgrep, gitleaks, osv-scanner, promptfoo
-(the versions tested in CI are pinned in `.github/workflows/ci.yml`).
+(the versions tested in CI and installed in the full image are pinned in
+[`ci/analyser-versions.sh`](ci/analyser-versions.sh); promptfoo's in `.github/workflows/ci.yml`).
 
 ## Install (development)
 
@@ -113,6 +115,9 @@ to confirm that, and lists it in `findings.json`. After fixing, `assayly verify`
 see [docs/proof-tests.md](docs/proof-tests.md).
 
 ### CI gating
+
+Setup for GitHub Actions (this repository is a composite action), GitLab CI and plain Docker:
+[docs/ci.md](docs/ci.md).
 
 `--fail-on <severity>` (`info`, `low`, `medium`, `high`, `critical`) makes `assayly run` exit with code 1
 when a confirmed finding has that severity or higher, or when a check errors, fails to load or was

@@ -11,13 +11,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --locked
@@ -28,6 +29,7 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t assayly:ci .
@@ -43,25 +45,73 @@ jobs:
           done
           if grep -q '"outcome": "error"' "$run_dir/findings.json"; then exit 1; fi
           grep -q '"status": "confirmed"' "$run_dir/findings.json"
+      # The full image: every check runs on the demo, none is skipped for a missing analyser
+      # (ai.promptfoo is skipped: promptfoo is not in the image, see docs/ci.md).
+      - run: docker build --target full -t assayly:full .
+      - name: Audit the demo with the full image
+        run: |
+          mkdir out-full
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/demo/app:/target:ro" -v "$PWD/out-full:/out" assayly:full run /target --out /out --allow-network
+          findings=$(find out-full -name findings.json)
+          jq -e '[.run.checks[] | select(.outcome == "error")] | length == 0' "$findings"
+          jq -e '[.run.checks[] | select(.outcome == "skipped" and .check_id != "ai.promptfoo")] | length == 0' "$findings"
+          jq -e '[.run.checks[] | select(.check_id | IN("app.gitleaks", "app.semgrep", "app.osv")) | .outcome] | all(. == "failed")' "$findings"
+      # The composite action of this repository, on the demo, with the image built above.
+      # Code scanning is not enabled for this repository, so the SARIF goes to the artifact only.
+      - name: Run the Assayly action on the demo
+        id: action
+        uses: ./
+        with:
+          path: demo/app
+          image: assayly:full
+          upload-sarif: "false"
+          artifact-name: assayly-action-demo
+      # A second audit in the same job must get its own reports.
+      - name: Run the Assayly action on part of the demo
+        id: action-part
+        uses: ./
+        with:
+          path: demo/app/server
+          image: assayly:full
+          upload-sarif: "false"
+          artifact-name: ""
+      - name: Check the action's outputs
+        env:
+          RUN_DIR: ${{ steps.action.outputs.run-dir }}
+          SARIF: ${{ steps.action.outputs.sarif }}
+          EXIT_CODE: ${{ steps.action.outputs.exit-code }}
+          PART_DIR: ${{ steps.action-part.outputs.run-dir }}
+        run: |
+          test "$EXIT_CODE" = 0
+          for f in findings.json findings.sarif report.md report.html; do test -s "$RUN_DIR/$f"; done
+          # The SARIF to upload points to files from the repository root.
+          jq -e '[.runs[].results[].locations[]?.physicalLocation.artifactLocation.uri]
+            | length > 0 and all(startswith("demo/app/"))' "$SARIF"
+          # Each run's category names the folder, so audits of two folders keep apart.
+          jq -e '[.runs[].automationDetails.id] | length > 0 and all(test("^[^/]+/demo/app/[^/]+$"))' "$SARIF"
+          test "$PART_DIR" != "$RUN_DIR"
+          # Paths are relative to the audited folder: demo/app has findings under server/, the
+          # audit of demo/app/server has none whose path starts with it.
+          jq -e '[.findings[].locations[]?.path] | any(startswith("server/"))' "$RUN_DIR/findings.json"
+          jq -e '[.findings[].locations[]?.path] | any(startswith("server/")) | not' "$PART_DIR/findings.json"
 
   tools:
     # Runs the tests marked `tools` against pinned, checksum-verified releases of the analysers.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
-      GITLEAKS_VERSION: 8.30.1
-      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-      OSV_SCANNER_VERSION: 2.7.1
-      OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
-      SEMGREP_VERSION: 1.187.0
       PROMPTFOO_VERSION: 0.126.0
       PROMPTFOO_DISABLE_TELEMETRY: "1"
       PROMPTFOO_DISABLE_UPDATE: "1"
       ASSAYLY_REQUIRE_TOOLS: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.12"
+      # Versions and checksums shared with the full container image.
+      - name: Read the pinned analyser versions
+        run: grep -E '^[A-Z0-9_]+=' ci/analyser-versions.sh >> "$GITHUB_ENV"
       - name: Install pinned analysers
         run: |
           mkdir -p "$HOME/.local/bin"
