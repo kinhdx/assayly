@@ -45,3 +45,15 @@ app.semgrep:
     - {match: missing-csrf-protection, dimension: security, effort: M}
     - {match: missing-authorization, dimension: permissions, effort: M}
     - {match: missing-rate-limit, dimension: reliability, effort: M}
+
+app.ci-workflows:
+  rules:
+    - {match: ci-workflow-unreadable, coverage_gap: true}
+    - {match: ci-action-unpinned, dimension: security, effort: S}
+    - {match: ci-secret-to-unpinned-action, dimension: security, effort: S}
+    - {match: ci-untrusted-checkout, dimension: security, effort: M}
+    - {match: ci-permissions-write-all, dimension: permissions, effort: S}
+    - {match: ci-permissions-default, dimension: permissions, effort: S}
+    - {match: ci-job-no-timeout, dimension: reliability, effort: S}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-829, CWE-250, CWE-400]}

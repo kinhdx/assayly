@@ -1,0 +1,53 @@
+# GitHub Actions workflow rules, read by app.ci-workflows. Each rule cites the GitHub page it
+# follows; pages read 2026-12-11.
+read: "2026-12-11"
+sources:
+  secure-use: https://docs.github.com/en/actions/reference/security/secure-use
+  workflow-syntax: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+  pull-request-target: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
+  lockfiles: https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles
+  checkout: https://github.com/actions/checkout/blob/main/CHANGELOG.md
+
+# Workflow files GitHub runs (the last path parts, so a sub-project's workflows count too).
+files: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
+# Copies of other projects' workflows, not this project's.
+skip_dirs: [vendor, third_party]
+
+pinning:
+  # "Pin actions to a tag only if you trust the creator": GitHub's own actions are not reported.
+  # Actions of your own organisation cannot be told apart and are reported.
+  trusted_owners: [actions, github]
+  # "For repositories that adopt a lockfile, SHA pinning within workflow files is no longer
+  # necessary" (steps only: the lockfile "doesn't pin calls to reusable workflows").
+  lockfile: actions.lock  # next to the workflows
+
+untrusted_checkout:
+  # Triggers that run with the base repository's token and secrets on a pull request's behalf.
+  triggers: [pull_request_target, workflow_run]
+  action: actions/checkout
+  # checkout refuses fork pull request code on these triggers from v7.0.0 unless
+  # `allow-unsafe-pr-checkout: true` is set.
+  refuses_from_major: 7
+  allow_input: allow-unsafe-pr-checkout
+  # `ref:` / `repository:` values the pull_request_target page names as unsafe (confirmed).
+  named:
+    - "github\\.event\\.pull_request\\.head\\.sha"
+    - "refs/pull/\\$\\{\\{\\s*github\\.event\\.pull_request\\.number\\s*\\}\\}/merge"
+    - "github\\.event\\.pull_request\\.head\\.repo\\.full_name"
+  # Other references to the pull request's code (for review).
+  other:
+    - "github\\.event\\.pull_request\\.head\\."
+    - "github\\.head_ref"
+    - "refs/pull/"
+    - "github\\.event\\.workflow_run\\.head_"
+  # Commands in `run:` that fetch the pull request's code (for review).
+  # Searched in each `run:` (case-insensitive, `\` continuations joined, `['x']` read as `.x`).
+  # The git patterns start at a line start and read the line once: no quadratic backtracking.
+  commands:
+    - "\\bgh[ \\t]+pr[ \\t]+checkout\\b"
+    - "^(?:(?!\\bgit[ \\t]+fetch\\b)[^\\n])*+\\bgit[ \\t]+fetch\\b[^\\n]*\\bpull/"
+    - "^(?:(?!\\bgit[ \\t]+checkout\\b)[^\\n])*+\\bgit[ \\t]+checkout\\b[^\\n]*(?:pull_request\\.head\\.|github\\.head_ref)"
+  # A job or step `if:` that compares the pull request's head repository: fork pull requests
+  # may never reach the checkout, so a named pattern is only for review.
+  guards:
+    - "pull_request\\.head\\.repo\\.(?:full_name|fork)"

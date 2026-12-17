@@ -2,9 +2,12 @@ name: Support triage
 on:
   schedule:
     - cron: "*/10 * * * *"
+permissions:
+  contents: read
 jobs:
   triage:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: python scripts/triage.py

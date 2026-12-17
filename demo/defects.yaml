@@ -227,6 +227,34 @@ defects:
     expect:
       - {check: ai.model-lifecycle, rule: model-floating-alias, status: confirmed, proof: true}
 
+  # --- CI workflows ----------------------------------------------------------------------------
+  - id: D30
+    title: Pull request code checked out by a pull_request_target workflow
+    path: .github/workflows/pr-label.yml
+    severity: high
+    expect:
+      - {check: app.ci-workflows, rule: ci-untrusted-checkout, status: confirmed}
+  - id: D31
+    title: Webhook secret passed to an action pinned only by a tag
+    path: .github/workflows/pr-label.yml
+    severity: high
+    expect:
+      - {check: app.ci-workflows, rule: ci-secret-to-unpinned-action, status: confirmed}
+      - {check: app.ci-workflows, rule: ci-action-unpinned, status: confirmed}
+  - id: D32
+    title: Job token with write access to every scope
+    path: .github/workflows/pr-label.yml
+    severity: medium
+    expect:
+      - {check: app.ci-workflows, rule: ci-permissions-write-all, status: confirmed}
+  - id: D33
+    title: Workflow jobs without a timeout, one leaving token permissions to the default
+    path: .github/workflows/pr-label.yml
+    severity: low
+    expect:
+      - {check: app.ci-workflows, rule: ci-job-no-timeout, status: confirmed}
+      - {check: app.ci-workflows, rule: ci-permissions-default, status: needs_review}
+
 decoys:
   - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*"]}
   - {id: N02, title: Client component with browser-safe keys only, path: app/login/page.tsx, rules: ["client-exposed-*", service-role-key-in-client-code]}
@@ -239,6 +267,7 @@ decoys:
   - {id: N09, title: Codex asks before leaving its sandbox, path: .codex/config.toml, rules: ["agent-*"]}
   - {id: N10, title: Gemini CLI pre-approves one read-only command, path: .gemini/settings.json, rules: ["agent-*"]}
   - {id: N11, title: Weekly digest on a current small model, path: scripts/digest.py, rules: ["model-*"]}
+  - {id: N12, title: Scheduled job with read-only token and a timeout, path: .github/workflows/weekly-digest.yml, rules: ["ci-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

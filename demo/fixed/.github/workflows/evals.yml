@@ -1,9 +1,12 @@
 name: Evals
 on:
   pull_request:
+permissions:
+  contents: read
 jobs:
   evals:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: npx promptfoo@0.126.0 eval -c evals/promptfooconfig.yaml

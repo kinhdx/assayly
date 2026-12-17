@@ -125,6 +125,8 @@ For MCP rules, a removed server or configuration file passes; a file the audit c
 cannot read YAML and such an entry cannot be found again. Credentials found in URLs or header
 arguments get none either.
 
+`app.ci-workflows` findings get none either: the workflows are YAML.
+
 Findings that are for review get no proof test: there is nothing confirmed to prove. Secrets found
 by gitleaks and Semgrep matches get none yet: the finding keeps only a location (never the
 secret), and re-detecting them needs the scanner itself.

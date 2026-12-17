@@ -40,6 +40,7 @@ from assayly.packs.ai import _cron
 from assayly.packs.ai._jsonc import load_jsonc
 from assayly.packs.ai._mcp_sources import MAX_BYTES
 from assayly.packs.app._tools import iter_files, relative_path
+from assayly.packs.app._yaml_nodes import expanded_size
 
 # A script path named in a command: `scripts/digest.py`, `./bin/run.sh`, `/app/jobs/x.js`.
 _SCRIPT = re.compile(
@@ -273,7 +274,7 @@ def _yaml_documents(text: str, *, skip_bad: bool = False) -> list[tuple[yaml.Nod
     sizes: dict[int, int] = {}
     total = 0
     for node in nodes:
-        total += _expanded_size(node, sizes, budget)
+        total += expanded_size(node, sizes, budget)
         if total > budget:  # counted over the whole file, not per document
             raise _Invalid("YAML aliases expand too far")
     loader = yaml.SafeLoader("")
@@ -286,32 +287,6 @@ def _yaml_documents(text: str, *, skip_bad: bool = False) -> list[tuple[yaml.Nod
                 raise
             loader = yaml.SafeLoader("")  # a failed build leaves state behind
     return documents
-
-
-def _expanded_size(node: yaml.Node, sizes: dict[int, int], budget: int) -> int:
-    """Characters and nodes the value would hold with every alias expanded, capped at
-    ``budget + 1`` (shared nodes are measured once and counted at every use)."""
-    if id(node) in sizes:
-        return sizes[id(node)]
-    sizes[id(node)] = budget + 1  # a node reached again while measuring is a cycle: too big
-    if isinstance(node, yaml.ScalarNode):
-        size = 1 + len(node.value)
-    elif isinstance(node, yaml.SequenceNode):
-        size = 1
-        for item in node.value:
-            size += _expanded_size(item, sizes, budget)
-            if size > budget:
-                break
-    elif isinstance(node, yaml.MappingNode):
-        size = 1
-        for key, value in node.value:
-            size += _expanded_size(key, sizes, budget) + _expanded_size(value, sizes, budget)
-            if size > budget:
-                break
-    else:
-        size = 1
-    sizes[id(node)] = min(size, budget + 1)
-    return sizes[id(node)]
 
 
 def _where(rel: str, line: int | None) -> Location:

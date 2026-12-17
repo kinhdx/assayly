@@ -2,9 +2,12 @@ name: Weekly digest
 on:
   schedule:
     - cron: "0 6 * * 1"
+permissions:
+  contents: read
 jobs:
   digest:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: python scripts/digest.py

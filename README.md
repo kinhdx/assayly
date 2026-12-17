@@ -139,10 +139,12 @@ reads as known, since nothing that depends on a secret value is kept.
 | `app.gitleaks` | Hard-coded secrets in the target's files (not git history); values are redacted | gitleaks |
 | `app.osv` | Dependencies with known vulnerabilities, from lockfiles and manifests | osv-scanner, network opt-in |
 | `app.deps-exist` | npm/PyPI dependencies that do not exist in the public registry | network opt-in |
+| `app.ci-workflows` | GitHub Actions workflows: third-party actions and reusable workflows not pinned to a commit SHA and secrets passed to them, `pull_request_target` workflows that check out the pull request's code, `permissions: write-all`, token permissions left to the default (review), jobs without a timeout | nothing |
 | `app.supabase-rls` | Public tables in `supabase/migrations` without row level security; always-true policies (review) | nothing |
 
 What the Semgrep rules confirm, what they leave for review, and their known limits:
-[docs/app-semgrep-rules.md](docs/app-semgrep-rules.md).
+[docs/app-semgrep-rules.md](docs/app-semgrep-rules.md). The workflow rules, their sources and
+limits: [docs/app-ci-workflows.md](docs/app-ci-workflows.md).
 
 The target is untrusted and cannot hide findings: its `.gitleaks.toml`, `gitleaks:allow` comments,
 `osv-scanner.toml`, `nosemgrep` comments, `.semgrepignore` and `.gitignore` are not honoured, and each `.gitleaksignore` entry (which gitleaks

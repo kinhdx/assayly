@@ -25,6 +25,12 @@ versioning: [SemVer](https://semver.org/).
   of the Anthropic, OpenAI and Gemini API deprecation pages (`lifecycle` in `data/models.yaml`),
   with proof tests. The demo gains three planted defects (D27-D29) and a decoy; its digest and
   report summary jobs move from `gpt-5-nano`, shut down on 2026-12-11, to `gpt-6-luna`.
+- `app.ci-workflows`: GitHub Actions workflows with third-party actions or reusable workflows not
+  pinned to a commit SHA and secrets passed to them, `pull_request_target` workflows that check
+  out the pull request's code, `permissions: write-all`, token permissions left to the default
+  (review) and jobs without a timeout, each rule citing the GitHub page it follows
+  (`data/ci-workflows.yaml`). The demo gains four planted defects (D30-D33) and a decoy; its other
+  workflows get read-only tokens and timeouts.
 
 ## [0.1.0] - 2026-12-04
 
