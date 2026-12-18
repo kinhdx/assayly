@@ -9,6 +9,10 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from functools import cache
+from importlib.resources import files
+
+import yaml
 
 from assayly.models import (
     CheckOutcome,
@@ -28,6 +32,7 @@ from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
 
 _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
 FILE_TYPE_ROWS = 10
+GROUP_DETAILS = 3  # appendix findings shown in full per group, beside those with a proof test
 
 
 def no_input(check: CheckResult) -> bool:
@@ -167,6 +172,50 @@ class OtherClassification:
 
 
 @dataclass(frozen=True)
+class EvidenceGroup:
+    """Appendix findings of one check, rule, status, severity and title, in appendix order."""
+
+    findings: tuple[Finding, ...]
+    detailed: tuple[Finding, ...]  # shown in full: those with a proof test, then the first few
+    classifications: tuple[Classification, ...]  # of any finding in the group, first seen first
+
+    @property
+    def lead(self) -> Finding:
+        return self.findings[0]
+
+    @property
+    def more_locations(self) -> tuple[str, ...]:
+        """Where the findings not shown in full are, one entry per finding with a location."""
+        shown = {f.id for f in self.detailed}
+        return tuple(where(f) for f in self.findings if f.id not in shown and f.locations)
+
+
+@dataclass(frozen=True)
+class Accuracy:
+    """The published demo benchmark: measured on the demo project, not on the audited target."""
+
+    assayly: str
+    run_id: str
+    network: bool
+    expectations: int
+    found: int
+    false_positives: int
+    decoy_hits: int
+
+
+@cache
+def load_accuracy() -> Accuracy:
+    text = (files("assayly.reporting") / "data" / "accuracy.yaml").read_text(encoding="utf-8")
+    return Accuracy(**yaml.safe_load(text))
+
+
+def where(finding: Finding) -> str:
+    """The first location of a finding as ``path:line``, or the path alone."""
+    first = finding.locations[0]
+    return f"{first.path}:{first.start_line}" if first.start_line else first.path
+
+
+@dataclass(frozen=True)
 class ReportView:
     report: Report
     profile: Profile
@@ -186,6 +235,8 @@ class ReportView:
     checks: tuple[CheckRow, ...] = ()
     file_types: tuple[FileTypeCount, ...] = ()  # most files first, at most FILE_TYPE_ROWS
     file_types_omitted: int = 0  # further types, not shown
+    evidence: tuple[EvidenceGroup, ...] = ()  # the appendix findings, grouped
+    accuracy: Accuracy | None = None
 
     @property
     def undescribed_checks(self) -> tuple[str, ...]:
@@ -239,6 +290,10 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
             buckets[group.bucket].append(group)
     coverage = report.run.coverage
     types = coverage.file_types if coverage else []
+    appendix = tuple(
+        sorted(report.findings, key=_finding_order)[: profile.limits.appendix_findings]
+    )
+    proofs = {p.finding_id: p for p in report.proof_tests}
 
     return ReportView(
         report=report,
@@ -262,14 +317,37 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
             _register(t, report, outcome, incomplete, empty) for t in profile.taxonomies
         ),
         other_classifications=_others(report.findings, profile.taxonomies),
-        appendix=tuple(
-            sorted(report.findings, key=_finding_order)[: profile.limits.appendix_findings]
-        ),
-        proofs={p.finding_id: p for p in report.proof_tests},
+        appendix=appendix,
+        proofs=proofs,
         checks=_check_rows(report),
         file_types=tuple(types[:FILE_TYPE_ROWS]),
         file_types_omitted=max(0, len(types) - FILE_TYPE_ROWS),
+        evidence=_evidence(appendix, proofs),
+        accuracy=load_accuracy(),
     )
+
+
+def _evidence(
+    appendix: Iterable[Finding], proofs: dict[str, ProofTest]
+) -> tuple[EvidenceGroup, ...]:
+    grouped: dict[tuple[str, str, FindingStatus, Severity, str], list[Finding]] = {}
+    for f in appendix:
+        grouped.setdefault((f.check_id, f.rule_id, f.status, f.severity, f.title), []).append(f)
+    groups = []
+    for items in grouped.values():
+        proved = [f for f in items if f.id in proofs]
+        rest = [f for f in items if f.id not in proofs]
+        detailed = proved + rest[: max(0, GROUP_DETAILS - len(proved))]
+        order = {f.id: i for i, f in enumerate(items)}
+        classifications = dict.fromkeys(c for f in items for c in f.classifications)
+        groups.append(
+            EvidenceGroup(
+                findings=tuple(items),
+                detailed=tuple(sorted(detailed, key=lambda f: order[f.id])),
+                classifications=tuple(classifications),
+            )
+        )
+    return tuple(groups)
 
 
 def _check_rows(report: Report) -> tuple[CheckRow, ...]:

@@ -41,6 +41,7 @@ from assayly.reporting import (
 )
 from assayly.reporting.overrides import ScoreOverride
 from assayly.reporting.render import md_escape
+from assayly.reporting.view import load_accuracy
 from assayly.taxonomies import AGENTIC_TOP10, LLM_TOP10, asi, llm
 
 GOLDEN = Path(__file__).parent / "golden" / "report-app.md"
@@ -539,7 +540,36 @@ def test_appendix_is_capped_with_a_note(tmp_path: Path) -> None:
         _report([_check("x", rules=[SEC])], findings),
         MarkdownReporter(profile=load_profile(profile_file)),
     )
-    assert text.count("\n### x/") == 2 and "3 more findings are in findings.json." in text
+    assert "### x: x-a: Title of x-a (2 findings)" in text
+    assert text.count("\n- x/") == 2 and "3 more findings are in findings.json." in text
+
+
+def test_the_appendix_groups_a_rule_and_shows_proved_findings_in_full() -> None:
+    findings = [_finding("x", "x-a", Severity.LOW, n=i) for i in range(1, 7)]
+    proof = ProofTest(
+        tenant_id="t",
+        run_id="r",
+        finding_id="x/6",
+        framework="unittest",
+        path="proof-6.py",
+        fails_before_fix=True,
+    )
+    report = _report([_check("x", rules=[SEC])], findings, proof_tests=[proof])
+    [group] = build_view(report, load_profile()).evidence
+    assert [f.id for f in group.detailed] == ["x/1", "x/2", "x/6"]
+    assert group.more_locations == ("src/app.py:3", "src/app.py:4", "src/app.py:5")
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        text = _render(report, reporter)
+        assert "(6 findings)" in text and "proof-6.py" in text
+    assert "- 3 more: src/app.py:3, src/app.py:4, src/app.py:5" in _render(report)
+
+
+def test_report_shows_the_measured_accuracy_of_the_demo_as_not_of_this_target() -> None:
+    accuracy = load_accuracy()
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        text = _render(_report([], []), reporter)
+        assert f"found {accuracy.found} of {accuracy.expectations} planted defects" in text
+        assert "measured on the demo, not on this target" in text
 
 
 # Profile: change behaviour without code
@@ -644,7 +674,7 @@ def test_values_never_start_a_line_in_the_shipped_template() -> None:
     finding = _finding("x", "x-a", Severity.HIGH, title="1. notes")
     finding = finding.model_copy(update={"message": "- -"})
     rendered = _render(_report([_check("x", rules=[SEC])], [finding]))
-    assert "- Message: \\- -" in rendered and "**1\\. notes**" in rendered
+    assert "- x/1: \\- -" in rendered and "**1\\. notes**" in rendered
 
 
 def test_a_profile_override_moves_coverage_with_the_rule(tmp_path: Path) -> None:
@@ -858,7 +888,6 @@ def test_unusual_finding_ids_do_not_break_the_appendix(number: str) -> None:
 
 
 def test_unchecked_overrides_are_rejected_by_the_reporter() -> None:
-    from assayly.reporting.overrides import ScoreOverride
 
     overrides = Overrides(scores={"nope": ScoreOverride(score=1, reason="r")})
     with pytest.raises(ProfileError, match="unknown dimension"):
