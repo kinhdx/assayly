@@ -43,6 +43,7 @@ app.semgrep:
     - {match: cors-*, dimension: security, effort: S}
     - {match: missing-security-headers, dimension: security, effort: S}
     - {match: missing-csrf-protection, dimension: security, effort: M}
+    - {match: sql-built-from-strings, dimension: security, effort: M}
     - {match: missing-authorization, dimension: permissions, effort: M}
     - {match: missing-rate-limit, dimension: reliability, effort: M}
     - {match: llm-*, dimension: reliability, effort: S}

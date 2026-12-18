@@ -101,6 +101,35 @@ These rules flag what a file does not show; the control may live elsewhere.
 - Rate limiting and CSRF protection are judged by middleware names and order in the file; path-mounted
   limiters, limiters held in variables, and per-route CSRF middleware are not followed.
 
+## SQL built from strings (needs_review)
+
+`py-sql-built-from-strings` (`sql-built-from-strings`, CWE-89) reports Python SQL text built by an
+f-string, or by `%`, `.format` or `+` on a string (also a template held in a variable), or by `+=`
+on a variable that started as a string, when that text reaches a database call or a
+SQL-construction call: DB-API `execute`, `executemany` and `executescript`, SQLAlchemy
+`exec_driver_sql` and `text` (which builds a statement that may never run), and pandas
+`read_sql` / `read_sql_query` (positional or `sql=`). It follows the text through variables in
+the same function (Semgrep taint mode), including queries extended piece by piece. A statement
+built by `text(f"...")` is reported once, where the text is built.
+
+- Not reported: constant SQL whose values are passed as parameters (apart from the text, through
+  SQLAlchemy `bindparams`, `values` or column expressions), psycopg `sql` composition, constant
+  strings and concatenations of literals (Semgrep folds variables it knows to be constant, so a
+  query extended with fixed placeholders stays clean), and `.format()` without arguments. A
+  formatted value passed into any other call does not make its result SQL text (the rule assumes
+  calls are safe), so those libraries' parameter binding and quoting are respected.
+- Review, not confirmed: an interpolated value may be a module constant (f-strings and `%` of
+  constants are still reported), an identifier read from trusted configuration (DDL, `USE`,
+  `TRUNCATE` cannot take parameters) or validated elsewhere. A query whose placeholders are chosen
+  in branches Semgrep cannot fold is reported.
+- Missed: values followed across functions or files; text passed through another call before the
+  database call (`query.strip()`, a helper that wraps it); `+` of two variables that are not known
+  strings, such as a base query passed in plus a clause (arithmetic and overloaded operators are
+  not sources).
+- Any method named `execute` counts as a database call, so another API with that name and
+  formatted text can be reported.
+- SQL files, dbt models and Jinja templates are not read by this rule.
+
 ## LLM call resilience (OpenAI and Anthropic SDKs)
 
 Read from the SDK sources (Python openai 3.72 and anthropic 2.22, Node openai 7.77 and

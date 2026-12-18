@@ -6,6 +6,13 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `app.semgrep` rule `sql-built-from-strings` (CWE-89, to review): Python SQL text built by an
+  f-string, `%`, `.format`, `+` or `+=` that reaches a DB-API `execute`/`executemany`/
+  `executescript`, SQLAlchemy `text`/`exec_driver_sql` or pandas `read_sql`/`read_sql_query`,
+  also through a variable in the same function. Constant SQL with its values passed as parameters
+  (also through SQLAlchemy `bindparams`, `values` or column expressions), literal-only text and
+  psycopg `sql` composition are not reported; interpolated constants can be. See
+  `docs/app-semgrep-rules.md`.
 - Release images on GitHub Container Registry: `ghcr.io/kinhdx/assayly:<version>` (slim, also
   `latest`) and `ghcr.io/kinhdx/assayly:<version>-full` (with the pinned analysers, also `full`),
   published by `.github/workflows/release.yml` for each release tag. `docs/ci.md` and the action's

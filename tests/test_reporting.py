@@ -74,6 +74,7 @@ SHIPPED_RULES = {
         "cors-config-rewritten",
         "missing-security-headers",
         "missing-csrf-protection",
+        "sql-built-from-strings",
         "missing-rate-limit",
         "missing-authorization",
     ],

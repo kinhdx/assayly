@@ -1,0 +1,73 @@
+# SQL text built by string formatting (f-string, %, .format, concatenation) that reaches a
+# database call or SQLAlchemy text(), directly or through a variable in the same function. Findings
+# need review: the interpolated value may be a constant or validated elsewhere, which the rule
+# cannot always see. Parameterised queries (values passed apart from the SQL text), constant
+# strings (also concatenated, which Semgrep folds) and psycopg's sql.SQL(...).format(...)
+# composition are not reported.
+rules:
+  - id: py-sql-built-from-strings
+    languages: [python]
+    severity: WARNING
+    message: SQL text built by string formatting reaches a database call.
+    metadata:
+      assayly:
+        id: sql-built-from-strings
+        title: SQL built from strings
+        severity: high
+        status: needs_review
+      cwe: [CWE-89]
+      owasp: ["A03:2021"]
+      remediation: >-
+        Pass values as query parameters (cursor.execute(sql, params), sqlalchemy.text with bind
+        parameters) and quote identifiers with the driver's helpers instead of formatting them in.
+    mode: taint
+    options:
+      # Only the formatting itself makes SQL text: a formatted value passed to another call
+      # (SQLAlchemy values(), select(), bindparams(), psycopg composition) does not taint its
+      # result, since those libraries send it as a parameter or quote it.
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - pattern: f"...{$X}..."
+      # Formatting on a string side only, so arithmetic and overloaded operators (SQLAlchemy
+      # column expressions, psycopg sql objects) are not sources. Semgrep folds variables holding
+      # constant strings into literals, so a template in a variable counts, and a query extended
+      # with fixed placeholders stays clean.
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." % $X'
+              - pattern: '"...".format(...)'
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+          - pattern-not: '"...".format()'
+          - pattern-not: '"..." % "..."'
+          - pattern-not: '"..." + "..."'
+      # `query += value` on a variable that started as a string: it takes what is appended; a
+      # literal suffix is a constant.
+      - patterns:
+          - pattern-inside: |
+              $A = "..."
+              ...
+          - pattern: $A += $B
+          - pattern-not: $A += "..."
+          - focus-metavariable: $A
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CUR.execute($Q, ...)
+              - pattern: $CUR.executemany($Q, ...)
+              - pattern: $CUR.executescript($Q, ...)
+              - pattern: $CONN.exec_driver_sql($Q, ...)
+              - pattern: sqlalchemy.text($Q, ...)
+              - pattern: sqlalchemy.sql.text($Q, ...)
+              - pattern: $PD.read_sql($Q, ...)
+              - pattern: $PD.read_sql_query($Q, ...)
+              - pattern: $PD.read_sql(..., sql=$Q, ...)
+              - pattern: $PD.read_sql_query(..., sql=$Q, ...)
+          - focus-metavariable: $Q
+      # `from sqlalchemy import text`: the bare name is not resolved to sqlalchemy.text.
+      - patterns:
+          - pattern-inside: |
+              from sqlalchemy import text
+              ...
+          - pattern: text($Q, ...)
+          - focus-metavariable: $Q
