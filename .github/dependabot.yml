@@ -1,8 +1,23 @@
+# Security updates only: `open-pull-requests-limit: 0` turns version updates off, and Dependabot
+# still opens security update pull requests for the manifests listed here.
+#
 # The demo project ships known-vulnerable dependencies on purpose (they are the defects the audit
-# must find), so Dependabot leaves them alone: no version updates and, through `ignore`, no
-# security update pull requests either. Every other manifest keeps the repository defaults.
+# must find), so it gets no pull requests at all: `ignore` applies to security updates too.
 version: 2
 updates:
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+  - package-ecosystem: npm
+    directory: "/ci/promptfoo"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    ignore:
+      # Assayly supports one promptfoo version; moving to another rechecks its result format.
+      - dependency-name: promptfoo
   - package-ecosystem: pip
     directories: ["/demo/app", "/demo/fixed"]
     schedule:
