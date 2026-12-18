@@ -1,6 +1,6 @@
 # Benchmark: Assayly on the demo project
 
-Assayly 0.1.0, network not allowed, Python 3.12.16 on Linux x86_64, run `20261217T183406Z-63310102`.
+Assayly 0.2.0, network not allowed, Python 3.12.16 on Linux x86_64, run `20261217T194838Z-e5785d3e`.
 
 | Measure | Result |
 |---|---|
@@ -13,7 +13,7 @@ Assayly 0.1.0, network not allowed, Python 3.12.16 on Linux x86_64, run `2026121
 | Proof tests verified fixed (`assayly verify`) | 10 of 10 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 0 |
-| Audit time | 7.48 s |
+| Audit time | 8.02 s |
 
 ## Per check
 
@@ -30,5 +30,5 @@ Assayly 0.1.0, network not allowed, Python 3.12.16 on Linux x86_64, run `2026121
 | app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 2 | 2 | 0 | 0.5 |
 | app.osv | skipped | - | 4 | not run | 0 | 0.0 |
 | app.project-hygiene | failed | - | 4 | 4 | 0 | 0.01 |
-| app.semgrep | failed | semgrep 1.187.0 | 14 | 14 | 0 | 4.53 |
+| app.semgrep | failed | semgrep 1.187.0 | 14 | 14 | 0 | 5.02 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
