@@ -19,3 +19,5 @@ secret values. To regenerate these files, download the `demo-benchmark` artifact
 On every push to `main`, CI also runs the repository's GitHub Action on `demo/app` and uploads the
 SARIF to code scanning, so the repository's Security tab lists the demo's defects as open alerts.
 They are intended: they show what the alerts look like and that they keep their identity across runs.
+The Dependabot alerts on the `demo/` manifests are intended for the same reason; Dependabot opens
+no pull requests for them (see `.github/dependabot.yml`).
