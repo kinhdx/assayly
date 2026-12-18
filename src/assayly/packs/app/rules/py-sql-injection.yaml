@@ -23,29 +23,29 @@ rules:
     mode: taint
     pattern-sources:
       - pattern: f"...{$X}..."
+      # `%` and `+` only on a string side, so arithmetic (SQLAlchemy column expressions, offsets)
+      # is not a source. Semgrep folds variables holding constant strings into literals, so a
+      # template in a variable counts, and a query extended with fixed placeholders stays clean.
       - patterns:
           - pattern-either:
-              - pattern: $T % $X
+              - pattern: '"..." % $X'
               - pattern: $T.format(...)
-              - pattern: $A + $B
-          # Constants: no formatting argument, or literals only (Semgrep folds constant
-          # variables into literals, so a query extended with fixed placeholders stays clean).
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
           - pattern-not: $T.format()
           - pattern-not: '"..." % "..."'
           - pattern-not: '"..." + "..."'
           # psycopg composition quotes identifiers and literals itself.
           - pattern-not: psycopg.sql.$C(...).format(...)
           - pattern-not: psycopg2.sql.$C(...).format(...)
-          - pattern-not: psycopg.sql.$C(...) + $B
-          - pattern-not: psycopg2.sql.$C(...) + $B
-          - pattern-not: $A + psycopg.sql.$C(...)
-          - pattern-not: $A + psycopg2.sql.$C(...)
-      # `query += value`: the variable takes what is appended; a literal suffix is a constant.
+      # `query += value` on a variable that started as a string: it takes what is appended; a
+      # literal suffix is a constant.
       - patterns:
+          - pattern-inside: |
+              $A = "..."
+              ...
           - pattern: $A += $B
           - pattern-not: $A += "..."
-          - pattern-not: $A += psycopg.sql.$C(...)
-          - pattern-not: $A += psycopg2.sql.$C(...)
           - focus-metavariable: $A
     # Values bound as parameters do not change the SQL text.
     pattern-sanitizers:

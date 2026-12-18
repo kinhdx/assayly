@@ -104,7 +104,8 @@ These rules flag what a file does not show; the control may live elsewhere.
 ## SQL built from strings (needs_review)
 
 `py-sql-built-from-strings` (`sql-built-from-strings`, CWE-89) reports Python SQL text built by an
-f-string, `%`, `.format` (also on a template held in a variable), `+` or `+=` that reaches a
+f-string, `%`, `.format` (also on a template held in a variable), `+` with a string on one side,
+or `+=` on a variable that started as a string, that reaches a
 database call or a SQL-construction call: DB-API `execute`, `executemany` and `executescript`,
 SQLAlchemy `exec_driver_sql` and `text` (which builds a statement that may never run), and pandas
 `read_sql` / `read_sql_query` (positional or `sql=`). It follows the text through variables in
@@ -120,6 +121,8 @@ the same function (Semgrep taint mode), including queries extended piece by piec
   `TRUNCATE` cannot take parameters) or validated elsewhere. Values are not followed across
   functions or files, and a query whose placeholders are chosen in branches Semgrep cannot fold
   is reported.
+- Arithmetic is not a source (SQLAlchemy column expressions, offsets), so `+` of two variables
+  that are not known strings, such as a base query passed in plus a clause, is missed.
 - Any method named `execute` counts as a database call, so another API with that name and
   formatted text can be reported.
 - SQL files, dbt models and Jinja templates are not read by this rule.

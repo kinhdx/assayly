@@ -5,7 +5,7 @@ import pandas as pd
 import sqlalchemy
 from psycopg import sql
 from psycopg.sql import SQL, Identifier
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 
 def by_fstring(conn: sqlite3.Connection, user_id: str) -> None:
@@ -152,6 +152,18 @@ def bound_parameters_on_built_text(engine, table, day):
     with engine.connect() as conn:
         # ruleid: py-sql-built-from-strings
         conn.execute(stmt)
+
+
+def sqlalchemy_expressions(engine, users, offset, step):
+    with engine.connect() as conn:
+        # ok: py-sql-built-from-strings
+        conn.execute(select(users.c.age + offset))
+        # ok: py-sql-built-from-strings
+        conn.execute(select(users.c.id % step))
+        page = 0
+        page += offset
+        # ok: py-sql-built-from-strings
+        conn.execute(select(users).offset(page))
 
 
 def formatting_not_sent_to_a_database(log, user_id):
