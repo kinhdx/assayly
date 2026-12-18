@@ -54,7 +54,8 @@ class Lifecycle:
     entries: dict[str, Entry]  # lower-case id
     keyed: frozenset[str]  # ids that count only after a model key
     pattern: re.Pattern[str]
-    families: re.Pattern[str]  # any model id, current or not
+    families: re.Pattern[str]  # any id of a known model family, current or not
+    named: re.Pattern[str]  # any id this catalog names
     scope: dict[str, list[str]]
 
     def successor(self, entry: Entry) -> tuple[str | None, str | None]:
@@ -74,7 +75,8 @@ class Lifecycle:
 @cache
 def load_lifecycle() -> Lifecycle:
     text = (files("assayly.packs.ai") / "data" / "models.yaml").read_text(encoding="utf-8")
-    data: dict[str, Any] = yaml.safe_load(text)["lifecycle"]
+    catalog: dict[str, Any] = yaml.safe_load(text)
+    data: dict[str, Any] = catalog["lifecycle"]
     entries: dict[str, Entry] = {}
     for item in data["models"]:
         entry = Entry(
@@ -86,6 +88,12 @@ def load_lifecycle() -> Lifecycle:
         )
         for model_id in item["ids"]:
             entries[str(model_id).lower()] = entry
+    # Every id this file names (priced models, shut-down ones and their successors) also makes a
+    # file one the check applies to, beside the family prefixes.
+    named = {str(m["id"]) for m in catalog["models"]} | set(entries)
+    named |= {e.replacement or "" for e in entries.values()}
+    named |= {e.served_by or "" for e in entries.values()}
+    named.discard("")
     return Lifecycle(
         read=str(data["read"]),
         sources=dict(data["sources"]),
@@ -94,6 +102,7 @@ def load_lifecycle() -> Lifecycle:
         keyed=frozenset(k.lower() for k in data["keyed"]),
         pattern=id_pattern(entries, data["aliases"]["pattern"], data["keyed"]),
         families=family_pattern(data["families"]),
+        named=id_pattern(named, None, data["keyed"]),
         scope=dict(data["scope"]),
     )
 
@@ -145,7 +154,7 @@ class ModelLifecycleCheck(Check):
                 continue
             found = _file_findings(ctx, lifecycle, rel, text)
             # Only a file that names a model, current or not, had something to check.
-            if found or lifecycle.families.search(text):
+            if found or lifecycle.families.search(text) or lifecycle.named.search(text):
                 ctx.note_input(rel)
             findings.extend(found)
         if skipped:

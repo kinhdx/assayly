@@ -94,8 +94,9 @@ lifecycle:
     pattern: "(?:claude-[0-9]|claude-(?:opus|sonnet|haiku)|chatgpt-[0-9]|gpt-[0-9]|gemini-(?:[0-9]|pro|flash)|codex-mini|o[1-9]-)(?:[a-z0-9]|[.-](?=[a-z0-9]))*+(?<=-latest)"
     sources:  # by id prefix; aliases of other providers cite no page
       gemini-: https://aistudio.google.com/docs/models
-  # Model families, current ids included: a file that names none has nothing for this check.
-  families: "(?:claude-[0-9]|claude-(?:opus|sonnet|haiku|instant)|chatgpt-[0-9]|gpt-[0-9]|gemini-(?:[0-9]|pro|flash|embedding)|codex-mini|o[1-9]-|text-embedding-|text-davinci-)"
+  # Model families, current ids included: a file that names none of these and no id listed in
+  # this file has nothing for this check.
+  families: "(?:claude-[0-9]|claude-(?:opus|sonnet|haiku|instant|fable)|chatgpt-[0-9]|gpt-[0-9]|gpt-(?:image|realtime|audio|live|transcribe)|gemini-(?:[0-9]|pro|flash|embedding|omni|nano|robotics|live)|codex-mini|o[1-9]-|text-embedding-|text-davinci-|omni-moderation|lyria-)"
   # Ids that are also service, container or package names: they count only after a model key.
   keyed: [tts-1, tts-1-hd, whisper-1, sora-2, sora-2-pro, dall-e-2, dall-e-3, gpt-image-1,
           gpt-image-2, gpt-realtime, gpt-audio, gpt-live-1, computer-use-preview]

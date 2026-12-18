@@ -100,6 +100,11 @@ def test_the_census_folds_rare_types_into_one_row(tmp_path: Path) -> None:
         ("llm = Gemini('gemini-2.5-flash')\n", True),
         ('model = "o3"\n', True),  # a short id after a model key
         ("model = 'gpt-4-0314'\n", True),  # a shut-down id: a finding, so counted
+        ("model='gpt-image-2.6-sunburst'\n", True),  # families without a version number
+        ("model='gpt-realtime-2.1'\n", True),
+        ("MODEL = 'gemini-omni-1.2-flash'\n", True),
+        ("model: omni-moderation\n", True),  # listed in the catalog, outside any family prefix
+        ("image: tts-1\n", False),  # a keyed id with no model key
         ("STAGE = 'o3'\n", False),  # a short id with no model key
         ("PORT = 8080\nNAME = 'orders'\n", False),
         ("id = 'anthropic.claude-3-haiku-20240307-v1:0'\n", False),  # Bedrock: not this check's
