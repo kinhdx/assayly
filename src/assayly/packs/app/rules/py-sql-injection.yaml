@@ -33,12 +33,27 @@ rules:
           - pattern-not: $T.format()
           - pattern-not: '"..." % "..."'
           - pattern-not: '"..." + "..."'
-          - pattern-not: $SQL.SQL(...).format(...)
+          # psycopg composition quotes identifiers and literals itself.
+          - pattern-not: psycopg.sql.$C(...).format(...)
+          - pattern-not: psycopg2.sql.$C(...).format(...)
+          - pattern-not: psycopg.sql.$C(...) + $B
+          - pattern-not: psycopg2.sql.$C(...) + $B
+          - pattern-not: $A + psycopg.sql.$C(...)
+          - pattern-not: $A + psycopg2.sql.$C(...)
       # `query += value`: the variable takes what is appended; a literal suffix is a constant.
       - patterns:
           - pattern: $A += $B
           - pattern-not: $A += "..."
+          - pattern-not: $A += psycopg.sql.$C(...)
+          - pattern-not: $A += psycopg2.sql.$C(...)
           - focus-metavariable: $A
+    # Values bound as parameters do not change the SQL text.
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.bindparams(..., $K=$V, ...)
+              - pattern: $STMT.bindparams(..., $V, ...)
+          - focus-metavariable: $V
     pattern-sinks:
       - patterns:
           - pattern-either:

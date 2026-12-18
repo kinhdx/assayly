@@ -110,10 +110,11 @@ SQLAlchemy `exec_driver_sql` and `text` (which builds a statement that may never
 `read_sql` / `read_sql_query` (positional or `sql=`). It follows the text through variables in
 the same function (Semgrep taint mode), including queries extended piece by piece.
 
-- Not reported: parameterised queries (values passed apart from the text), constant strings and
-  concatenations of literals (Semgrep folds variables it knows to be constant, so a query extended
-  with fixed placeholders stays clean), `.format()` without arguments, and psycopg's
-  `sql.SQL(...).format(sql.Identifier(...))`.
+- Not reported: constant SQL whose values are passed as parameters (apart from the text, or bound
+  with SQLAlchemy `bindparams`; formatted SQL text is reported even when it also binds values),
+  psycopg `sql` composition imported from `psycopg` or `psycopg2` (`format`, `+`, `+=`), constant
+  strings and concatenations of literals (Semgrep folds variables it knows to be constant, so a
+  query extended with fixed placeholders stays clean), and `.format()` without arguments.
 - Review, not confirmed: an interpolated value may be a module constant (f-strings and `%` of
   constants are still reported), an identifier read from trusted configuration (DDL, `USE`,
   `TRUNCATE` cannot take parameters) or validated elsewhere. Values are not followed across

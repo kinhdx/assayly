@@ -4,6 +4,7 @@ import sqlite3
 import pandas as pd
 import sqlalchemy
 from psycopg import sql
+from psycopg.sql import SQL, Identifier
 from sqlalchemy import text
 
 
@@ -120,9 +121,37 @@ def placeholders_added_piece_by_piece(cur, city, active):
     cur.execute(query, params)
 
 
-def composed_with_psycopg(cur, table):
+def composed_with_psycopg(cur, table, column):
     # ok: py-sql-built-from-strings
     cur.execute(sql.SQL("SELECT * FROM {}").format(sql.Identifier(table)))
+    # ok: py-sql-built-from-strings
+    cur.execute(SQL("SELECT * FROM {}").format(Identifier(table)))
+    # ok: py-sql-built-from-strings
+    cur.execute(sql.SQL("SELECT * FROM ") + sql.Identifier(table))
+    query = sql.SQL("SELECT * FROM orders ORDER BY ")
+    query += sql.Identifier(column)
+    # ok: py-sql-built-from-strings
+    cur.execute(query)
+
+
+def a_builder_that_is_not_psycopg(cur, builder, user):
+    # ruleid: py-sql-built-from-strings
+    cur.execute(builder.SQL("SELECT * FROM users WHERE name = '{}'").format(user))
+
+
+def bound_parameters(engine, first, last):
+    stmt = text("SELECT * FROM people WHERE full_name = :name").bindparams(name=f"{first} {last}")
+    with engine.connect() as conn:
+        # ok: py-sql-built-from-strings
+        conn.execute(stmt)
+
+
+def bound_parameters_on_built_text(engine, table, day):
+    # ruleid: py-sql-built-from-strings
+    stmt = text(f"SELECT * FROM {table} WHERE day = :day").bindparams(day=day)
+    with engine.connect() as conn:
+        # ruleid: py-sql-built-from-strings
+        conn.execute(stmt)
 
 
 def formatting_not_sent_to_a_database(log, user_id):
