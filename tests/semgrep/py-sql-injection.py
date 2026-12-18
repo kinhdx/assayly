@@ -134,9 +134,18 @@ def composed_with_psycopg(cur, table, column):
     cur.execute(query)
 
 
-def a_builder_that_is_not_psycopg(cur, builder, user):
-    # ruleid: py-sql-built-from-strings
-    cur.execute(builder.SQL("SELECT * FROM users WHERE name = '{}'").format(user))
+def psycopg_template_in_a_variable(cur, table):
+    template = sql.SQL("SELECT * FROM {}")
+    # ok: py-sql-built-from-strings
+    cur.execute(template.format(sql.Identifier(table)))
+
+
+def sqlalchemy_core_values(engine, users, first, last):
+    with engine.connect() as conn:
+        # ok: py-sql-built-from-strings
+        conn.execute(users.insert().values(name=f"{first} {last}"))
+        # ok: py-sql-built-from-strings
+        conn.execute(select(users.c.name + " suffix"))
 
 
 def bound_parameters(engine, first, last):
@@ -150,8 +159,7 @@ def bound_parameters_on_built_text(engine, table, day):
     # ruleid: py-sql-built-from-strings
     stmt = text(f"SELECT * FROM {table} WHERE day = :day").bindparams(day=day)
     with engine.connect() as conn:
-        # ruleid: py-sql-built-from-strings
-        conn.execute(stmt)
+        conn.execute(stmt)  # reported once, where the text is built
 
 
 def sqlalchemy_expressions(engine, users, offset, step):

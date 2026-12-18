@@ -10,8 +10,8 @@ versioning: [SemVer](https://semver.org/).
   f-string, `%`, `.format`, `+` or `+=` that reaches a DB-API `execute`/`executemany`/
   `executescript`, SQLAlchemy `text`/`exec_driver_sql` or pandas `read_sql`/`read_sql_query`,
   also through a variable in the same function. Constant SQL with its values passed as parameters
-  (also SQLAlchemy `bindparams`), literal-only text and psycopg `sql` composition are not
-  reported; interpolated constants can be. See
+  (also through SQLAlchemy `bindparams`, `values` or column expressions), literal-only text and
+  psycopg `sql` composition are not reported; interpolated constants can be. See
   `docs/app-semgrep-rules.md`.
 - Release images on GitHub Container Registry: `ghcr.io/kinhdx/assayly:<version>` (slim, also
   `latest`) and `ghcr.io/kinhdx/assayly:<version>-full` (with the pinned analysers, also `full`),
