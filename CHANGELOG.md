@@ -22,8 +22,16 @@ versioning: [SemVer](https://semver.org/).
   `reports_inputs` and `CheckContext.note_input`.
 - `findings.json` schema 0.3.0: `CheckResult.inputs` and `AuditRun.coverage` (additive; reports of
   older runs render as before).
+- The report header gives the measured accuracy of the published demo benchmark (planted defects
+  found, false positives, decoys hit), labelled as measured on the demo, not on the target.
 
 ### Changed
+- The evidence appendix of report.md and report.html groups findings by check, rule, status,
+  severity and title: the first three of each group are shown in full, with every later one that has a proof test,
+  the others on one line each with their message (their evidence stays in findings.json). A
+  hundred hits of one rule take a hundred lines, not six hundred.
+  `findings.json`, SARIF and baselines still hold one finding per location; custom templates can
+  still use `view.appendix`, and the groups are `view.evidence`.
 - `app.gitleaks`: hits of gitleaks' generic rule (`secret/generic-api-key`, a keyword near an
   assignment and an entropy threshold) are now "to review" with the title "Possible hard-coded
   secret", no longer confirmed: on real projects it matches configuration keys and column names

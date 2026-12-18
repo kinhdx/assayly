@@ -53,6 +53,7 @@ ol.fixes > li { margin-bottom: 12px; }
 <dt>Assayly</dt><dd>0.0.0</dd>
 <dt>Network allowed</dt><dd>no</dd>
 <dt>Findings</dt><dd>4 (3 confirmed, 1 to review)</dd>
+<dt>Measured accuracy</dt><dd>On the demo project, with network access, Assayly 0.2.0 found 51 of 51 planted defects, with 0 false positives and 0 decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
 </dl>
 
 <h2 id="scope">Scope and limits</h2>
@@ -199,38 +200,45 @@ apply to.</p>
 </ul>
 
 <h2 id="evidence">Evidence appendix</h2>
-<p class="muted">Code snippets are left out of this report; they are in findings.json.</p>
+<p class="muted">Code snippets are left out of this report; they are in findings.json. Findings of one rule are grouped: the first few are shown in full, the others on one line each (their evidence is in findings.json).</p>
 <section class="finding">
-<h3><code>x/1</code> Title of x-secret</h3>
-<div><span class="sev sev-critical">critical</span> confirmed · rule <code>x-secret</code> · assayly 0.0.0</div>
+<h3><code>x: x-secret</code> Title of x-secret</h3>
+<div><span class="sev sev-critical">critical</span> confirmed · assayly 0.0.0 · OWASP LLM Top 10 2025 LLM01:2025</div>
 <ul>
-<li>Message of x-secret.</li>
+<li><code>x/1</code>: Message of x-secret.
+<ul>
 <li>Evidence: x-secret matched (<code>src/app.py:1</code>)</li>
-<li>Classified as: OWASP LLM Top 10 2025 LLM01:2025</li>
 <li>Proof test: <code>proof-1-x.py</code> (fails before the fix, as it should)</li>
+</ul></li>
 </ul>
 </section>
 <section class="finding">
-<h3><code>x/2</code> Title of x-cors</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · rule <code>x-cors</code> · assayly 0.0.0</div>
+<h3><code>x: x-cors</code> Title of x-cors</h3>
+<div><span class="sev sev-medium">medium</span> confirmed · assayly 0.0.0</div>
 <ul>
-<li>Message of x-cors.</li>
+<li><code>x/2</code>: Message of x-cors.
+<ul>
 <li>Evidence: x-cors matched (<code>api/server.py:2</code>)</li>
+</ul></li>
 </ul>
 </section>
 <section class="finding">
-<h3><code>x/4</code> Title of x-gap</h3>
-<div><span class="sev sev-info">info</span> confirmed · rule <code>x-gap</code> · assayly 0.0.0</div>
+<h3><code>x: x-gap</code> Title of x-gap</h3>
+<div><span class="sev sev-info">info</span> confirmed · assayly 0.0.0</div>
 <ul>
-<li>Message of x-gap.</li>
+<li><code>x/4</code>: Message of x-gap.
+<ul>
 <li>Evidence: x-gap matched (<code>broken.py:4</code>)</li>
+</ul></li>
 </ul>
 </section>
 <section class="finding review">
-<h3><code>x/3</code> Title of eval-missing</h3>
-<div><span class="sev sev-medium">medium</span> to review · rule <code>eval-missing</code> · assayly 0.0.0</div>
+<h3><code>x: eval-missing</code> Title of eval-missing</h3>
+<div><span class="sev sev-medium">medium</span> to review · assayly 0.0.0</div>
 <ul>
-<li>Message of eval-missing.</li>
+<li><code>x/3</code>: Message of eval-missing.
+<ul>
+</ul></li>
 </ul>
 </section>
 </body>

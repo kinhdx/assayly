@@ -60,6 +60,10 @@ ol.fixes > li { margin-bottom: 12px; }
 <dt>Assayly</dt><dd>{{ run.assayly_version }}</dd>
 <dt>Network allowed</dt><dd>{{ "yes" if run.allow_network else "no" }}</dd>
 <dt>Findings</dt><dd>{{ view.report.findings | length }} ({{ view.totals["confirmed"].values() | sum }} confirmed, {{ view.totals["needs_review"].values() | sum }} to review)</dd>
+{% if view.accuracy %}
+{% set acc = view.accuracy %}
+<dt>Measured accuracy</dt><dd>On the demo project, with{{ "" if acc.network else "out" }} network access, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ acc.false_positives }} false positives and {{ acc.decoy_hits }} decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
+{% endif %}
 </dl>
 
 <h2 id="scope">Scope and limits</h2>
@@ -234,23 +238,28 @@ apply to.</p>
 {% endif %}
 
 <h2 id="evidence">Evidence appendix</h2>
-<p class="muted">Code snippets are left out of this report; they are in findings.json.</p>
-{% for finding in view.appendix %}
-<section class="finding{{ " review" if finding.status.value != "confirmed" }}">
-<h3><code>{{ finding.id }}</code> {{ finding.title }}</h3>
-<div><span class="sev sev-{{ finding.severity.value }}">{{ finding.severity.value }}</span> {{ "confirmed" if finding.status.value == "confirmed" else "to review" }} · rule <code>{{ finding.rule_id }}</code> · {{ finding.tool.name }} {{ finding.tool.version }}</div>
+<p class="muted">Code snippets are left out of this report; they are in findings.json. Findings of one rule are grouped: the first few are shown in full, the others on one line each (their evidence is in findings.json).</p>
+{% for group in view.evidence %}
+{% set lead = group.lead %}
+<section class="finding{{ " review" if lead.status.value != "confirmed" }}">
+<h3><code>{{ lead.check_id }}: {{ lead.rule_id }}</code> {{ lead.title }}{{ " (" ~ group.findings | length ~ " findings)" if group.findings | length > 1 }}</h3>
+<div><span class="sev sev-{{ lead.severity.value }}">{{ lead.severity.value }}</span> {{ "confirmed" if lead.status.value == "confirmed" else "to review" }} · {{ lead.tool.name }} {{ lead.tool.version }}{% if group.classifications %} · {% for c in group.classifications %}{{ c.taxonomy }} {{ c.taxonomy_version }} {{ c.id }}{{ ", " if not loop.last }}{% endfor %}{% endif %}</div>
 <ul>
-<li>{{ finding.message }}</li>
+{% for finding in group.detailed %}
+<li><code>{{ finding.id }}</code>: {{ finding.message }}
+<ul>
 {% for evidence in finding.evidence %}
 <li>Evidence: {{ evidence.description }}{% if evidence.location %} (<code>{{ evidence.location.path }}{{ ":" ~ evidence.location.start_line if evidence.location.start_line }}</code>){% endif %}</li>
 {% endfor %}
-{% if finding.classifications %}
-<li>Classified as: {% for c in finding.classifications %}{{ c.taxonomy }} {{ c.taxonomy_version }} {{ c.id }}{{ ", " if not loop.last }}{% endfor %}</li>
-{% endif %}
 {% if finding.id in view.proofs %}
 {% set proof = view.proofs[finding.id] %}
 <li>Proof test: <code>{{ proof.path }}</code> ({{ {True: "fails before the fix, as it should", False: "passes on the audited target, so it proves nothing", None: "could not be run"}[proof.fails_before_fix] }})</li>
 {% endif %}
+</ul></li>
+{% endfor %}
+{% for id, at, message in group.brief %}
+<li><code>{{ id }}</code>{% if at %} (<code>{{ at }}</code>){% endif %}: {{ message }}</li>
+{% endfor %}
 </ul>
 </section>
 {% endfor %}

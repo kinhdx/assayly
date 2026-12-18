@@ -24,6 +24,7 @@ from assayly.config import RunConfig
 from assayly.models import CheckOutcome, FindingStatus, Report, Severity
 from assayly.orchestrator import run_audit
 from assayly.proofs.run import Verdict, verify_run
+from assayly.reporting.view import load_accuracy
 from assayly.runner import LocalRunner
 from assayly.storage import LocalStorage
 from conftest import needs_tool
@@ -183,10 +184,45 @@ def test_the_benchmark_passes_offline_and_writes_its_results(
     assert summary["found"] == summary["expectations"] > 0
     assert summary["proofs_fixed"] == summary["proofs_expected"] > 0
     assert result["below_thresholds"] == []
+    # The accuracy every report shows still holds for the checks this run could use.
+    accuracy = load_accuracy()
+    assert (summary["false_positives"], summary["decoy_hits"]) == (
+        accuracy.false_positives,
+        accuracy.decoy_hits,
+    )
+    assert (summary["found"] == summary["expectations"]) is (
+        accuracy.found == accuracy.expectations
+    )
     for name in ("benchmark.md", "findings.json", "report.md", "report.html"):
         assert (tmp_path / name).is_file()
     proofs = json.loads((tmp_path / "findings.json").read_text(encoding="utf-8"))["proof_tests"]
     assert proofs and all((tmp_path / p["path"]).is_file() for p in proofs)
+
+
+def test_the_accuracy_in_reports_is_the_published_benchmark() -> None:
+    import json
+
+    published = json.loads(
+        (Path(__file__).parents[1] / "docs" / "demo" / "benchmark.json").read_text(encoding="utf-8")
+    )
+    summary = published["summary"]
+    accuracy = load_accuracy()
+    assert (accuracy.assayly, accuracy.run_id, accuracy.network) == (
+        published["assayly"],
+        published["run_id"],
+        published["network"],
+    )
+    assert (
+        accuracy.expectations,
+        accuracy.found,
+        accuracy.false_positives,
+        accuracy.decoy_hits,
+    ) == (
+        summary["expectations"],
+        summary["found"],
+        summary["false_positives"],
+        summary["decoy_hits"],
+    )
 
 
 def test_the_benchmark_names_each_threshold_it_misses() -> None:

@@ -14,6 +14,10 @@
 | Assayly | {{ run.assayly_version }} |
 | Network allowed | {{ "yes" if run.allow_network else "no" }} |
 | Findings | {{ view.report.findings | length }} ({{ view.totals["confirmed"].values() | sum }} confirmed, {{ view.totals["needs_review"].values() | sum }} to review) |
+{% if view.accuracy %}
+{% set acc = view.accuracy %}
+| Measured accuracy | On the demo project, with{{ "" if acc.network else "out" }} network access, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ acc.false_positives }} false positives and {{ acc.decoy_hits }} decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
+{% endif %}
 
 ## Scope and limits
 
@@ -185,23 +189,31 @@ Parts of the target these checks could not analyse; findings there may be missin
 {% endif %}
 ## Evidence appendix
 
-Code snippets are left out of this report; they are in findings.json.
-{% for finding in view.appendix %}
+Code snippets are left out of this report; they are in findings.json. Findings of one rule are
+grouped: the first few are shown in full, the others on one line each (their evidence is in
+findings.json).
+{% for group in view.evidence %}
+{% set lead = group.lead %}
 
-### {{ finding.id }}: {{ finding.title }}
+### {{ lead.check_id }}: {{ lead.rule_id }}: {{ lead.title }}{{ " (" ~ group.findings | length ~ " findings)" if group.findings | length > 1 }}
 
-- Status: {{ "confirmed" if finding.status.value == "confirmed" else "to review" }}; severity {{ finding.severity.value }}; rule {{ finding.rule_id }}; tool {{ finding.tool.name }} {{ finding.tool.version }}
-- Message: {{ finding.message }}
-{% for evidence in finding.evidence %}
-- Evidence: {{ evidence.description }}{{ " (" ~ evidence.location.path ~ (":" ~ evidence.location.start_line if evidence.location.start_line else "") ~ ")" if evidence.location }}
-{% endfor %}
-{% if finding.classifications %}
-- Classified as: {% for c in finding.classifications %}{{ c.taxonomy }} {{ c.taxonomy_version }} {{ c.id }}{{ ", " if not loop.last }}{% endfor +%}
+- Status: {{ "confirmed" if lead.status.value == "confirmed" else "to review" }}; severity {{ lead.severity.value }}; tool {{ lead.tool.name }} {{ lead.tool.version }}
+{% if group.classifications %}
+- Classified as: {% for c in group.classifications %}{{ c.taxonomy }} {{ c.taxonomy_version }} {{ c.id }}{{ ", " if not loop.last }}{% endfor +%}
 {% endif %}
+{% for finding in group.detailed %}
+- {{ finding.id }}: {{ finding.message }}
+{% for evidence in finding.evidence %}
+  - Evidence: {{ evidence.description }}{{ " (" ~ evidence.location.path ~ (":" ~ evidence.location.start_line if evidence.location.start_line else "") ~ ")" if evidence.location }}
+{% endfor %}
 {% if finding.id in view.proofs %}
 {% set proof = view.proofs[finding.id] %}
-- Proof test: {{ proof.path }} ({{ {True: "fails before the fix, as it should", False: "passes on the audited target, so it proves nothing", None: "could not be run"}[proof.fails_before_fix] }})
+  - Proof test: {{ proof.path }} ({{ {True: "fails before the fix, as it should", False: "passes on the audited target, so it proves nothing", None: "could not be run"}[proof.fails_before_fix] }})
 {% endif %}
+{% endfor %}
+{% for id, at, message in group.brief %}
+- {{ id }}{{ " (" ~ at ~ ")" if at }}: {{ message }}
+{% endfor %}
 {% endfor %}
 {% if view.appendix_omitted %}
 

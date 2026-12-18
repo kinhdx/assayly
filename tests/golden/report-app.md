@@ -9,6 +9,7 @@
 | Assayly | 0.0.0 |
 | Network allowed | no |
 | Findings | 4 (3 confirmed, 1 to review) |
+| Measured accuracy | On the demo project, with network access, Assayly 0.2.0 found 51 of 51 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
 
 ## Scope and limits
 
@@ -114,29 +115,31 @@ Parts of the target these checks could not analyse; findings there may be missin
 
 ## Evidence appendix
 
-Code snippets are left out of this report; they are in findings.json.
+Code snippets are left out of this report; they are in findings.json. Findings of one rule are
+grouped: the first few are shown in full, the others on one line each (their evidence is in
+findings.json).
 
-### x/1: Title of x-secret
+### x: x-secret: Title of x-secret
 
-- Status: confirmed; severity critical; rule x-secret; tool assayly 0.0.0
-- Message: Message of x-secret.
-- Evidence: x-secret matched (src/app.py:1)
+- Status: confirmed; severity critical; tool assayly 0.0.0
 - Classified as: OWASP LLM Top 10 2025 LLM01:2025
-- Proof test: proof-1-x.py (fails before the fix, as it should)
+- x/1: Message of x-secret.
+  - Evidence: x-secret matched (src/app.py:1)
+  - Proof test: proof-1-x.py (fails before the fix, as it should)
 
-### x/2: Title of x-cors
+### x: x-cors: Title of x-cors
 
-- Status: confirmed; severity medium; rule x-cors; tool assayly 0.0.0
-- Message: Message of x-cors.
-- Evidence: x-cors matched (api/server.py:2)
+- Status: confirmed; severity medium; tool assayly 0.0.0
+- x/2: Message of x-cors.
+  - Evidence: x-cors matched (api/server.py:2)
 
-### x/4: Title of x-gap
+### x: x-gap: Title of x-gap
 
-- Status: confirmed; severity info; rule x-gap; tool assayly 0.0.0
-- Message: Message of x-gap.
-- Evidence: x-gap matched (broken.py:4)
+- Status: confirmed; severity info; tool assayly 0.0.0
+- x/4: Message of x-gap.
+  - Evidence: x-gap matched (broken.py:4)
 
-### x/3: Title of eval-missing
+### x: eval-missing: Title of eval-missing
 
-- Status: to review; severity medium; rule eval-missing; tool assayly 0.0.0
-- Message: Message of eval-missing.
+- Status: to review; severity medium; tool assayly 0.0.0
+- x/3: Message of eval-missing.
