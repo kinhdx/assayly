@@ -30,6 +30,9 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t assayly:ci .
@@ -57,14 +60,15 @@ jobs:
           jq -e '[.run.checks[] | select(.outcome == "skipped" and .check_id != "ai.promptfoo")] | length == 0' "$findings"
           jq -e '[.run.checks[] | select(.check_id | IN("app.gitleaks", "app.semgrep", "app.osv")) | .outcome] | all(. == "failed")' "$findings"
       # The composite action of this repository, on the demo, with the image built above.
-      # Code scanning is not enabled for this repository, so the SARIF goes to the artifact only.
+      # Pushes to main upload the SARIF to code scanning; pull requests keep it in the artifact,
+      # since a pull request from a fork gets a read-only token.
       - name: Run the Assayly action on the demo
         id: action
         uses: ./
         with:
           path: demo/app
           image: assayly:full
-          upload-sarif: "false"
+          upload-sarif: ${{ github.event_name == 'push' }}
           artifact-name: assayly-action-demo
       # A second audit in the same job must get its own reports.
       - name: Run the Assayly action on part of the demo
