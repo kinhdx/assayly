@@ -129,18 +129,39 @@ class GitleaksCheck(Check):
     @staticmethod
     def _finding(ctx: CheckContext, leak: dict[str, Any], tool: ToolInfo, names: _Names) -> Finding:
         rule = str(leak.get("RuleID") or "unknown")
-        where = location(ctx.target, str(leak.get("File") or ""), leak.get("StartLine"))
+        where = location(
+            ctx.target, str(leak.get("File") or ""), leak.get("StartLine"), leak.get("EndLine")
+        )
         if where is None:
             raise ToolError(f"gitleaks reported a path outside the target: {leak.get('File')!r}")
         # Only the rule, the position and the name the value is assigned to are kept: Match and
         # Secret are never copied, even redacted. The name tells two secrets in one file apart.
         name = names.of(leak, where)
-        evidence = ctx.evidence(
+        matched = (
             f"gitleaks rule {rule!r} matched"
             + (f" {name}" if name else "")
-            + f" at {where.path}:{where.start_line} (value redacted)",
-            location=where,
+            + f" at {where.path}:{where.start_line} (value redacted)"
         )
+        if rule in _GENERIC_RULES:
+            # A keyword near an operator and any high-entropy word: configuration keys, column
+            # names and hashes match as often as credentials, so a person has to look.
+            return ctx.finding(
+                rule_id=f"secret/{rule}",
+                title="Possible hard-coded secret",
+                message=(
+                    f"{matched}. The generic rule matches any high-entropy word assigned to a "
+                    "name containing key, token, secret or similar: confirm it is a credential."
+                ),
+                severity=Severity.HIGH,
+                tool=tool,
+                locations=[where],
+                classifications=[cwe(798)],
+                remediation=(
+                    "If the value is a credential: revoke and rotate it, load it from the "
+                    "environment or a secret manager, and remove it from the repository history."
+                ),
+            )
+        evidence = ctx.evidence(matched, location=where)
         return ctx.finding(
             rule_id=f"secret/{rule}",
             title="Hard-coded secret",
@@ -155,6 +176,10 @@ class GitleaksCheck(Check):
                 "manager, and remove it from the repository history."
             ),
         )
+
+
+# gitleaks rules that match on a keyword and entropy rather than a provider's token format.
+_GENERIC_RULES = frozenset({"generic-api-key"})
 
 
 def _parse_fingerprint(entry: str) -> tuple[str | None, str | None, int | None]:

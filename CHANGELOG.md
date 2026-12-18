@@ -11,6 +11,13 @@ versioning: [SemVer](https://semver.org/).
   published by `.github/workflows/release.yml` for each release tag. `docs/ci.md` and the action's
   `image` input point to them.
 
+### Changed
+- `app.gitleaks`: hits of gitleaks' generic rule (`secret/generic-api-key`, a keyword near an
+  assignment and an entropy threshold) are now "to review" with the title "Possible hard-coded
+  secret", no longer confirmed: on real projects it matches configuration keys and column names
+  as often as credentials. Provider-specific rules stay confirmed. Locations keep the match's last
+  line when it spans several.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
