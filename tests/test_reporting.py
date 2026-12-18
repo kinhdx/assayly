@@ -303,10 +303,10 @@ def test_report_says_nothing_to_check_and_lists_files_by_type() -> None:
     coverage = Coverage(
         files=12,
         file_types=[
-            FileTypeCount(type=".sql", files=9, analysed=0),
-            FileTypeCount(type=".py", files=3, analysed=3),
+            FileTypeCount(type=".sql", files=9, read=0),
+            FileTypeCount(type=".py", files=3, read=3, read_by=["app.semgrep", "z.check"]),
         ],
-        read_every_file=["app.gitleaks"],
+        read_all_types=["app.gitleaks"],
     )
     report = _report([_ran("x", 0)], [])
     report = report.model_copy(update={"run": report.run.model_copy(update={"coverage": coverage})})
@@ -314,11 +314,12 @@ def test_report_says_nothing_to_check_and_lists_files_by_type() -> None:
         text = _render(report, reporter)
         assert "nothing to check (x found no file to check)" in text  # risk register
         assert "nothing to check: x found no file to check" in text  # scorecard
-        assert ".sql" in text and "scanned by app.gitleaks" in text
+        assert ".sql" in text and "scanned by app.gitleaks, each with its" in text
+        assert "app.semgrep, z.check" in text
     md = _render(report)
     assert "| x | nothing to check | 0 | 0 | 0 |" in md
     assert "| Security | n/a | 0 | 0 |" in md
-    assert "| .sql | 9 | 0 |" in md
+    assert "| .sql | 9 | 0 |  |" in md
 
 
 def test_a_run_from_an_older_assayly_renders_as_before() -> None:

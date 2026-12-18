@@ -625,12 +625,12 @@
           "title": "Files",
           "type": "integer"
         },
-        "read_every_file": {
-          "description": "Checks that ran and read every file, such as a secrets scan.",
+        "read_all_types": {
+          "description": "Checks that ran and read files of any type, with their own exclusions (a secrets scan, say); they say nothing of what a file holds beyond what they look for.",
           "items": {
             "type": "string"
           },
-          "title": "Read Every File",
+          "title": "Read All Types",
           "type": "array"
         }
       },
@@ -702,18 +702,26 @@
     },
     "FileTypeCount": {
       "additionalProperties": false,
-      "description": "Files of one type in the target, and how many of them a check analysed.",
+      "description": "Files of one type in the target, and which checks read them.",
       "properties": {
-        "analysed": {
-          "description": "Files of this type read by at least one check that selects the files it applies to; checks that read every file are listed in ``Coverage.read_every_file``.",
-          "minimum": 0,
-          "title": "Analysed",
-          "type": "integer"
-        },
         "files": {
           "minimum": 0,
           "title": "Files",
           "type": "integer"
+        },
+        "read": {
+          "description": "Files of this type that at least one check found it applies to; checks that read files of any type are listed in ``Coverage.read_all_types`` instead.",
+          "minimum": 0,
+          "title": "Read",
+          "type": "integer"
+        },
+        "read_by": {
+          "description": "Checks that read at least one file of this type.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Read By",
+          "type": "array"
         },
         "type": {
           "description": "Lower-case suffix such as '.sql', or the file name if none.",
@@ -724,7 +732,7 @@
       "required": [
         "type",
         "files",
-        "analysed"
+        "read"
       ],
       "title": "FileTypeCount",
       "type": "object"

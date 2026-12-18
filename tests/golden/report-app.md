@@ -39,7 +39,7 @@ A score is capped by the worst confirmed finding in the dimension:
 critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
 Findings to review cap it at 4. 5/5 means no
 issue was found by the checks that ran; it does not mean that none exists. n/a means those checks
-found nothing of that kind in the target to check.
+found no file they apply to.
 
 ## Top fixes
 

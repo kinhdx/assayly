@@ -55,7 +55,7 @@ def test_a_check_counts_the_file_it_applies_to(
     assert result.inputs is not None and result.inputs >= 1, result
     assert report.run.coverage is not None
     [row] = [t for t in report.run.coverage.file_types if t.type == file_type(rel)]
-    assert row.analysed == 1
+    assert (row.read, row.read_by) == (1, [check.id])
 
 
 @pytest.mark.parametrize("check", [a[0] for a in APPLIES], ids=[a[0].__name__ for a in APPLIES])
@@ -79,9 +79,13 @@ def test_the_census_folds_rare_types_into_one_row(tmp_path: Path) -> None:
         (tmp_path / f"f{i}.t{i}").write_text("x\n", encoding="utf-8")
     (tmp_path / "a.sql").write_text("x\n", encoding="utf-8")
     (tmp_path / "b.sql").write_text("x\n", encoding="utf-8")
-    coverage = census(tmp_path, {"a.sql"}, ["app.gitleaks"])
+    last = f"f{MAX_TYPES + 4}.t{MAX_TYPES + 4}"
+    coverage = census(tmp_path, {"x.a": {"a.sql"}, "x.b": {last}}, ["app.gitleaks"])
     assert coverage.files == MAX_TYPES + 7
-    assert (coverage.file_types[0].type, coverage.file_types[0].analysed) == (".sql", 1)
+    first = coverage.file_types[0]
+    assert (first.type, first.read, first.read_by) == (".sql", 1, ["x.a"])
     assert len(coverage.file_types) == MAX_TYPES + 1
-    assert coverage.file_types[-1].type == OTHER_TYPES
+    other = coverage.file_types[-1]
+    assert (other.type, other.read, other.read_by) == (OTHER_TYPES, 1, ["x.b"])
     assert sum(t.files for t in coverage.file_types) == coverage.files
+    assert coverage.read_all_types == ["app.gitleaks"]

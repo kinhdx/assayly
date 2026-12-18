@@ -15,9 +15,10 @@ versioning: [SemVer](https://semver.org/).
   and a scorecard dimension where every check that ran had nothing to check shows "n/a" instead
   of a full score (the risk register says the same per item). The check table also gives each
   check's confirmed and to-review counts, and a new table lists the target's files by type with
-  how many a check analysed, so file types no check reads (SQL, say) are visible. Checks that read
-  every file, such as the secrets scan, are named separately. `app.osv` and `ai.promptfoo` do not
-  report inputs. Plugin checks opt in with `reports_inputs` and `CheckContext.note_input`.
+  how many a check read and which checks, so file types no check reads (SQL, say) are visible.
+  Checks that scan files of any type, such as the secrets scan, are named separately and record no
+  count. `app.osv` and `ai.promptfoo` do not report inputs. Plugin checks opt in with
+  `reports_inputs` and `CheckContext.note_input`.
 - `findings.json` schema 0.3.0: `CheckResult.inputs` and `AuditRun.coverage` (additive; reports of
   older runs render as before).
 

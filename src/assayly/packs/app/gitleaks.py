@@ -33,7 +33,8 @@ class GitleaksCheck(Check):
         "config, ignore file and gitleaks:allow comments are ignored, and secrets are redacted."
     )
     required_tools: ClassVar[tuple[str, ...]] = ("gitleaks",)
-    reads_every_file: ClassVar[bool] = True
+    # gitleaks' default config skips some paths (images, lockfiles and the like), so no count.
+    reads_all_types: ClassVar[bool] = True
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         with data_file("gitleaks.toml") as config:

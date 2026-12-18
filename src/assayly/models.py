@@ -368,14 +368,17 @@ class CheckResult(_Model):
 
 
 class FileTypeCount(_Model):
-    """Files of one type in the target, and how many of them a check analysed."""
+    """Files of one type in the target, and which checks read them."""
 
     type: str = Field(description="Lower-case suffix such as '.sql', or the file name if none.")
     files: int = Field(ge=0)
-    analysed: int = Field(
+    read: int = Field(
         ge=0,
-        description="Files of this type read by at least one check that selects the files it "
-        "applies to; checks that read every file are listed in ``Coverage.read_every_file``.",
+        description="Files of this type that at least one check found it applies to; checks "
+        "that read files of any type are listed in ``Coverage.read_all_types`` instead.",
+    )
+    read_by: list[str] = Field(
+        default_factory=list, description="Checks that read at least one file of this type."
     )
 
 
@@ -384,9 +387,10 @@ class Coverage(_Model):
 
     files: int = Field(ge=0, description="Files in the target, outside vendored directories.")
     file_types: list[FileTypeCount] = Field(default_factory=list, description="Most files first.")
-    read_every_file: list[str] = Field(
+    read_all_types: list[str] = Field(
         default_factory=list,
-        description="Checks that ran and read every file, such as a secrets scan.",
+        description="Checks that ran and read files of any type, with their own exclusions "
+        "(a secrets scan, say); they say nothing of what a file holds beyond what they look for.",
     )
 
 

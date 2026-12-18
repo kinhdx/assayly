@@ -162,8 +162,9 @@ class Check(ABC):
     """Taxonomy items this check looks for, so a report can tell "no finding" from "not looked"."""
     reports_inputs: ClassVar[bool] = False
     """The check calls :meth:`CheckContext.note_input` for every file it applies to."""
-    reads_every_file: ClassVar[bool] = False
-    """The check reads every file of the target whatever its type (a secrets scan, say)."""
+    reads_all_types: ClassVar[bool] = False
+    """The check reads files of any type, with exclusions of its own (a secrets scan, say), and
+    records no count: reports name it apart from the checks that select files by kind."""
 
     @abstractmethod
     def run(self, ctx: CheckContext) -> list[Finding]: ...
@@ -206,7 +207,7 @@ def check_attribute_problem(check: Check) -> str | None:
     tools = getattr(check, "required_tools", None)
     if not isinstance(tools, tuple) or not all(isinstance(t, str) for t in tools):
         return f"check {check_id!r}: required_tools must be a tuple of str"
-    for flag in ("needs_network", "reports_inputs", "reads_every_file"):
+    for flag in ("needs_network", "reports_inputs", "reads_all_types"):
         if not isinstance(getattr(check, flag, None), bool):
             return f"check {check_id!r}: {flag} must be a bool"
     rules = getattr(check, "report_rules", ())

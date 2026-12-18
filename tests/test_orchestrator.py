@@ -258,7 +258,7 @@ class _ReadsNothing(_ReadsText):
 class _ReadsAll(_ReadsNothing):
     id = "test.reads-all"
     reports_inputs = False
-    reads_every_file = True
+    reads_all_types = True
 
 
 class _Silent(_ReadsNothing):
@@ -286,14 +286,14 @@ def test_runs_record_what_each_check_read_and_the_files_by_type(
     assert results == {
         "test.reads-text": 3,  # rglob also finds the vendored file: what the check says counts
         "test.reads-nothing": 0,
-        "test.reads-all": 4,  # every file of the target, outside vendored folders
+        "test.reads-all": None,  # reads any type with its own exclusions: no count
         "test.silent": None,
     }
     coverage = outcome.report.run.coverage
-    assert coverage is not None and coverage.files == 4
-    types = {t.type: (t.files, t.analysed) for t in coverage.file_types}
-    assert types == {".sql": (2, 0), ".txt": (2, 2)}
-    assert coverage.read_every_file == ["test.reads-all"]
+    assert coverage is not None and coverage.files == 4  # outside vendored folders
+    types = {t.type: (t.files, t.read, t.read_by) for t in coverage.file_types}
+    assert types == {".sql": (2, 0, []), ".txt": (2, 2, ["test.reads-text"])}
+    assert coverage.read_all_types == ["test.reads-all"]
 
 
 def test_an_invalid_report_profile_stops_the_run_before_any_check(

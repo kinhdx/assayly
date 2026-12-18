@@ -1,9 +1,9 @@
-"""What the checks of a run read: the target's files by type, and how many of each were analysed."""
+"""What the checks of a run read: the target's files by type, and which checks read each type."""
 
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Iterable, Set
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Set
 from pathlib import Path
 
 from assayly.models import Coverage, FileTypeCount
@@ -22,31 +22,40 @@ def file_type(rel: str) -> str:
     return suffix if suffix else name
 
 
-def census(target: Path, analysed: Set[str], read_every_file: Iterable[str]) -> Coverage:
-    """Count the target's files by type; ``analysed`` holds the target-relative paths read by
-    checks that select their files, ``read_every_file`` the checks that read them all."""
+def census(
+    target: Path, read: Mapping[str, Set[str]], read_all_types: Iterable[str] = ()
+) -> Coverage:
+    """Count the target's files by type. ``read`` maps each check that selects its files to the
+    target-relative paths it applied to; ``read_all_types`` names the checks that read any file."""
+    readers: dict[str, set[str]] = defaultdict(set)  # path -> checks
+    for check_id, paths in read.items():
+        for rel in paths:
+            readers[rel].add(check_id)
     files: Counter[str] = Counter()
     seen: Counter[str] = Counter()
+    by: dict[str, set[str]] = defaultdict(set)
     for path in iter_files(target):
         rel = path.relative_to(target).as_posix()
         kind = file_type(rel)
         files[kind] += 1
-        if rel in analysed:
+        if rel in readers:
             seen[kind] += 1
+            by[kind] |= readers[rel]
     ranked = sorted(files.items(), key=lambda kv: (-kv[1], kv[0]))
     types = [
-        FileTypeCount(type=kind, files=count, analysed=seen[kind])
+        FileTypeCount(type=kind, files=count, read=seen[kind], read_by=sorted(by[kind]))
         for kind, count in ranked[:MAX_TYPES]
     ]
-    rest = ranked[MAX_TYPES:]
+    rest = [kind for kind, _ in ranked[MAX_TYPES:]]
     if rest:  # many names without a suffix must not grow findings.json without bound
         types.append(
             FileTypeCount(
                 type=OTHER_TYPES,
-                files=sum(count for _, count in rest),
-                analysed=sum(seen[kind] for kind, _ in rest),
+                files=sum(files[kind] for kind in rest),
+                read=sum(seen[kind] for kind in rest),
+                read_by=sorted(set().union(*(by[kind] for kind in rest))),
             )
         )
     return Coverage(
-        files=sum(files.values()), file_types=types, read_every_file=sorted(read_every_file)
+        files=sum(files.values()), file_types=types, read_all_types=sorted(read_all_types)
     )

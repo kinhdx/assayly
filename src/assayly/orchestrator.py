@@ -98,22 +98,19 @@ def run_audit(
     findings: list[Finding] = []
     inventories: list[Inventory] = []
     proofs: list[ProofSpec] = []
-    analysed: set[str] = set()
+    read: dict[str, set[str]] = {}
     for check in selected:
-        result, produced, listed, proved, read = _run_check(
+        result, produced, listed, proved, applied = _run_check(
             check, config, runner, run_id, {f.id for f in findings}
         )
         results.append(result)
         findings.extend(produced)
         inventories.extend(listed)
         proofs.extend(proved)
-        analysed |= read
-    every_file = {c.id for c, r in zip(selected, results, strict=True) if _reads_all(c, r)}
-    coverage = census(config.target, analysed, every_file)
-    results = [
-        r.model_copy(update={"inputs": coverage.files}) if r.check_id in every_file else r
-        for r in results
-    ]
+        if applied:
+            read[check.id] = applied
+    all_types = [c.id for c, r in zip(selected, results, strict=True) if _reads_all(c, r)]
+    coverage = census(config.target, read, all_types)
     severity = {f.id: f.severity for f in findings}
     proofs.sort(key=lambda spec: _SEVERITY_RANK.index(severity[spec.finding_id]))
     proof_tests, proof_artifacts = _proof_tests(config, runner, storage, run_id, proofs, run_notes)
@@ -242,7 +239,7 @@ def _run_check(
 
 def _reads_all(check: Check, result: CheckResult) -> bool:
     ran = result.outcome in (CheckOutcome.PASSED, CheckOutcome.FAILED)
-    return ran and check.reads_every_file
+    return ran and check.reads_all_types
 
 
 def _validate_proofs(proofs: list[ProofSpec], findings: list[Finding]) -> list[ProofSpec]:

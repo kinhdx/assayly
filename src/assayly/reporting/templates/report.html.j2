@@ -88,22 +88,23 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 {% endif %}
 {% if run.coverage %}
 <p>Files in the target by type ({{ run.coverage.files }} files; installed and generated folders such
-as .venv are left out). "Analysed" counts the files read by a check that applies to that type of
-file.</p>
+as .venv are left out). "Read" counts the files a check found it applies to; a check may look for
+one narrow thing in them (model ids, say), so read is not the same as reviewed.</p>
 <div class="table-wrap"><table>
-<thead><tr><th>Type</th><th>Files</th><th>Analysed</th></tr></thead>
+<thead><tr><th>Type</th><th>Files</th><th>Read</th><th>Read by</th></tr></thead>
 <tbody>
 {% for t in view.file_types %}
-<tr><td><code>{{ t.type }}</code></td><td>{{ t.files }}</td><td{{ raw(' class="muted"') if t.analysed == 0 }}>{{ t.analysed }}</td></tr>
+<tr><td><code>{{ t.type }}</code></td><td>{{ t.files }}</td><td{{ raw(' class="muted"') if t.read == 0 }}>{{ t.read }}</td><td>{{ t.read_by | join(", ") }}</td></tr>
 {% else %}
-<tr><td colspan="3" class="muted">No files.</td></tr>
+<tr><td colspan="4" class="muted">No files.</td></tr>
 {% endfor %}
 {% if view.file_types_omitted %}
-<tr><td colspan="3" class="muted">{{ view.file_types_omitted }} more types</td></tr>
+<tr><td colspan="4" class="muted">{{ view.file_types_omitted }} more types</td></tr>
 {% endif %}
 </tbody></table></div>
-{% if run.coverage.read_every_file %}
-<p>Every file, whatever its type, was also scanned by {{ run.coverage.read_every_file | join(", ") }}.</p>
+{% if run.coverage.read_all_types %}
+<p>Files of any type were also scanned by {{ run.coverage.read_all_types | join(", ") }}, each with its
+own exclusions, for the one kind of problem it looks for.</p>
 {% endif %}
 {% endif %}
 {% if view.undescribed_checks %}
@@ -137,8 +138,8 @@ that describes no rules), so their findings are scored only where the report pro
 {% for severity, cap in scoring.caps.items() | sort(attribute="0.rank", reverse=True) %}{{ severity.value }} {{ cap }}{{ ", " if not loop.last }}{% endfor %}
 {%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
 Findings to review cap it at {{ scoring.review_cap }}. {{ scoring.max_score }}/{{ scoring.max_score }} means no issue was found by the
-checks that ran; it does not mean that none exists. n/a means those checks found nothing of that
-kind in the target to check.</p>
+checks that ran; it does not mean that none exists. n/a means those checks found no file they
+apply to.</p>
 {% set adjusted = view.scorecard | selectattr("override") | list %}
 {% if adjusted %}
 <h3>Assessor adjustments</h3>

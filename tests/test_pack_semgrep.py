@@ -297,7 +297,9 @@ def test_files_semgrep_scanned_are_the_check_inputs(
 
     assert report.run.checks[0].inputs == 2  # a path outside the target is not counted
     assert report.run.coverage is not None
-    assert [(t.type, t.analysed) for t in report.run.coverage.file_types] == [(".txt", 2)]
+    assert [(t.type, t.read, t.read_by) for t in report.run.coverage.file_types] == [
+        (".txt", 2, ["app.semgrep"])
+    ]
 
 
 def _shipped_rules() -> list[tuple[str, dict[str, Any]]]:
