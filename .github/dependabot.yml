@@ -1,0 +1,19 @@
+# The demo project ships known-vulnerable dependencies on purpose (they are the defects the audit
+# must find), so Dependabot leaves them alone: no version updates and, through `ignore`, no
+# security update pull requests either. Every other manifest keeps the repository defaults.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directories: ["/demo/app", "/demo/fixed"]
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: npm
+    directories: ["/demo/app", "/demo/fixed"]
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
