@@ -98,6 +98,18 @@ def test_all_published_packages_pass(online: RunConfig, clock: Iterator[datetime
 
     assert report.findings == []
     assert report.run.checks[0].outcome is CheckOutcome.PASSED
+    # Each declaration file counts once as a file the check applies to.
+    assert report.run.checks[0].inputs == 2
+
+
+def test_no_dependency_file_means_nothing_to_check(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _package_json(online.target)  # no dependency to look up
+
+    report = _run(online, clock, FakeHttp())
+
+    assert (report.run.checks[0].inputs, report.run.checks[0].finding_count) == (0, 0)
 
 
 @pytest.mark.parametrize(

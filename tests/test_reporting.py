@@ -39,6 +39,7 @@ from assayly.reporting import (
     load_overrides,
     load_profile,
 )
+from assayly.reporting.overrides import ScoreOverride
 from assayly.reporting.render import md_escape
 from assayly.taxonomies import AGENTIC_TOP10, LLM_TOP10, asi, llm
 
@@ -238,6 +239,9 @@ def test_check_attribute_problem_rejects_bad_rules_and_covers() -> None:
     Bad.report_rules = ()
     Bad.report_covers = [llm(1)]  # type: ignore[assignment]
     assert "report_covers" in (check_attribute_problem(Bad()) or "")
+    Bad.report_covers = ()
+    Bad.reports_inputs = Bad.reads_all_types = True
+    assert "not both" in (check_attribute_problem(Bad()) or "")
 
 
 # Scoring
@@ -320,6 +324,23 @@ def test_report_says_nothing_to_check_and_lists_files_by_type() -> None:
     assert "| x | nothing to check | 0 | 0 | 0 |" in md
     assert "| Security | n/a | 0 | 0 |" in md
     assert "| .sql | 9 | 0 |  |" in md
+
+
+def test_an_override_of_a_dimension_with_nothing_to_check_names_it_n_a() -> None:
+    overrides = Overrides(scores={"security": ScoreOverride(score=3, reason="Manual review.")})
+    report = _report([_ran("x", 0)], [])
+    for reporter in (MarkdownReporter(overrides=overrides), HtmlReporter(overrides=overrides)):
+        text = _render(report, reporter)
+        assert "computed n/a" in text and "instead of n/a" in text
+        assert "computed 5/5" not in text and "instead of 5/5" not in text
+
+
+def test_the_register_names_a_check_that_did_not_run_next_to_one_with_nothing_to_check() -> None:
+    report = _report([_ran("x", 0), _check("y", CheckOutcome.SKIPPED, [SEC], covers=[llm(1)])], [])
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        assert "nothing to check (x found no file to check; y did not run)" in _render(
+            report, reporter
+        )
 
 
 def test_a_run_from_an_older_assayly_renders_as_before() -> None:

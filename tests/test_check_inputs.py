@@ -23,7 +23,8 @@ from conftest import FakeRunner, run_checks
 
 WORKFLOW = "on:\n  schedule:\n    - cron: '0 3 * * *'\njobs: {}\n"
 
-# A file each check applies to; every file here is invented.
+# A file each check applies to; every file here is invented. app.deps-exist and app.semgrep need
+# a registry or an analyser and are covered in their own test modules.
 APPLIES = [
     (AgentConfigCheck, ".claude/settings.json", "{}\n"),
     (AutomationsCheck, ".github/workflows/nightly.yml", WORKFLOW),

@@ -210,6 +210,8 @@ def check_attribute_problem(check: Check) -> str | None:
     for flag in ("needs_network", "reports_inputs", "reads_all_types"):
         if not isinstance(getattr(check, flag, None), bool):
             return f"check {check_id!r}: {flag} must be a bool"
+    if check.reports_inputs and check.reads_all_types:
+        return f"check {check_id!r}: set reports_inputs or reads_all_types, not both"
     rules = getattr(check, "report_rules", ())
     if not isinstance(rules, tuple) or not all(isinstance(r, RuleInfo) for r in rules):
         return f"check {check_id!r}: report_rules must be a tuple of RuleInfo"

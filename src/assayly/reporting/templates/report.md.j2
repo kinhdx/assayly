@@ -81,7 +81,7 @@ Run notes:
 | Dimension | Score | Confirmed | To review | Coverage |
 |---|---|---|---|---|
 {% for row in view.scorecard %}
-| {{ row.dimension.title }} | {{ "n/a" if row.nothing_to_check and not row.override else "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }}{{ " (assessor; computed " ~ ("not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score) ~ ")" if row.override }} | {{ row.confirmed }} | {{ row.review }} | {% if row.nothing_to_check %}nothing to check: {{ row.checks_ran | join(", ") }} found no file to check{{ "; " ~ row.checks_not_ran | join(", ") ~ " did not run" if row.checks_not_ran }}{% elif not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checked | join(", ") }}{% endif %}{{ "; nothing to check: " ~ row.no_input | join(", ") if row.no_input and not row.nothing_to_check }} |
+| {{ row.dimension.title }} | {{ "n/a" if row.nothing_to_check and not row.override else "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }}{{ " (assessor; computed " ~ ("n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score) ~ ")" if row.override }} | {{ row.confirmed }} | {{ row.review }} | {% if row.nothing_to_check %}nothing to check: {{ row.checks_ran | join(", ") }} found no file to check{{ "; " ~ row.checks_not_ran | join(", ") ~ " did not run" if row.checks_not_ran }}{% elif not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checked | join(", ") }}{% endif %}{{ "; nothing to check: " ~ row.no_input | join(", ") if row.no_input and not row.nothing_to_check }} |
 {% endfor %}
 
 A score is capped by the worst confirmed finding in the dimension:
@@ -96,7 +96,7 @@ found no file they apply to.
 Assessor adjustments:
 
 {% for row in adjusted %}
-- {{ row.dimension.title }}: {{ "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }} instead of {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}. {{ row.override.reason }}
+- {{ row.dimension.title }}: {{ "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }} instead of {{ "n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}. {{ row.override.reason }}
 {% endfor %}
 {% endif %}
 {% if view.unscored %}
@@ -159,7 +159,7 @@ Source: {{ table.taxonomy.source }} (read {{ table.taxonomy.read }}).
 | ID | Risk | Status |
 |---|---|---|
 {% for row in table.rows %}
-| {{ row.item.id }} | {{ row.item.title }} | {% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}nothing to check ({{ row.covered_by | join(", ") }} found no file to check){% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}{% endif %} |
+| {{ row.item.id }} | {{ row.item.title }} | {% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}nothing to check ({{ row.covered_by | join(", ") }} found no file to check{{ "; " ~ row.not_run | join(", ") ~ " did not run" if row.not_run }}){% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}{% endif %} |
 {% endfor %}
 
 {% endfor %}

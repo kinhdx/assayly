@@ -127,7 +127,7 @@ that describes no rules), so their findings are scored only where the report pro
 {% for row in view.scorecard %}
 <tr>
 <td>{{ row.dimension.title }}{% if row.dimension.description %}<br><span class="muted">{{ row.dimension.description }}</span>{% endif %}</td>
-<td><span class="score{{ " score-na" if row.final is none or (row.nothing_to_check and not row.override) }}">{{ raw(score_text(row) | trim) }}</span>{% if row.override %}<br><span class="muted">assessor; computed {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}</span>{% endif %}</td>
+<td><span class="score{{ " score-na" if row.final is none or (row.nothing_to_check and not row.override) }}">{{ raw(score_text(row) | trim) }}</span>{% if row.override %}<br><span class="muted">assessor; computed {{ "n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}</span>{% endif %}</td>
 <td>{{ row.confirmed }}</td>
 <td>{{ row.review }}</td>
 <td>{% if row.nothing_to_check %}nothing to check: {{ row.checks_ran | join(", ") }} found no file to check{{ "; " ~ row.checks_not_ran | join(", ") ~ " did not run" if row.checks_not_ran }}{% elif not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checked | join(", ") }}{% endif %}{{ "; nothing to check: " ~ row.no_input | join(", ") if row.no_input and not row.nothing_to_check }}</td>
@@ -145,7 +145,7 @@ apply to.</p>
 <h3>Assessor adjustments</h3>
 <ul>
 {% for row in adjusted %}
-<li><strong>{{ row.dimension.title }}</strong>: {{ raw(score_text(row) | trim) }} instead of {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}. {{ row.override.reason }}</li>
+<li><strong>{{ row.dimension.title }}</strong>: {{ raw(score_text(row) | trim) }} instead of {{ "n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}. {{ row.override.reason }}</li>
 {% endfor %}
 </ul>
 {% endif %}
@@ -208,7 +208,7 @@ apply to.</p>
 <thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
 <tbody>
 {% for row in table.rows %}
-<tr><td><code>{{ row.item.id }}</code></td><td>{{ row.item.title }}</td><td>{% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}<span class="muted">nothing to check ({{ row.covered_by | join(", ") }} found no file to check)</span>{% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}<span class="muted">not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}</span>{% endif %}</td></tr>
+<tr><td><code>{{ row.item.id }}</code></td><td>{{ row.item.title }}</td><td>{% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}<span class="muted">nothing to check ({{ row.covered_by | join(", ") }} found no file to check{{ "; " ~ row.not_run | join(", ") ~ " did not run" if row.not_run }})</span>{% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}<span class="muted">not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}</span>{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% endfor %}

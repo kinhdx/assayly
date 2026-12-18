@@ -612,7 +612,7 @@
       "description": "What the checks that ran read, by file type, so a report can say what was not looked at.",
       "properties": {
         "file_types": {
-          "description": "Most files first.",
+          "description": "Most files first; a pooled '(other types)' entry comes last.",
           "items": {
             "$ref": "#/$defs/FileTypeCount"
           },
@@ -724,7 +724,7 @@
           "type": "array"
         },
         "type": {
-          "description": "Lower-case suffix such as '.sql', or the file name if none.",
+          "description": "Lower-case suffix such as '.sql', or the file name if none; '(other types)' pools the types past the first 40.",
           "title": "Type",
           "type": "string"
         }

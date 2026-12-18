@@ -370,7 +370,10 @@ class CheckResult(_Model):
 class FileTypeCount(_Model):
     """Files of one type in the target, and which checks read them."""
 
-    type: str = Field(description="Lower-case suffix such as '.sql', or the file name if none.")
+    type: str = Field(
+        description="Lower-case suffix such as '.sql', or the file name if none; "
+        "'(other types)' pools the types past the first 40."
+    )
     files: int = Field(ge=0)
     read: int = Field(
         ge=0,
@@ -386,7 +389,10 @@ class Coverage(_Model):
     """What the checks that ran read, by file type, so a report can say what was not looked at."""
 
     files: int = Field(ge=0, description="Files in the target, outside vendored directories.")
-    file_types: list[FileTypeCount] = Field(default_factory=list, description="Most files first.")
+    file_types: list[FileTypeCount] = Field(
+        default_factory=list,
+        description="Most files first; a pooled '(other types)' entry comes last.",
+    )
     read_all_types: list[str] = Field(
         default_factory=list,
         description="Checks that ran and read files of any type, with their own exclusions "
