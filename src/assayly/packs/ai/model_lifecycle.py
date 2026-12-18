@@ -154,12 +154,21 @@ class ModelLifecycleCheck(Check):
                 continue
             found = _file_findings(ctx, lifecycle, rel, text)
             # Only a file that names a model, current or not, had something to check.
-            if found or lifecycle.families.search(text) or lifecycle.named.search(text):
+            if found or _names_model(lifecycle, text):
                 ctx.note_input(rel)
             findings.extend(found)
         if skipped:
             findings.append(_incomplete(ctx, skipped))
         return findings
+
+
+def _names_model(lifecycle: Lifecycle, text: str) -> bool:
+    """Whether the text names a model: an id the catalog lists, or one of a known family. A
+    family match that is a keyed id (``gpt-image-1``) counts only through the catalog pattern,
+    which wants a model key before it."""
+    if lifecycle.named.search(text):
+        return True
+    return any(m.group(0).lower() not in lifecycle.keyed for m in lifecycle.families.finditer(text))
 
 
 def _read(path: Path) -> str | None:
