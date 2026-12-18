@@ -16,7 +16,7 @@
 | Findings | {{ view.report.findings | length }} ({{ view.totals["confirmed"].values() | sum }} confirmed, {{ view.totals["needs_review"].values() | sum }} to review) |
 {% if view.accuracy %}
 {% set acc = view.accuracy %}
-| Measured accuracy | On the demo project, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ acc.false_positives }} false positives and {{ acc.decoy_hits }} decoys hit (docs/demo/benchmark.md). This was measured on the demo, not on this target. |
+| Measured accuracy | On the demo project, with{{ "" if acc.network else "out" }} network access, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ acc.false_positives }} false positives and {{ acc.decoy_hits }} decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
 {% endif %}
 
 ## Scope and limits
@@ -190,7 +190,8 @@ Parts of the target these checks could not analyse; findings there may be missin
 ## Evidence appendix
 
 Code snippets are left out of this report; they are in findings.json. Findings of one rule are
-grouped: the first few are shown in full, the others by location.
+grouped: the first few are shown in full, the others on one line each (their evidence is in
+findings.json).
 {% for group in view.evidence %}
 {% set lead = group.lead %}
 
@@ -210,10 +211,9 @@ grouped: the first few are shown in full, the others by location.
   - Proof test: {{ proof.path }} ({{ {True: "fails before the fix, as it should", False: "passes on the audited target, so it proves nothing", None: "could not be run"}[proof.fails_before_fix] }})
 {% endif %}
 {% endfor %}
-{% set others = group.findings | length - group.detailed | length %}
-{% if others %}
-- {{ others }} more{{ ": " ~ group.more_locations | join(", ") if group.more_locations }}
-{% endif %}
+{% for id, at, message in group.brief %}
+- {{ id }}{{ " (" ~ at ~ ")" if at }}: {{ message }}
+{% endfor %}
 {% endfor %}
 {% if view.appendix_omitted %}
 

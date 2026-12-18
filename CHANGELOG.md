@@ -28,7 +28,8 @@ versioning: [SemVer](https://semver.org/).
 ### Changed
 - The evidence appendix of report.md and report.html groups findings by check, rule, status,
   severity and title: three per group are shown in full (with every one that has a proof test),
-  the others by location. A run with a hundred hits of one rule no longer fills hundreds of lines.
+  the others on one line each with their message (their evidence stays in findings.json). A
+  hundred hits of one rule take a hundred lines, not six hundred.
   `findings.json`, SARIF and baselines still hold one finding per location; custom templates can
   still use `view.appendix`, and the groups are `view.evidence`.
 - `app.gitleaks`: hits of gitleaks' generic rule (`secret/generic-api-key`, a keyword near an

@@ -557,11 +557,33 @@ def test_the_appendix_groups_a_rule_and_shows_proved_findings_in_full() -> None:
     report = _report([_check("x", rules=[SEC])], findings, proof_tests=[proof])
     [group] = build_view(report, load_profile()).evidence
     assert [f.id for f in group.detailed] == ["x/1", "x/2", "x/6"]
-    assert group.more_locations == ("src/app.py:3", "src/app.py:4", "src/app.py:5")
+    assert [b[:2] for b in group.brief] == [
+        ("x/3", "src/app.py:3"),
+        ("x/4", "src/app.py:4"),
+        ("x/5", "src/app.py:5"),
+    ]
     for reporter in (MarkdownReporter(), HtmlReporter()):
         text = _render(report, reporter)
         assert "(6 findings)" in text and "proof-6.py" in text
-    assert "- 3 more: src/app.py:3, src/app.py:4, src/app.py:5" in _render(report)
+
+
+def test_findings_not_shown_in_full_keep_the_message_that_tells_them_apart() -> None:
+    # One title, a message per finding (a model id, a key name): none may be lost.
+    findings = [
+        _finding("x", "x-a", Severity.LOW, n=i).model_copy(update={"message": f"Model m-{i}."})
+        for i in range(1, 6)
+    ]
+    findings[4] = findings[4].model_copy(
+        update={"locations": [Location(path="- evil.py", start_line=5)], "message": "# m-5"}
+    )
+    report = _report([_check("x", rules=[SEC])], findings)
+    md = _render(report)
+    for i in range(1, 5):
+        assert f"Model m-{i}." in md
+    assert "- x/4 (src/app.py:4): Model m-4." in md
+    assert "- x/5 (- evil.py:5): \\# m-5" in md  # a value never starts markup
+    html = _render(report, HtmlReporter())
+    assert "Model m-4." in html and "# m-5" in html
 
 
 def test_report_shows_the_measured_accuracy_of_the_demo_as_not_of_this_target() -> None:

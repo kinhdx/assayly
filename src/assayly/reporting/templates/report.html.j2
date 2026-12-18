@@ -62,7 +62,7 @@ ol.fixes > li { margin-bottom: 12px; }
 <dt>Findings</dt><dd>{{ view.report.findings | length }} ({{ view.totals["confirmed"].values() | sum }} confirmed, {{ view.totals["needs_review"].values() | sum }} to review)</dd>
 {% if view.accuracy %}
 {% set acc = view.accuracy %}
-<dt>Measured accuracy</dt><dd>On the demo project, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ acc.false_positives }} false positives and {{ acc.decoy_hits }} decoys hit (<code>docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
+<dt>Measured accuracy</dt><dd>On the demo project, with{{ "" if acc.network else "out" }} network access, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ acc.false_positives }} false positives and {{ acc.decoy_hits }} decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
 {% endif %}
 </dl>
 
@@ -238,7 +238,7 @@ apply to.</p>
 {% endif %}
 
 <h2 id="evidence">Evidence appendix</h2>
-<p class="muted">Code snippets are left out of this report; they are in findings.json. Findings of one rule are grouped: the first few are shown in full, the others by location.</p>
+<p class="muted">Code snippets are left out of this report; they are in findings.json. Findings of one rule are grouped: the first few are shown in full, the others on one line each (their evidence is in findings.json).</p>
 {% for group in view.evidence %}
 {% set lead = group.lead %}
 <section class="finding{{ " review" if lead.status.value != "confirmed" }}">
@@ -257,10 +257,9 @@ apply to.</p>
 {% endif %}
 </ul></li>
 {% endfor %}
-{% set others = group.findings | length - group.detailed | length %}
-{% if others %}
-<li>{{ others }} more{% if group.more_locations %}: {% for loc in group.more_locations %}<code>{{ loc }}</code>{{ ", " if not loop.last }}{% endfor %}{% endif %}</li>
-{% endif %}
+{% for id, at, message in group.brief %}
+<li><code>{{ id }}</code>{% if at %} (<code>{{ at }}</code>){% endif %}: {{ message }}</li>
+{% endfor %}
 </ul>
 </section>
 {% endfor %}

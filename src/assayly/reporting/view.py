@@ -184,10 +184,16 @@ class EvidenceGroup:
         return self.findings[0]
 
     @property
-    def more_locations(self) -> tuple[str, ...]:
-        """Where the findings not shown in full are, one entry per finding with a location."""
+    def brief(self) -> tuple[tuple[str, str, str], ...]:
+        """The findings not shown in full, as (id, location or "", message): the message can
+        carry what tells them apart (a key name, a model id), so it is kept; their evidence is in
+        findings.json."""
         shown = {f.id for f in self.detailed}
-        return tuple(where(f) for f in self.findings if f.id not in shown and f.locations)
+        return tuple(
+            (f.id, where(f) if f.locations else "", f.message)
+            for f in self.findings
+            if f.id not in shown
+        )
 
 
 @dataclass(frozen=True)

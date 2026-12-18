@@ -29,7 +29,7 @@ that recorded none, and their findings are scored only where the profile maps th
 | Roadmap | Every fix and review item in a 30, 60 or 90-day bucket |
 | Risk register | One row per item of each registered list (OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026 by default): findings, no finding, nothing to check, not fully analysed, or not covered by the checks that ran; other classifications (CWE, OWASP Top 10) with counts |
 | Coverage gaps | Parts of the target a check could not analyse |
-| Evidence appendix | Findings grouped per check, rule, status, severity and title, with tool and version and classifications; in each group three findings (and every one with a proof test) are shown with message, evidence and proof test, the others by location; at most 200 findings by default |
+| Evidence appendix | Findings grouped per check, rule, status, severity and title, with tool and version and classifications; in each group three findings (and every one with a proof test) are shown with message, evidence and proof test, the others on one line each with id, location and message; at most 200 findings by default |
 
 Code snippets are never copied into a report (a snippet may hold a secret); they stay in
 `findings.json`. A report never says "secure", "compliant" or "certified": a top score means that no
