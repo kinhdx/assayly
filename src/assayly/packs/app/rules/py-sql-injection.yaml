@@ -1,0 +1,44 @@
+# SQL text built by string formatting (f-string, %, .format, concatenation) that reaches a
+# database call, directly or through a variable in the same function. Findings need review: the
+# interpolated value may be a constant or validated elsewhere, which the rule cannot see.
+# Parameterised queries (values passed apart from the SQL text) and constant strings are not
+# reported, nor psycopg's sql.SQL(...).format(...) composition.
+rules:
+  - id: py-sql-built-from-strings
+    languages: [python]
+    severity: WARNING
+    message: SQL text built by string formatting reaches a database call.
+    metadata:
+      assayly:
+        id: sql-built-from-strings
+        title: SQL built from strings
+        severity: high
+        status: needs_review
+      cwe: [CWE-89]
+      owasp: ["A03:2021"]
+      remediation: >-
+        Pass values as query parameters (cursor.execute(sql, params), sqlalchemy.text with bind
+        parameters) and quote identifiers with the driver's helpers instead of formatting them in.
+    mode: taint
+    pattern-sources:
+      - pattern: f"...{$X}..."
+      - patterns:
+          - pattern: '"..." % $X'
+      - pattern: '"...".format(...)'
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+          - pattern-not: '"..." + "..."'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CUR.execute($Q, ...)
+              - pattern: $CUR.executemany($Q, ...)
+              - pattern: $CUR.executescript($Q, ...)
+              - pattern: $CONN.exec_driver_sql($Q, ...)
+              - pattern: sqlalchemy.text($Q, ...)
+              - pattern: sqlalchemy.sql.text($Q, ...)
+              - pattern: $PD.read_sql($Q, ...)
+              - pattern: $PD.read_sql_query($Q, ...)
+          - focus-metavariable: $Q

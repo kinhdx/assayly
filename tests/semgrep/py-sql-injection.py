@@ -1,0 +1,104 @@
+# Fixtures for py-sql-built-from-strings. Every name here is invented.
+import sqlite3
+
+import pandas as pd
+import sqlalchemy
+from psycopg import sql
+from sqlalchemy import text
+
+
+def by_fstring(conn: sqlite3.Connection, user_id: str) -> None:
+    cur = conn.cursor()
+    # ruleid: py-sql-built-from-strings
+    cur.execute(f"SELECT * FROM orders WHERE user_id = {user_id}")
+
+
+def by_percent(cur, name):
+    # ruleid: py-sql-built-from-strings
+    cur.execute("SELECT * FROM users WHERE name = '%s'" % name)
+
+
+def by_format(cur, table):
+    # ruleid: py-sql-built-from-strings
+    cur.executemany("INSERT INTO {} VALUES (?)".format(table), [(1,), (2,)])
+
+
+def by_concatenation(cur, status):
+    # ruleid: py-sql-built-from-strings
+    cur.execute("SELECT * FROM jobs WHERE status = '" + status + "'")
+
+
+def through_a_variable(cur, region):
+    query = f"DELETE FROM stock WHERE region = '{region}'"
+    # ruleid: py-sql-built-from-strings
+    cur.execute(query)
+
+
+def value_added_piece_by_piece(cur, city):
+    query = "SELECT * FROM shops WHERE 1 = 1"
+    if city:
+        query += " AND city = '" + city + "'"
+    # ruleid: py-sql-built-from-strings
+    cur.execute(query)
+
+
+def sqlalchemy_text(engine, day):
+    with engine.connect() as conn:
+        # ruleid: py-sql-built-from-strings
+        conn.execute(text(f"SELECT * FROM visits WHERE day = '{day}'"))
+        # ruleid: py-sql-built-from-strings
+        conn.exec_driver_sql("SELECT count(*) FROM visits WHERE day = '%s'" % day)
+
+
+def pandas_read(engine, team):
+    # ruleid: py-sql-built-from-strings
+    return pd.read_sql(f"SELECT * FROM scores WHERE team = '{team}'", engine)
+
+
+def module_text(engine, kind):
+    # ruleid: py-sql-built-from-strings
+    return sqlalchemy.text("SELECT * FROM items WHERE kind = '" + kind + "'")
+
+
+def parameterised(cur, user_id, name):
+    # ok: py-sql-built-from-strings
+    cur.execute("SELECT * FROM orders WHERE user_id = ?", (user_id,))
+    # ok: py-sql-built-from-strings
+    cur.execute("SELECT * FROM users WHERE name = %s", (name,))
+    # ok: py-sql-built-from-strings
+    cur.execute("SELECT * FROM users WHERE name = %(name)s", {"name": name})
+
+
+def constant_text(cur, engine):
+    # ok: py-sql-built-from-strings
+    cur.execute("SELECT 1")
+    query = "SELECT * FROM orders " + "WHERE paid"
+    # ok: py-sql-built-from-strings
+    cur.execute(query)
+    with engine.connect() as conn:
+        # ok: py-sql-built-from-strings
+        conn.execute(text("SELECT * FROM visits WHERE day = :day"), {"day": "2026-01-01"})
+
+
+def placeholders_added_piece_by_piece(cur, city, active):
+    query = "SELECT * FROM shops WHERE 1 = 1"
+    params = []
+    if city:
+        query += " AND city = ?"
+        params.append(city)
+    if active:
+        query = query + " AND active = ?"
+        params.append(active)
+    # ok: py-sql-built-from-strings
+    cur.execute(query, params)
+
+
+def composed_with_psycopg(cur, table):
+    # ok: py-sql-built-from-strings
+    cur.execute(sql.SQL("SELECT * FROM {}").format(sql.Identifier(table)))
+
+
+def formatting_not_sent_to_a_database(log, user_id):
+    message = f"user {user_id} logged in"
+    # ok: py-sql-built-from-strings
+    log.info(message)
