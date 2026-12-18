@@ -32,7 +32,7 @@ from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
 
 _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
 FILE_TYPE_ROWS = 10
-GROUP_DETAILS = 3  # appendix findings shown in full per group, beside those with a proof test
+GROUP_DETAILS = 3  # appendix findings shown in full per group, plus any later one with a proof
 
 
 def no_input(check: CheckResult) -> bool:
@@ -176,7 +176,7 @@ class EvidenceGroup:
     """Appendix findings of one check, rule, status, severity and title, in appendix order."""
 
     findings: tuple[Finding, ...]
-    detailed: tuple[Finding, ...]  # shown in full: those with a proof test, then the first few
+    detailed: tuple[Finding, ...]  # shown in full: the first few and any with a proof test
     classifications: tuple[Classification, ...]  # of any finding in the group, first seen first
 
     @property
@@ -189,11 +189,7 @@ class EvidenceGroup:
         carry what tells them apart (a key name, a model id), so it is kept; their evidence is in
         findings.json."""
         shown = {f.id for f in self.detailed}
-        return tuple(
-            (f.id, where(f) if f.locations else "", f.message)
-            for f in self.findings
-            if f.id not in shown
-        )
+        return tuple((f.id, where(f), f.message) for f in self.findings if f.id not in shown)
 
 
 @dataclass(frozen=True)
@@ -216,8 +212,12 @@ def load_accuracy() -> Accuracy:
 
 
 def where(finding: Finding) -> str:
-    """The first location of a finding as ``path:line``, or the path alone."""
-    first = finding.locations[0]
+    """The first location of a finding, else of its evidence, as ``path:line`` or the path
+    alone; "" when it has none."""
+    places = finding.locations or [e.location for e in finding.evidence if e.location]
+    if not places:
+        return ""
+    first = places[0]
     return f"{first.path}:{first.start_line}" if first.start_line else first.path
 
 
@@ -341,15 +341,13 @@ def _evidence(
         grouped.setdefault((f.check_id, f.rule_id, f.status, f.severity, f.title), []).append(f)
     groups = []
     for items in grouped.values():
-        proved = [f for f in items if f.id in proofs]
-        rest = [f for f in items if f.id not in proofs]
-        detailed = proved + rest[: max(0, GROUP_DETAILS - len(proved))]
-        order = {f.id: i for i, f in enumerate(items)}
+        # The first few, and every finding with a proof test after them.
+        detailed = [f for i, f in enumerate(items) if i < GROUP_DETAILS or f.id in proofs]
         classifications = dict.fromkeys(c for f in items for c in f.classifications)
         groups.append(
             EvidenceGroup(
                 findings=tuple(items),
-                detailed=tuple(sorted(detailed, key=lambda f: order[f.id])),
+                detailed=tuple(detailed),
                 classifications=tuple(classifications),
             )
         )

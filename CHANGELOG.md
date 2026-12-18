@@ -27,7 +27,7 @@ versioning: [SemVer](https://semver.org/).
 
 ### Changed
 - The evidence appendix of report.md and report.html groups findings by check, rule, status,
-  severity and title: three per group are shown in full (with every one that has a proof test),
+  severity and title: the first three of each group are shown in full, with every later one that has a proof test,
   the others on one line each with their message (their evidence stays in findings.json). A
   hundred hits of one rule take a hundred lines, not six hundred.
   `findings.json`, SARIF and baselines still hold one finding per location; custom templates can
