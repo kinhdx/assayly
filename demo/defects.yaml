@@ -31,13 +31,14 @@ defects:
     severity: high
     expect:
       - {check: app.semgrep, rule: client-exposed-secret, status: confirmed}
-      - {check: app.gitleaks, rule: "secret/*", status: confirmed}
+      # gitleaks' generic rule (a keyword and an entropy threshold): left for review.
+      - {check: app.gitleaks, rule: "secret/*", status: needs_review}
   - id: D02
     title: Payments API key written in source
     path: server/billing.js
     severity: high
     expect:
-      - {check: app.gitleaks, rule: "secret/*", status: confirmed}
+      - {check: app.gitleaks, rule: "secret/*", status: needs_review}
   - id: D03
     title: Secret key read through a public variable in a client component
     path: app/dashboard/page.tsx

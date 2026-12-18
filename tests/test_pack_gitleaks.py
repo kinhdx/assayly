@@ -68,6 +68,31 @@ def test_leak_becomes_a_confirmed_high_finding(
     assert finding.classifications[0].id == "CWE-798"
 
 
+def test_generic_rule_hit_is_for_review_with_its_lines_and_name(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    leak = _leak(
+        RuleID="generic-api-key",
+        Description="Detected a Generic API Key, potentially exposing access to various services.",
+        StartLine=3,
+        EndLine=4,
+        StartColumn=5,
+        EndColumn=20,
+        Match="api_key = REDACTED",
+    )
+    runner = _runner(stdout=json.dumps([leak]))
+
+    [finding] = run_checks(config, clock, runner, GitleaksCheck()).findings
+
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+    assert finding.evidence == []
+    assert finding.rule_id == "secret/generic-api-key"
+    assert finding.title == "Possible hard-coded secret"
+    assert (finding.locations[0].start_line, finding.locations[0].end_line) == (3, 4)
+    assert " api_key at src/app.txt:3 " in finding.message
+    assert finding.classifications[0].id == "CWE-798"
+
+
 def test_scan_ignores_the_targets_own_gitleaks_settings(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
@@ -175,6 +200,35 @@ def test_real_gitleaks_finds_the_secret_and_never_stores_it(
     run_dir = config.output_dir / config.tenant_id / "run-1"
     for artifact in outcome.artifacts:
         assert token not in (run_dir / artifact).read_text(encoding="utf-8")
+
+
+@pytest.mark.tools
+@needs_tool("gitleaks")
+def test_real_gitleaks_generic_match_over_a_config_is_left_for_review(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # A model config: "key" inside one value, a comma, and the next setting's name read as a
+    # high-entropy "secret" on the following line. Nothing here is a credential.
+    (config.target / "models").mkdir()
+    (config.target / "models" / "orders.sql").write_text(
+        "{{ config(\n"
+        "    materialized='incremental',\n"
+        "    incremental_strategy='merge_by_key',\n"
+        "    partition_by_expr='date_trunc(order_date)',\n"
+        "    on_schema_change='append_new_columns'\n"
+        ") }}\n"
+        "select * from {{ ref('stg_orders') }}\n",
+        encoding="utf-8",
+        newline="\n",  # the match needs LF: with CRLF the gap after the comma is too long
+    )
+    runner = LocalRunner(env=dict(os.environ))
+
+    report = run_checks(config, clock, runner, GitleaksCheck())
+
+    [finding] = report.findings
+    assert finding.rule_id == "secret/generic-api-key"
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+    assert (finding.locations[0].start_line, finding.locations[0].end_line) == (3, 4)
 
 
 @pytest.mark.tools
