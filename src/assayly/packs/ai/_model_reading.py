@@ -55,6 +55,14 @@ def id_pattern(
     return re.compile("(?i)" + "|".join(parts))
 
 
+def family_pattern(prefixes: str) -> re.Pattern[str]:
+    """Any id of the model families ``prefixes`` names, current or not, read as whole names like
+    ``id_pattern``; short ``o`` ids (``o3``) only after a model key. ``prefixes`` must be one
+    group of alternatives."""
+    name = r"(?:[a-z0-9]|[.-](?=[a-z0-9]))*+"
+    return re.compile(f"(?i){_BEFORE}{prefixes}{name}{_AFTER}|{_AFTER_KEY}o[1-9]{name}{_AFTER}")
+
+
 def model_hits(text: str, pattern: re.Pattern[str]) -> list[tuple[int, str]]:
     """(line, lower-case id) of every match, in order."""
     hits: list[tuple[int, str]] = []

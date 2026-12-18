@@ -70,7 +70,14 @@ def _match(path: str = "src/server.js", **assayly: Any) -> dict[str, Any]:
 
 
 def _report(*matches: dict[str, Any], **extra: Any) -> dict[str, Any]:
-    return {"results": list(matches), "errors": [], "skipped_rules": [], **extra}
+    scanned = sorted({str(m.get("path")) for m in matches})
+    return {
+        "results": list(matches),
+        "errors": [],
+        "skipped_rules": [],
+        "paths": {"scanned": scanned},
+        **extra,
+    }
 
 
 def _runner(payload: object, returncode: int = 0) -> FakeRunner:
@@ -252,6 +259,7 @@ def test_files_semgrep_could_not_parse_are_reported(
         ),
         (_runner(_report(errors=[{"path": "app.py", "message": "t"}])), "unknown"),
         (_runner(_report(_match(path="../outside.js"))), "outside the target"),
+        (_runner(_report(paths={})), "no list of scanned paths"),
     ],
 )
 def test_unusable_tool_output_is_an_error_not_a_pass(
@@ -278,6 +286,20 @@ def test_clean_scan_passes(config: RunConfig, clock: Iterator[datetime]) -> None
     report = run_checks(config, clock, _runner(_report()), SemgrepCheck())
 
     assert report.run.checks[0].outcome is CheckOutcome.PASSED
+    assert report.run.checks[0].inputs == 0  # no file any rule applies to
+
+
+def test_files_semgrep_scanned_are_the_check_inputs(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    scanned = {"scanned": ["src/app.txt", "./clean.txt", "../elsewhere.py"]}
+    report = run_checks(config, clock, _runner(_report(paths=scanned)), SemgrepCheck())
+
+    assert report.run.checks[0].inputs == 2  # a path outside the target is not counted
+    assert report.run.coverage is not None
+    assert [(t.type, t.read, t.read_by) for t in report.run.coverage.file_types] == [
+        (".txt", 2, ["app.semgrep"])
+    ]
 
 
 def _shipped_rules() -> list[tuple[str, dict[str, Any]]]:

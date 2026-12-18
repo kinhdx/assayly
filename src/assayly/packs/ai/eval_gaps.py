@@ -207,9 +207,12 @@ class EvalGapsCheck(Check):
         "Where code calls an LLM SDK, looks for an eval suite, versioned prompts, a golden "
         "dataset and a CI job that runs the evals. Static presence checks; all for review."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         scan = _scan(ctx.target)
+        for rel in scan.llm_files:  # it applies where code calls an LLM SDK
+            ctx.note_input(rel)
         if not scan.llm_files:
             return [_incomplete(ctx, scan)] if scan.truncated or scan.unreadable else []
         findings: list[Finding] = []

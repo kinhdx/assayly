@@ -125,6 +125,7 @@ class CiWorkflowsCheck(Check):
         "to them, broad or default token permissions, pull request code checked out by privileged "
         "triggers, and jobs without a timeout."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(self, rules: dict[str, Any] | None = None) -> None:
         self._rules = rules
@@ -141,6 +142,7 @@ class CiWorkflowsCheck(Check):
                 Location(path=rel)
             except ValidationError:  # a name the report cannot hold
                 continue
+            ctx.note_input(rel)
             try:
                 if path.stat().st_size > MAX_BYTES:
                     raise _Unreadable("larger than 1 MB")

@@ -15,7 +15,9 @@ from assayly.models import (
     CheckOutcome,
     CheckResult,
     Classification,
+    Coverage,
     Evidence,
+    FileTypeCount,
     Finding,
     FindingStatus,
     Location,
@@ -37,6 +39,7 @@ from assayly.reporting import (
     load_overrides,
     load_profile,
 )
+from assayly.reporting.overrides import ScoreOverride
 from assayly.reporting.render import md_escape
 from assayly.taxonomies import AGENTIC_TOP10, LLM_TOP10, asi, llm
 
@@ -236,6 +239,9 @@ def test_check_attribute_problem_rejects_bad_rules_and_covers() -> None:
     Bad.report_rules = ()
     Bad.report_covers = [llm(1)]  # type: ignore[assignment]
     assert "report_covers" in (check_attribute_problem(Bad()) or "")
+    Bad.report_covers = ()
+    Bad.reports_inputs = Bad.reads_all_types = True
+    assert "not both" in (check_attribute_problem(Bad()) or "")
 
 
 # Scoring
@@ -250,7 +256,99 @@ def test_dimension_without_a_check_that_ran_is_not_assessed() -> None:
 
 def test_ran_with_nothing_found_scores_the_maximum() -> None:
     row = _score(_report([_check("x", CheckOutcome.PASSED, [SEC])], []))
-    assert row.score == 5 and not row.partial
+    assert row.score == 5 and not row.partial and not row.nothing_to_check
+
+
+def _ran(check_id: str, inputs: int | None, findings: int = 0) -> CheckResult:
+    outcome = CheckOutcome.FAILED if findings else CheckOutcome.PASSED
+    return CheckResult(
+        check_id=check_id,
+        outcome=outcome,
+        rules=[SEC],
+        covers=[llm(1)],
+        inputs=inputs,
+        finding_count=findings,
+    )
+
+
+@pytest.mark.parametrize(
+    ("checks", "expected"),
+    [
+        ([_ran("x", 0)], True),
+        ([_ran("x", 0), _ran("y", 0)], True),
+        ([_ran("x", 0), _ran("y", 3)], False),  # one of them had files to check
+        ([_ran("x", None)], False),  # unknown (an older run) is never "nothing to check"
+        ([_ran("x", 0), _check("y", CheckOutcome.SKIPPED, [SEC])], True),
+    ],
+)
+def test_a_dimension_whose_checks_found_no_file_to_check_is_not_applicable(
+    checks: list[CheckResult], expected: bool
+) -> None:
+    row = _score(_report(checks, []))
+    assert row.nothing_to_check is expected
+    assert row.score == 5  # still computed: only the report shows n/a instead
+
+
+def test_coverage_names_apart_the_checks_that_had_nothing_to_check() -> None:
+    report = _report([_ran("x", 0), _ran("y", 3)], [])
+    row = _score(report)
+    assert (row.checked, row.no_input, row.nothing_to_check) == (("y",), ("x",), False)
+    assert "| Security | 5/5 | 0 | 0 | y; nothing to check: x |" in _render(report)
+
+
+def test_a_check_with_findings_is_never_nothing_to_check() -> None:
+    finding = _finding("x", "x-a", Severity.LOW)
+    view = build_view(_report([_ran("x", 0, findings=1)], [finding]), load_profile())
+    assert view.checks[0].label == "found issues"
+    assert not next(r for r in view.scorecard if r.dimension.id == "security").nothing_to_check
+
+
+def test_report_says_nothing_to_check_and_lists_files_by_type() -> None:
+    coverage = Coverage(
+        files=12,
+        file_types=[
+            FileTypeCount(type=".sql", files=9, read=0),
+            FileTypeCount(type=".py", files=3, read=3, read_by=["app.semgrep", "z.check"]),
+        ],
+        read_all_types=["app.gitleaks"],
+    )
+    report = _report([_ran("x", 0)], [])
+    report = report.model_copy(update={"run": report.run.model_copy(update={"coverage": coverage})})
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        text = _render(report, reporter)
+        assert "nothing to check (x found no file to check)" in text  # risk register
+        assert "nothing to check: x found no file to check" in text  # scorecard
+        assert ".sql" in text and "scanned by app.gitleaks, each with its" in text
+        assert "app.semgrep, z.check" in text
+    md = _render(report)
+    assert "| x | nothing to check | 0 | 0 | 0 |" in md
+    assert "| Security | n/a | 0 | 0 |" in md
+    assert "| .sql | 9 | 0 |  |" in md
+
+
+def test_an_override_of_a_dimension_with_nothing_to_check_names_it_n_a() -> None:
+    overrides = Overrides(scores={"security": ScoreOverride(score=3, reason="Manual review.")})
+    report = _report([_ran("x", 0)], [])
+    for reporter in (MarkdownReporter(overrides=overrides), HtmlReporter(overrides=overrides)):
+        text = _render(report, reporter)
+        assert "computed n/a" in text and "instead of n/a" in text
+        assert "computed 5/5" not in text and "instead of 5/5" not in text
+
+
+def test_the_register_names_a_check_that_did_not_run_next_to_one_with_nothing_to_check() -> None:
+    report = _report([_ran("x", 0), _check("y", CheckOutcome.SKIPPED, [SEC], covers=[llm(1)])], [])
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        assert "nothing to check (x found no file to check; y did not run)" in _render(
+            report, reporter
+        )
+
+
+def test_a_run_from_an_older_assayly_renders_as_before() -> None:
+    md = _render(_report([_check("x", CheckOutcome.PASSED, [SEC])], []))
+    assert "n/a" not in md.split("## Scorecard")[1].split("## Top fixes")[0].replace(
+        "n/a means", ""
+    )
+    assert "| x | passed |  | 0 | 0 |" in md and "Files in the target by type" not in md
 
 
 @pytest.mark.parametrize(
@@ -421,7 +519,7 @@ def test_hostile_values_cannot_change_the_markdown_structure() -> None:
     for line in text.splitlines():
         if line.startswith("|"):  # every table row keeps its own cell count
             cells = re.split(r"(?<!\\)\|", line)
-            assert len(cells) in (3 + 1, 4 + 1, 5 + 1, 6 + 1), line
+            assert len(cells) in (3 + 1, 4 + 1, 5 + 1, 6 + 1, 7 + 1, 8 + 1), line
 
 
 @pytest.mark.parametrize(

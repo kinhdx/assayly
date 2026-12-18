@@ -70,6 +70,7 @@ class DependencyExistenceCheck(Check):
         "pyproject.toml in the public registry. Sends package names to npm and PyPI."
     )
     needs_network: ClassVar[bool] = True
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(
         self, http: HttpClient | None = None, workers: int = 8, retry_delay: float = 2.0
@@ -83,6 +84,7 @@ class DependencyExistenceCheck(Check):
         unreadable: list[str] = []
         unwalked: list[str] = []
         for decl in declarations(ctx.target, unreadable, unwalked):
+            ctx.note_input(decl.path)
             key = (
                 decl.ecosystem,
                 decl.name if decl.ecosystem == "npm" else normalise_pypi(decl.name),
@@ -103,6 +105,8 @@ class DependencyExistenceCheck(Check):
                 findings.append(self._finding(ctx, public, url, maybe_private=False))
             if private:
                 findings.append(self._finding(ctx, private, url, maybe_private=True))
+        for path in unreadable:
+            ctx.note_input(path)
         findings += [self._unreadable(ctx, Location(path=path)) for path in unreadable]
         if unwalked:
             findings.append(self._unwalked(ctx, sorted(set(unwalked))))

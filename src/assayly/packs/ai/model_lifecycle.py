@@ -28,7 +28,7 @@ from pydantic import ValidationError
 from assayly import __version__
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
-from assayly.packs.ai._model_reading import id_pattern, model_hits
+from assayly.packs.ai._model_reading import family_pattern, id_pattern, model_hits
 from assayly.packs.app._tools import cwe, iter_files
 from assayly.taxonomies import llm
 
@@ -54,6 +54,8 @@ class Lifecycle:
     entries: dict[str, Entry]  # lower-case id
     keyed: frozenset[str]  # ids that count only after a model key
     pattern: re.Pattern[str]
+    families: re.Pattern[str]  # any id of a known model family, current or not
+    named: re.Pattern[str]  # any id this catalog names
     scope: dict[str, list[str]]
 
     def successor(self, entry: Entry) -> tuple[str | None, str | None]:
@@ -73,7 +75,8 @@ class Lifecycle:
 @cache
 def load_lifecycle() -> Lifecycle:
     text = (files("assayly.packs.ai") / "data" / "models.yaml").read_text(encoding="utf-8")
-    data: dict[str, Any] = yaml.safe_load(text)["lifecycle"]
+    catalog: dict[str, Any] = yaml.safe_load(text)
+    data: dict[str, Any] = catalog["lifecycle"]
     entries: dict[str, Entry] = {}
     for item in data["models"]:
         entry = Entry(
@@ -85,6 +88,12 @@ def load_lifecycle() -> Lifecycle:
         )
         for model_id in item["ids"]:
             entries[str(model_id).lower()] = entry
+    # Every id this file names (priced models, shut-down ones and their successors) also makes a
+    # file one the check applies to, beside the family prefixes.
+    named = {str(m["id"]) for m in catalog["models"]} | set(entries)
+    named |= {e.replacement or "" for e in entries.values()}
+    named |= {e.served_by or "" for e in entries.values()}
+    named.discard("")
     return Lifecycle(
         read=str(data["read"]),
         sources=dict(data["sources"]),
@@ -92,6 +101,8 @@ def load_lifecycle() -> Lifecycle:
         entries=entries,
         keyed=frozenset(k.lower() for k in data["keyed"]),
         pattern=id_pattern(entries, data["aliases"]["pattern"], data["keyed"]),
+        families=family_pattern(data["families"]),
+        named=id_pattern(named, None, data["keyed"]),
         scope=dict(data["scope"]),
     )
 
@@ -120,6 +131,7 @@ class ModelLifecycleCheck(Check):
         "Reports model ids in code and configuration that the provider has shut down, serves "
         "with another model or has deprecated, and floating '-latest' aliases."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(self, lifecycle: Lifecycle | None = None) -> None:
         self._lifecycle = lifecycle
@@ -140,10 +152,23 @@ class ModelLifecycleCheck(Check):
             if text is None:
                 skipped.append(rel)
                 continue
-            findings.extend(_file_findings(ctx, lifecycle, rel, text))
+            found = _file_findings(ctx, lifecycle, rel, text)
+            # Only a file that names a model, current or not, had something to check.
+            if found or _names_model(lifecycle, text):
+                ctx.note_input(rel)
+            findings.extend(found)
         if skipped:
             findings.append(_incomplete(ctx, skipped))
         return findings
+
+
+def _names_model(lifecycle: Lifecycle, text: str) -> bool:
+    """Whether the text names a model: an id the catalog lists, or one of a known family. A
+    family match that is a keyed id (``gpt-image-1``) counts only through the catalog pattern,
+    which wants a model key before it."""
+    if lifecycle.named.search(text):
+        return True
+    return any(m.group(0).lower() not in lifecycle.keyed for m in lifecycle.families.finditer(text))
 
 
 def _read(path: Path) -> str | None:

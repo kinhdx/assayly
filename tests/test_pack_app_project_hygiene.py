@@ -402,6 +402,16 @@ def test_code_without_tests_needs_review(
         assert found[0].locations, "a finding the benchmark can match to a file"
 
 
+def test_tests_found_for_the_test_suite_rule_are_its_inputs(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # No manifest or runtime pin: the test-suite rule is the only one that applies, and passes.
+    _write(config.target, {**CODE, "tests/test_main.py": ""})
+    report = _run(config, clock)
+    assert report.findings == []
+    assert report.run.checks[0].inputs == 1
+
+
 def test_a_few_scripts_do_not_need_a_test_suite(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:

@@ -10,6 +10,7 @@ blanked first, then statements are matched one by one in migration order.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 from assayly import __version__
 from assayly.checks import Check, CheckContext, declared_rules
@@ -39,6 +40,7 @@ class SupabaseRlsCheck(Check):
         "Reads supabase/migrations/*.sql in order and reports public tables that never enable row "
         "level security, tables where it is disabled again, and policies that allow every row."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         findings: list[Finding] = []
@@ -49,6 +51,8 @@ class SupabaseRlsCheck(Check):
     def _scan(self, ctx: CheckContext, migrations: Path) -> list[Finding]:
         """Replay the migrations in order, then report the final state."""
         files = [p for p in iter_files(migrations, pattern="*.sql") if p.parent == migrations]
+        for p in files:
+            ctx.note_input(p.relative_to(ctx.target).as_posix())
         state = replay(
             [
                 (p.relative_to(ctx.target).as_posix(), p.read_text("utf-8-sig", errors="replace"))

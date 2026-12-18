@@ -86,6 +86,7 @@ class ProjectHygieneCheck(Check):
         "Reports dependency manifests without a lockfile, runtimes (Node.js, Python) pinned only "
         "to versions past their end of life, and source code without a test suite."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(self, rules: dict[str, Any] | None = None) -> None:
         self._rules = rules
@@ -93,6 +94,11 @@ class ProjectHygieneCheck(Check):
     def run(self, ctx: CheckContext) -> list[Finding]:
         rules = self._rules or load_rules()
         scan = _scan(ctx.target, rules)
+        # The files it opens, and the tests it finds when the test-suite rule applies. Source
+        # files are only counted by name for that rule, so they are not noted.
+        tested = len(scan.sources) >= rules["min_source_files"]
+        for rel in [rel for rel, _ in scan.manifests + scan.pins] + (scan.tests if tested else []):
+            ctx.note_input(rel)
         findings: list[Finding] = []
         npm_tests = False
         for rel, path in scan.manifests:
@@ -111,7 +117,7 @@ class ProjectHygieneCheck(Check):
                 continue
             for line, runtime, versions, value in _pinned_runtimes(path.name, content, rules):
                 findings.extend(_end_of_life(ctx, rules, rel, line, runtime, versions, value))
-        if len(scan.sources) >= rules["min_source_files"] and not scan.tests and not npm_tests:
+        if tested and not scan.tests and not npm_tests:
             findings.append(_untested(ctx, scan))
         if scan.unreadable:
             findings.append(_incomplete(ctx, scan))

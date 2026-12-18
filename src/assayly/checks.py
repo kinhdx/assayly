@@ -57,7 +57,15 @@ class CheckContext:
     tools: Mapping[str, ToolInfo] = field(default_factory=dict)
     inventories: list[Inventory] = field(default_factory=list)
     proofs: list[ProofSpec] = field(default_factory=list)
+    inputs: set[str] = field(default_factory=set)
+    """Target-relative POSIX paths of the files the check found it applies to."""
     _counter: int = 0
+
+    def note_input(self, rel: str) -> None:
+        """Record a file the check applies to (where it decides that, not where it walks), so
+        the report can tell "nothing found" from "nothing to check". Checks that call this set
+        :attr:`Check.reports_inputs`."""
+        self.inputs.add(rel)
 
     @property
     def target(self) -> Path:
@@ -152,6 +160,11 @@ class Check(ABC):
     """How reports read this check's findings; see :func:`declared_rules` to load it from data."""
     report_covers: ClassVar[tuple[Classification, ...]] = ()
     """Taxonomy items this check looks for, so a report can tell "no finding" from "not looked"."""
+    reports_inputs: ClassVar[bool] = False
+    """The check calls :meth:`CheckContext.note_input` for every file it applies to."""
+    reads_all_types: ClassVar[bool] = False
+    """The check reads files of any type, with exclusions of its own (a secrets scan, say), and
+    records no count: reports name it apart from the checks that select files by kind."""
 
     @abstractmethod
     def run(self, ctx: CheckContext) -> list[Finding]: ...
@@ -194,8 +207,11 @@ def check_attribute_problem(check: Check) -> str | None:
     tools = getattr(check, "required_tools", None)
     if not isinstance(tools, tuple) or not all(isinstance(t, str) for t in tools):
         return f"check {check_id!r}: required_tools must be a tuple of str"
-    if not isinstance(getattr(check, "needs_network", None), bool):
-        return f"check {check_id!r}: needs_network must be a bool"
+    for flag in ("needs_network", "reports_inputs", "reads_all_types"):
+        if not isinstance(getattr(check, flag, None), bool):
+            return f"check {check_id!r}: {flag} must be a bool"
+    if check.reports_inputs and check.reads_all_types:
+        return f"check {check_id!r}: set reports_inputs or reads_all_types, not both"
     rules = getattr(check, "report_rules", ())
     if not isinstance(rules, tuple) or not all(isinstance(r, RuleInfo) for r in rules):
         return f"check {check_id!r}: report_rules must be a tuple of RuleInfo"

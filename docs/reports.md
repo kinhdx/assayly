@@ -22,12 +22,12 @@ that recorded none, and their findings are scored only where the profile maps th
 | Section | Content |
 |---|---|
 | Header | Project, target, run id, times, Assayly version, whether network access was allowed, finding totals |
-| Scope and limits | What was read, whether network access was allowed (so checks could contact registries, advisory databases or an authorized endpoint), every check with its outcome, tools and message, run notes |
+| Scope and limits | What was read, whether network access was allowed (so checks could contact registries, advisory databases or an authorized endpoint), every check with its outcome (passed, found issues, nothing to check, skipped, error), the files it checked, its confirmed and to-review counts, tools and message; the target's files by type with how many a check read and which checks, and the checks that scan files of any type; run notes |
 | Scorecard | A 0-5 score per dimension with confirmed and to-review counts and coverage; assessor adjustments with their reasons; rules that inform no dimension |
 | Top fixes | Confirmed findings grouped per check, rule and title (each vulnerable package is one fix, 30 locations of one problem are one fix), ranked by severity x effort, with locations and the fix |
 | To review | Groups of findings that need a person to confirm or dismiss them; never counted as confirmed |
 | Roadmap | Every fix and review item in a 30, 60 or 90-day bucket |
-| Risk register | One row per item of each registered list (OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026 by default): findings, no finding, not fully analysed, or not covered by the checks that ran; other classifications (CWE, OWASP Top 10) with counts |
+| Risk register | One row per item of each registered list (OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026 by default): findings, no finding, nothing to check, not fully analysed, or not covered by the checks that ran; other classifications (CWE, OWASP Top 10) with counts |
 | Coverage gaps | Parts of the target a check could not analyse |
 | Evidence appendix | Each finding with status, severity, rule, tool and version, message, evidence descriptions and locations, classifications and proof test; at most 200 by default |
 
@@ -40,6 +40,10 @@ issue was found by the checks that ran, and the report says so.
 Each dimension is scored from the confirmed findings mapped to it:
 
 - **not assessed** when no check that informs the dimension ran (skipped, errored, not installed);
+- **n/a** when every check that informs it and ran found no file it applies to (no MCP
+  configuration, no scheduled job it can read, no code calling an LLM) and nothing was found: a
+  full score would claim more than was checked. Runs made before Assayly 0.3 did not record this and score as
+  before;
 - otherwise the maximum (5), capped by the worst confirmed severity (low 4, medium 3, high 2,
   critical 1), and 0 from three critical findings on;
 - findings to review cap it at 4, but never count as confirmed;
@@ -123,6 +127,15 @@ my.check:
 first. Both are recorded on the check's result in `findings.json` (`rules`, `covers`), so a report
 can be rendered again later. A finding whose rule nothing describes is listed as not scored, never
 dropped. Claim a taxonomy item in `covers` only when the check always tests it.
+
+A check that sets `reports_inputs = True` calls `ctx.note_input(path)` (a POSIX path relative to
+the target) for each file it finds it applies to, where it makes that decision rather than for every
+file it walks. The count is recorded as `inputs`; with none, the report says "nothing to check" and
+the check's dimensions can read n/a. A check that reads files of any type with exclusions of its own
+(a secrets scan) sets `reads_all_types = True` instead: it records no count and is named apart
+below the files-by-type table. A check that sets neither records no count, and the report treats
+it as before. The files-by-type table says which checks read each type; a check may look for one
+narrow thing in a file (model ids, say), so "read" is not "reviewed".
 
 ## Assessor overrides
 

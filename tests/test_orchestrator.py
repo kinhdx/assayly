@@ -237,6 +237,65 @@ def test_inventories_reach_the_report_only_from_successful_checks(
     assert written["inventories"][0]["kind"] == "connectors"
 
 
+class _ReadsText(Check):
+    id = "test.reads-text"
+    title = "Reads .txt files"
+    reports_inputs = True
+
+    def run(self, ctx: CheckContext) -> list:  # type: ignore[type-arg]
+        for path in sorted(ctx.target.rglob("*.txt")):
+            ctx.note_input(path.relative_to(ctx.target).as_posix())
+        return []
+
+
+class _ReadsNothing(_ReadsText):
+    id = "test.reads-nothing"
+
+    def run(self, ctx: CheckContext) -> list:  # type: ignore[type-arg]
+        return []
+
+
+class _ReadsAll(_ReadsNothing):
+    id = "test.reads-all"
+    reports_inputs = False
+    reads_all_types = True
+
+
+class _Silent(_ReadsNothing):
+    id = "test.silent"
+    reports_inputs = False
+
+    def run(self, ctx: CheckContext) -> list:  # type: ignore[type-arg]
+        ctx.note_input("src/app.txt")  # not kept: the check does not say it reports inputs
+        return []
+
+
+def test_runs_record_what_each_check_read_and_the_files_by_type(
+    config: RunConfig, clock: Iterator[datetime], target: Path
+) -> None:
+    (target / "src" / "app.txt").write_text("fine\n", encoding="utf-8")
+    (target / "db").mkdir()
+    for name in ("a.sql", "b.SQL"):
+        (target / "db" / name).write_text("select 1;\n", encoding="utf-8")
+    (target / "node_modules").mkdir()
+    (target / "node_modules" / "dep.txt").write_text("vendored\n", encoding="utf-8")
+
+    outcome = _run(config, clock, _ReadsText(), _ReadsNothing(), _ReadsAll(), _Silent())
+
+    results = {r.check_id: r.inputs for r in outcome.report.run.checks}
+    assert results == {
+        "test.reads-text": 3,  # rglob also finds the vendored file: what the check says counts
+        "test.reads-nothing": 0,
+        "test.reads-all": None,  # reads any type with its own exclusions: no count
+        "test.silent": None,
+    }
+    coverage = outcome.report.run.coverage
+    assert coverage is not None and coverage.files == 4  # outside vendored folders
+    types = {t.type: (t.files, t.read, t.read_by) for t in coverage.file_types}
+    assert types == {".sql": (2, 0, []), ".txt": (2, 2, ["test.reads-text"])}
+    assert coverage.read_all_types == ["test.reads-all"]
+
+
 def test_an_invalid_report_profile_stops_the_run_before_any_check(
     config: RunConfig, clock: Iterator[datetime], tmp_path: Path
 ) -> None:
