@@ -15,3 +15,9 @@ Everything that looks like a credential in the demo is synthetic, and Assayly do
 secret values. To regenerate these files, download the `demo-benchmark` artifact of a CI run
 (`gh run download <run id> -n demo-benchmark`) and copy its `network/` files (proof tests included) here, with
 `offline/benchmark.*` as `benchmark-offline.*`. Method and limits: [docs/benchmark.md](../benchmark.md).
+
+On every push to `main`, CI also runs the repository's GitHub Action on `demo/app` and uploads the
+SARIF to code scanning, so the repository's Security tab lists the demo's defects as open alerts.
+They are intended: they show what the alerts look like and that they keep their identity across runs.
+The Dependabot alerts on the `demo/` manifests are intended for the same reason; Dependabot opens
+no pull requests for them (see `.github/dependabot.yml`).

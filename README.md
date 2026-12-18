@@ -33,6 +33,8 @@ is fixed.
   runtime behaviour, code generated at build time.
 - Measured on a demo project with known defects: [docs/benchmark.md](docs/benchmark.md), with the
   published audit in [docs/demo](docs/demo/). Each pack's documentation lists its own limits.
+  The open code scanning alerts of this repository come from that demo, on purpose: CI audits
+  `demo/app` with the GitHub Action and uploads the SARIF.
 
 ## Install
 

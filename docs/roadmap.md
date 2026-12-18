@@ -39,7 +39,7 @@ competing with commercial SAST engines.
 | A3 | `app.ci-workflows`: GitHub Actions pinning, permissions, pull request checkouts, timeouts | done |
 | C1 | SARIF `partialFingerprints`, stable across runs | done |
 | C2 | `--baseline <findings.json>`: the gate counts only new findings | done |
-| C3 | Full container image with the pinned analysers (built, not published) | done |
+| C3 | Full container image with the pinned analysers, published to GHCR with each release | done |
 | C4 | Composite GitHub Action (`action.yml`) | done |
 | C5 | [`docs/ci.md`](ci.md): GitHub Actions, GitLab CI, plain Docker | done |
 | A5 | LLM call resilience: Semgrep rules for disabled timeouts and retries, default timeouts in request handlers | done |
