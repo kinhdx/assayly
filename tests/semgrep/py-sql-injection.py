@@ -42,6 +42,29 @@ def value_added_piece_by_piece(cur, city):
     cur.execute(query)
 
 
+def variable_concatenated(cur, clause):
+    query = "SELECT * FROM shops WHERE "
+    query += clause
+    # ruleid: py-sql-built-from-strings
+    cur.execute(query)
+
+
+def template_in_a_variable(cur, user, name):
+    template = "SELECT * FROM users WHERE id = {}"
+    # ruleid: py-sql-built-from-strings
+    cur.execute(template.format(user))
+    old_style = "SELECT * FROM users WHERE name = '%s'"
+    # ruleid: py-sql-built-from-strings
+    cur.execute(old_style % name)
+
+
+def pandas_keywords(engine, name):
+    # ruleid: py-sql-built-from-strings
+    pd.read_sql(sql=f"SELECT * FROM users WHERE name = '{name}'", con=engine)
+    # ruleid: py-sql-built-from-strings
+    pd.read_sql_query(con=engine, sql="SELECT * FROM users WHERE name = '" + name + "'")
+
+
 def sqlalchemy_text(engine, day):
     with engine.connect() as conn:
         # ruleid: py-sql-built-from-strings
@@ -75,6 +98,10 @@ def constant_text(cur, engine):
     query = "SELECT * FROM orders " + "WHERE paid"
     # ok: py-sql-built-from-strings
     cur.execute(query)
+    # ok: py-sql-built-from-strings
+    cur.execute("SELECT * FROM orders " + "WHERE paid " + "AND shipped")
+    # ok: py-sql-built-from-strings
+    cur.execute("SELECT * FROM orders".format())
     with engine.connect() as conn:
         # ok: py-sql-built-from-strings
         conn.execute(text("SELECT * FROM visits WHERE day = :day"), {"day": "2026-01-01"})

@@ -104,16 +104,21 @@ These rules flag what a file does not show; the control may live elsewhere.
 ## SQL built from strings (needs_review)
 
 `py-sql-built-from-strings` (`sql-built-from-strings`, CWE-89) reports Python SQL text built by an
-f-string, `%`, `.format` or concatenation with a non-constant value that reaches a database call:
-DB-API `execute`, `executemany` and `executescript`, SQLAlchemy `exec_driver_sql` and `text`, and
-pandas `read_sql` / `read_sql_query`. It follows the text through variables in the same function
-(Semgrep taint mode), including queries extended piece by piece.
+f-string, `%`, `.format` (also on a template held in a variable), `+` or `+=` that reaches a
+database call or a SQL-construction call: DB-API `execute`, `executemany` and `executescript`,
+SQLAlchemy `exec_driver_sql` and `text` (which builds a statement that may never run), and pandas
+`read_sql` / `read_sql_query` (positional or `sql=`). It follows the text through variables in
+the same function (Semgrep taint mode), including queries extended piece by piece.
 
 - Not reported: parameterised queries (values passed apart from the text), constant strings and
-  concatenations of constants, and psycopg's `sql.SQL(...).format(sql.Identifier(...))`.
-- Review, not confirmed: the interpolated value may be a module constant, an identifier read from
-  trusted configuration (DDL, `USE`, `TRUNCATE` cannot take parameters) or validated elsewhere.
-  Values are not followed across functions or files.
+  concatenations of literals (Semgrep folds variables it knows to be constant, so a query extended
+  with fixed placeholders stays clean), `.format()` without arguments, and psycopg's
+  `sql.SQL(...).format(sql.Identifier(...))`.
+- Review, not confirmed: an interpolated value may be a module constant (f-strings and `%` of
+  constants are still reported), an identifier read from trusted configuration (DDL, `USE`,
+  `TRUNCATE` cannot take parameters) or validated elsewhere. Values are not followed across
+  functions or files, and a query whose placeholders are chosen in branches Semgrep cannot fold
+  is reported.
 - Any method named `execute` counts as a database call, so another API with that name and
   formatted text can be reported.
 - SQL files, dbt models and Jinja templates are not read by this rule.

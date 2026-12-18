@@ -1,8 +1,9 @@
 # SQL text built by string formatting (f-string, %, .format, concatenation) that reaches a
-# database call, directly or through a variable in the same function. Findings need review: the
-# interpolated value may be a constant or validated elsewhere, which the rule cannot see.
-# Parameterised queries (values passed apart from the SQL text) and constant strings are not
-# reported, nor psycopg's sql.SQL(...).format(...) composition.
+# database call or SQLAlchemy text(), directly or through a variable in the same function. Findings
+# need review: the interpolated value may be a constant or validated elsewhere, which the rule
+# cannot always see. Parameterised queries (values passed apart from the SQL text), constant
+# strings (also concatenated, which Semgrep folds) and psycopg's sql.SQL(...).format(...)
+# composition are not reported.
 rules:
   - id: py-sql-built-from-strings
     languages: [python]
@@ -23,13 +24,21 @@ rules:
     pattern-sources:
       - pattern: f"...{$X}..."
       - patterns:
-          - pattern: '"..." % $X'
-      - pattern: '"...".format(...)'
-      - patterns:
           - pattern-either:
-              - pattern: '"..." + $X'
-              - pattern: '$X + "..."'
+              - pattern: $T % $X
+              - pattern: $T.format(...)
+              - pattern: $A + $B
+          # Constants: no formatting argument, or literals only (Semgrep folds constant
+          # variables into literals, so a query extended with fixed placeholders stays clean).
+          - pattern-not: $T.format()
+          - pattern-not: '"..." % "..."'
           - pattern-not: '"..." + "..."'
+          - pattern-not: $SQL.SQL(...).format(...)
+      # `query += value`: the variable takes what is appended; a literal suffix is a constant.
+      - patterns:
+          - pattern: $A += $B
+          - pattern-not: $A += "..."
+          - focus-metavariable: $A
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -41,4 +50,6 @@ rules:
               - pattern: sqlalchemy.sql.text($Q, ...)
               - pattern: $PD.read_sql($Q, ...)
               - pattern: $PD.read_sql_query($Q, ...)
+              - pattern: $PD.read_sql(..., sql=$Q, ...)
+              - pattern: $PD.read_sql_query(..., sql=$Q, ...)
           - focus-metavariable: $Q
