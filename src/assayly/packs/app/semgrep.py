@@ -32,6 +32,7 @@ from assayly.packs.app._tools import (
     links_inside,
     load_json,
     location,
+    relative_path,
     rules_dir,
     run_tool,
 )
@@ -65,6 +66,7 @@ class SemgrepCheck(Check):
         "target's nosemgrep comments, .semgrepignore and .gitignore are not honoured."
     )
     required_tools: ClassVar[tuple[str, ...]] = ("semgrep",)
+    reports_inputs: ClassVar[bool] = True
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         # Symlinks and junctions are excluded so Semgrep never reads files outside the target.
@@ -106,6 +108,13 @@ class SemgrepCheck(Check):
             raise ToolError("semgrep report has no results list")
         if report.get("skipped_rules"):
             raise ToolError(f"semgrep skipped rules: {report['skipped_rules']!r}")
+        scanned = (report.get("paths") or {}).get("scanned")
+        if not isinstance(scanned, list):
+            raise ToolError("semgrep report has no list of scanned paths")
+        for raw in scanned:  # files at least one rule applies to, by language
+            rel = relative_path(ctx.target, str(raw))
+            if rel is not None:
+                ctx.note_input(rel)
         tool = ctx.tool("semgrep")
         read: Reader = cache(_read)
         findings = [

@@ -10,6 +10,16 @@ versioning: [SemVer](https://semver.org/).
   `latest`) and `ghcr.io/kinhdx/assayly:<version>-full` (with the pinned analysers, also `full`),
   published by `.github/workflows/release.yml` for each release tag. `docs/ci.md` and the action's
   `image` input point to them.
+- Reports say what was checked. Each check records how many files it found that it applies to
+  (`inputs` in `findings.json`); a check that ran and found none is listed as "nothing to check",
+  and a scorecard dimension where every check that ran had nothing to check shows "n/a" instead
+  of a full score (the risk register says the same per item). The check table also gives each
+  check's confirmed and to-review counts, and a new table lists the target's files by type with
+  how many a check analysed, so file types no check reads (SQL, say) are visible. Checks that read
+  every file, such as the secrets scan, are named separately. `app.osv` and `ai.promptfoo` do not
+  report inputs. Plugin checks opt in with `reports_inputs` and `CheckContext.note_input`.
+- `findings.json` schema 0.3.0: `CheckResult.inputs` and `AuditRun.coverage` (additive; reports of
+  older runs render as before).
 
 ### Changed
 - `app.gitleaks`: hits of gitleaks' generic rule (`secret/generic-api-key`, a keyword near an

@@ -4,7 +4,7 @@
     no scripts, no external fonts, images or links. -#}
 {% set run = view.report.run %}
 {% set scoring = view.profile.scoring %}
-{% macro score_text(row) %}{% if row.final is none %}not assessed{% else %}{{ row.final }}/{{ scoring.max_score }}{% endif %}{% endmacro %}
+{% macro score_text(row) %}{% if row.nothing_to_check and not row.override %}n/a{% elif row.final is none %}not assessed{% else %}{{ row.final }}/{{ scoring.max_score }}{% endif %}{% endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -74,14 +74,38 @@ system or third-party service was contacted.
 {% endif %}
 Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.</p>
 <div class="table-wrap"><table>
-<thead><tr><th>Check</th><th>Outcome</th><th>Tools</th><th>Note</th></tr></thead>
+<thead><tr><th>Check</th><th>Outcome</th><th>Files checked</th><th>Confirmed</th><th>To review</th><th>Tools</th><th>Note</th></tr></thead>
 <tbody>
-{% for check in run.checks %}
-<tr><td><code>{{ check.check_id }}</code></td><td>{{ check.outcome.value }}</td><td>{% for tool in check.tools %}{{ tool.name }} {{ tool.version }}{{ ", " if not loop.last }}{% endfor %}</td><td>{{ check.message }}</td></tr>
+{% for row in view.checks %}
+{% set check = row.result %}
+<tr><td><code>{{ check.check_id }}</code></td><td>{{ row.label }}</td><td>{{ "" if check.inputs is none else check.inputs }}</td><td>{{ row.confirmed }}</td><td>{{ row.review }}</td><td>{% for tool in check.tools %}{{ tool.name }} {{ tool.version }}{{ ", " if not loop.last }}{% endfor %}</td><td>{{ check.message }}</td></tr>
 {% else %}
-<tr><td colspan="4" class="muted">No checks ran.</td></tr>
+<tr><td colspan="7" class="muted">No checks ran.</td></tr>
 {% endfor %}
 </tbody></table></div>
+{% if "nothing to check" in view.checks | map(attribute="label") | list %}
+<p>"Nothing to check" means the check found no file it applies to, so its rules were not exercised.</p>
+{% endif %}
+{% if run.coverage %}
+<p>Files in the target by type ({{ run.coverage.files }} files; installed and generated folders such
+as .venv are left out). "Analysed" counts the files read by a check that applies to that type of
+file.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Type</th><th>Files</th><th>Analysed</th></tr></thead>
+<tbody>
+{% for t in view.file_types %}
+<tr><td><code>{{ t.type }}</code></td><td>{{ t.files }}</td><td{{ raw(' class="muted"') if t.analysed == 0 }}>{{ t.analysed }}</td></tr>
+{% else %}
+<tr><td colspan="3" class="muted">No files.</td></tr>
+{% endfor %}
+{% if view.file_types_omitted %}
+<tr><td colspan="3" class="muted">{{ view.file_types_omitted }} more types</td></tr>
+{% endif %}
+</tbody></table></div>
+{% if run.coverage.read_every_file %}
+<p>Every file, whatever its type, was also scanned by {{ run.coverage.read_every_file | join(", ") }}.</p>
+{% endif %}
+{% endif %}
 {% if view.undescribed_checks %}
 <p>These checks ran but recorded no report metadata (a run made with an older Assayly, or a check
 that describes no rules), so their findings are scored only where the report profile maps them: {{ view.undescribed_checks | join(", ") }}.</p>
@@ -102,10 +126,10 @@ that describes no rules), so their findings are scored only where the report pro
 {% for row in view.scorecard %}
 <tr>
 <td>{{ row.dimension.title }}{% if row.dimension.description %}<br><span class="muted">{{ row.dimension.description }}</span>{% endif %}</td>
-<td><span class="score{{ " score-na" if row.final is none }}">{{ raw(score_text(row) | trim) }}</span>{% if row.override %}<br><span class="muted">assessor; computed {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}</span>{% endif %}</td>
+<td><span class="score{{ " score-na" if row.final is none or (row.nothing_to_check and not row.override) }}">{{ raw(score_text(row) | trim) }}</span>{% if row.override %}<br><span class="muted">assessor; computed {{ "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}</span>{% endif %}</td>
 <td>{{ row.confirmed }}</td>
 <td>{{ row.review }}</td>
-<td>{% if not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checks_ran | join(", ") }}{% endif %}</td>
+<td>{% if row.nothing_to_check %}nothing to check: {{ row.checks_ran | join(", ") }} found no file to check{{ "; " ~ row.checks_not_ran | join(", ") ~ " did not run" if row.checks_not_ran }}{% elif not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checked | join(", ") }}{% endif %}{{ "; nothing to check: " ~ row.no_input | join(", ") if row.no_input and not row.nothing_to_check }}</td>
 </tr>
 {% endfor %}
 </tbody></table></div>
@@ -113,7 +137,8 @@ that describes no rules), so their findings are scored only where the report pro
 {% for severity, cap in scoring.caps.items() | sort(attribute="0.rank", reverse=True) %}{{ severity.value }} {{ cap }}{{ ", " if not loop.last }}{% endfor %}
 {%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
 Findings to review cap it at {{ scoring.review_cap }}. {{ scoring.max_score }}/{{ scoring.max_score }} means no issue was found by the
-checks that ran; it does not mean that none exists.</p>
+checks that ran; it does not mean that none exists. n/a means those checks found nothing of that
+kind in the target to check.</p>
 {% set adjusted = view.scorecard | selectattr("override") | list %}
 {% if adjusted %}
 <h3>Assessor adjustments</h3>
@@ -182,7 +207,7 @@ checks that ran; it does not mean that none exists.</p>
 <thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
 <tbody>
 {% for row in table.rows %}
-<tr><td><code>{{ row.item.id }}</code></td><td>{{ row.item.title }}</td><td>{% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}<span class="muted">not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}</span>{% endif %}</td></tr>
+<tr><td><code>{{ row.item.id }}</code></td><td>{{ row.item.title }}</td><td>{% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}<span class="muted">nothing to check ({{ row.covered_by | join(", ") }} found no file to check)</span>{% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}<span class="muted">not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}</span>{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% endfor %}

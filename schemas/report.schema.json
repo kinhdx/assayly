@@ -18,6 +18,18 @@
           "title": "Checks",
           "type": "array"
         },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absent for runs made with an older Assayly."
+        },
         "finished_at": {
           "format": "date-time",
           "title": "Finished At",
@@ -38,7 +50,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -336,6 +348,20 @@
           "title": "Finding Count",
           "type": "integer"
         },
+        "inputs": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Files of the target the check found it applies to; 0 means it found nothing to check. Absent when unknown: the check did not run to the end, does not report it, or the run was made with an older Assayly.",
+          "title": "Inputs"
+        },
         "message": {
           "anyOf": [
             {
@@ -581,6 +607,39 @@
       "title": "ConnectorInventory",
       "type": "object"
     },
+    "Coverage": {
+      "additionalProperties": false,
+      "description": "What the checks that ran read, by file type, so a report can say what was not looked at.",
+      "properties": {
+        "file_types": {
+          "description": "Most files first.",
+          "items": {
+            "$ref": "#/$defs/FileTypeCount"
+          },
+          "title": "File Types",
+          "type": "array"
+        },
+        "files": {
+          "description": "Files in the target, outside vendored directories.",
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "read_every_file": {
+          "description": "Checks that ran and read every file, such as a secrets scan.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Read Every File",
+          "type": "array"
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
     "Evidence": {
       "additionalProperties": false,
       "properties": {
@@ -639,6 +698,35 @@
         "description"
       ],
       "title": "Evidence",
+      "type": "object"
+    },
+    "FileTypeCount": {
+      "additionalProperties": false,
+      "description": "Files of one type in the target, and how many of them a check analysed.",
+      "properties": {
+        "analysed": {
+          "description": "Files of this type read by at least one check that selects the files it applies to; checks that read every file are listed in ``Coverage.read_every_file``.",
+          "minimum": 0,
+          "title": "Analysed",
+          "type": "integer"
+        },
+        "files": {
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "type": {
+          "description": "Lower-case suffix such as '.sql', or the file name if none.",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "files",
+        "analysed"
+      ],
+      "title": "FileTypeCount",
       "type": "object"
     },
     "Finding": {
@@ -1022,7 +1110,7 @@
       "type": "object"
     }
   },
-  "$id": "https://assayly.dev/schemas/0.2.0/report.schema.json",
+  "$id": "https://assayly.dev/schemas/0.3.0/report.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "The document written as ``findings.json``.",
@@ -1071,7 +1159,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.2.0",
+      "default": "0.3.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1087,5 +1175,5 @@
   ],
   "title": "Report",
   "type": "object",
-  "x-assayly-schema-version": "0.2.0"
+  "x-assayly-schema-version": "0.3.0"
 }

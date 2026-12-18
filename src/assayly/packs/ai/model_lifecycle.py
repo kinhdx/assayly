@@ -120,6 +120,7 @@ class ModelLifecycleCheck(Check):
         "Reports model ids in code and configuration that the provider has shut down, serves "
         "with another model or has deprecated, and floating '-latest' aliases."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(self, lifecycle: Lifecycle | None = None) -> None:
         self._lifecycle = lifecycle
@@ -136,6 +137,7 @@ class ModelLifecycleCheck(Check):
                 Location(path=rel)
             except ValidationError:  # a name the report cannot hold
                 continue
+            ctx.note_input(rel)
             text = _read(path)
             if text is None:
                 skipped.append(rel)

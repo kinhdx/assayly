@@ -71,6 +71,8 @@ when the check cannot apply. Checks must not read the environment or the current
 To place its findings in the report scorecard and risk register, a check declares `report_rules`
 (dimension and fix effort per rule) and `report_covers` (taxonomy items it looks for), usually from a
 `report-rules.yaml` next to it: see [docs/reports.md](docs/reports.md#how-checks-describe-their-rules).
+So that a report can tell "no finding" from "nothing to check", set `reports_inputs = True` and call
+`ctx.note_input(rel_path)` for each file the check applies to.
 
 After changing domain models, regenerate the schema with `uv run assayly schema --out schemas` and bump
 `SCHEMA_VERSION` in `src/assayly/models.py` when the change is not backward compatible.

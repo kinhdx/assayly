@@ -28,17 +28,43 @@ system or third-party service was contacted.
 {% endif %}
 Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.
 
-| Check | Outcome | Tools | Note |
-|---|---|---|---|
-{% for check in run.checks %}
-| {{ check.check_id }} | {{ check.outcome.value }} | {% for tool in check.tools %}{{ tool.name }} {{ tool.version }}{{ ", " if not loop.last }}{% endfor %} | {{ check.message }} |
+| Check | Outcome | Files checked | Confirmed | To review | Tools | Note |
+|---|---|---|---|---|---|---|
+{% for row in view.checks %}
+{% set check = row.result %}
+| {{ check.check_id }} | {{ row.label }} | {{ "" if check.inputs is none else check.inputs }} | {{ row.confirmed }} | {{ row.review }} | {% for tool in check.tools %}{{ tool.name }} {{ tool.version }}{{ ", " if not loop.last }}{% endfor %} | {{ check.message }} |
 {% else %}
-| (none) | | | |
+| (none) | | | | | | |
 {% endfor %}
+{% if "nothing to check" in view.checks | map(attribute="label") | list %}
+
+"Nothing to check" means the check found no file it applies to, so its rules were not exercised.
+{% endif %}
 {% if view.undescribed_checks %}
 
 These checks ran but recorded no report metadata (a run made with an older Assayly, or a check
 that describes no rules), so their findings are scored only where the report profile maps them: {{ view.undescribed_checks | join(", ") }}.
+{% endif %}
+{% if run.coverage %}
+
+Files in the target by type ({{ run.coverage.files }} files; installed and generated folders such
+as .venv are left out). "Analysed" counts the files read by a check that applies to that
+type of file.
+
+| Type | Files | Analysed |
+|---|---|---|
+{% for t in view.file_types %}
+| {{ t.type }} | {{ t.files }} | {{ t.analysed }} |
+{% else %}
+| (no files) | 0 | 0 |
+{% endfor %}
+{% if view.file_types_omitted %}
+| {{ view.file_types_omitted }} more types | | |
+{% endif %}
+{% if run.coverage.read_every_file %}
+
+Every file, whatever its type, was also scanned by {{ run.coverage.read_every_file | join(", ") }}.
+{% endif %}
 {% endif %}
 {% if run.notes %}
 
@@ -54,14 +80,15 @@ Run notes:
 | Dimension | Score | Confirmed | To review | Coverage |
 |---|---|---|---|---|
 {% for row in view.scorecard %}
-| {{ row.dimension.title }} | {{ "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }}{{ " (assessor; computed " ~ ("not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score) ~ ")" if row.override }} | {{ row.confirmed }} | {{ row.review }} | {% if not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checks_ran | join(", ") }}{% endif %} |
+| {{ row.dimension.title }} | {{ "n/a" if row.nothing_to_check and not row.override else "not assessed" if row.final is none else row.final ~ "/" ~ scoring.max_score }}{{ " (assessor; computed " ~ ("not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score) ~ ")" if row.override }} | {{ row.confirmed }} | {{ row.review }} | {% if row.nothing_to_check %}nothing to check: {{ row.checks_ran | join(", ") }} found no file to check{{ "; " ~ row.checks_not_ran | join(", ") ~ " did not run" if row.checks_not_ran }}{% elif not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checked | join(", ") }}{% endif %}{{ "; nothing to check: " ~ row.no_input | join(", ") if row.no_input and not row.nothing_to_check }} |
 {% endfor %}
 
 A score is capped by the worst confirmed finding in the dimension:
 {% for severity, cap in scoring.caps.items() | sort(attribute="0.rank", reverse=True) %}{{ severity.value }} {{ cap }}{{ ", " if not loop.last }}{% endfor %}
 {%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
 Findings to review cap it at {{ scoring.review_cap }}. {{ scoring.max_score }}/{{ scoring.max_score }} means no
-issue was found by the checks that ran; it does not mean that none exists.
+issue was found by the checks that ran; it does not mean that none exists. n/a means those checks
+found nothing of that kind in the target to check.
 {% set adjusted = view.scorecard | selectattr("override") | list %}
 {% if adjusted %}
 
@@ -131,7 +158,7 @@ Source: {{ table.taxonomy.source }} (read {{ table.taxonomy.read }}).
 | ID | Risk | Status |
 |---|---|---|
 {% for row in table.rows %}
-| {{ row.item.id }} | {{ row.item.title }} | {% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}{% endif %} |
+| {{ row.item.id }} | {{ row.item.title }} | {% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}nothing to check ({{ row.covered_by | join(", ") }} found no file to check){% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}{% endif %} |
 {% endfor %}
 
 {% endfor %}

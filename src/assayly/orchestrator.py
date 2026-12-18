@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from assayly import __version__
 from assayly.checks import Check, CheckContext, CheckSkipped, check_attribute_problem
 from assayly.config import RunConfig
+from assayly.coverage import census
 from assayly.models import (
     INVENTORY_TYPES,
     AuditRun,
@@ -41,7 +42,8 @@ MAX_PROOF_TESTS = 200  # per run, the most severe findings first; the rest get n
 _SEVERITY_RANK = [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO]
 
 Clock = Callable[[], datetime]
-_Outcome = tuple[CheckResult, list[Finding], list[Inventory], list[ProofSpec]]
+# The result, findings, inventories, proofs, and the paths the check applied to.
+_Outcome = tuple[CheckResult, list[Finding], list[Inventory], list[ProofSpec], set[str]]
 RunIdFactory = Callable[[], str]
 
 
@@ -96,14 +98,22 @@ def run_audit(
     findings: list[Finding] = []
     inventories: list[Inventory] = []
     proofs: list[ProofSpec] = []
+    analysed: set[str] = set()
     for check in selected:
-        result, produced, listed, proved = _run_check(
+        result, produced, listed, proved, read = _run_check(
             check, config, runner, run_id, {f.id for f in findings}
         )
         results.append(result)
         findings.extend(produced)
         inventories.extend(listed)
         proofs.extend(proved)
+        analysed |= read
+    every_file = {c.id for c, r in zip(selected, results, strict=True) if _reads_all(c, r)}
+    coverage = census(config.target, analysed, every_file)
+    results = [
+        r.model_copy(update={"inputs": coverage.files}) if r.check_id in every_file else r
+        for r in results
+    ]
     severity = {f.id: f.severity for f in findings}
     proofs.sort(key=lambda spec: _SEVERITY_RANK.index(severity[spec.finding_id]))
     proof_tests, proof_artifacts = _proof_tests(config, runner, storage, run_id, proofs, run_notes)
@@ -122,6 +132,7 @@ def run_audit(
         finished_at=clock(),
         allow_network=config.allow_network,
         checks=results,
+        coverage=coverage,
         notes=run_notes,
     )
     report = Report(
@@ -162,7 +173,7 @@ def _run_check(
             rules=rules,
             covers=covers,
         )
-        return result, [], [], []
+        return result, [], [], [], set()
 
     if check.needs_network and not config.allow_network:
         return skipped("Needs network access; enable allow_network to run it.")
@@ -207,8 +218,11 @@ def _run_check(
             [],
             [],
             [],
+            set(),
         )
     outcome = CheckOutcome.FAILED if produced else CheckOutcome.PASSED
+    # Kept only when the check says it reports them all; a partial record would claim "nothing".
+    read = set(ctx.inputs) if check.reports_inputs else set()
     return (
         CheckResult(
             check_id=check.id,
@@ -217,11 +231,18 @@ def _run_check(
             tools=tool_list,
             rules=rules,
             covers=covers,
+            inputs=len(read) if check.reports_inputs else None,
         ),
         produced,
         listed,
         proved,
+        read,
     )
+
+
+def _reads_all(check: Check, result: CheckResult) -> bool:
+    ran = result.outcome in (CheckOutcome.PASSED, CheckOutcome.FAILED)
+    return ran and check.reads_every_file
 
 
 def _validate_proofs(proofs: list[ProofSpec], findings: list[Finding]) -> list[ProofSpec]:

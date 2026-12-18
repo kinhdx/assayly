@@ -103,6 +103,7 @@ class Unreadable:
 class Found:
     jobs: list[Job] = field(default_factory=list)
     unreadable: list[Unreadable] = field(default_factory=list)
+    inputs: list[str] = field(default_factory=list)  # schedule files read (any YAML: CronJobs)
 
 
 class _Invalid(ValueError):
@@ -139,6 +140,8 @@ def find_jobs(target: Path) -> Found:
         reader = _reader_for(rel)
         if reader is None:
             continue
+        if reader is not _kubernetes:  # any YAML file may hold a CronJob: counted if it does
+            found.inputs.append(rel)
         try:
             # The budget stops a reader before it loads the files of jobs past the limit.
             jobs = reader(ctx, rel, _read_text(path), MAX_JOBS - len(found.jobs) + 1)
@@ -152,6 +155,8 @@ def find_jobs(target: Path) -> Found:
         except (TypeError, AttributeError, ValueError):  # an unexpected shape in untrusted input
             found.unreadable.append(Unreadable(Location(path=rel), "unexpected structure"))
             continue
+        if reader is _kubernetes and jobs:
+            found.inputs.append(rel)
         room = MAX_JOBS - len(found.jobs)
         if len(jobs) > room:
             found.unreadable.append(

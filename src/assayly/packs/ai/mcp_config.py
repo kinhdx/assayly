@@ -123,6 +123,7 @@ class McpConfigCheck(Check):
         "and reports toxic flows, unpinned or archived packages, literal credentials, plain-HTTP "
         "servers and settings that skip confirmations."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(self, catalog: Catalog | None = None) -> None:
         self._catalog = catalog
@@ -132,6 +133,7 @@ class McpConfigCheck(Check):
         findings: list[Finding] = []
         connectors: list[Connector] = []
         for config in find_config_files(ctx.target):
+            ctx.note_input(config.rel)
             read_config(config)
             if config.error is not None:
                 findings.append(_unreadable(ctx, config))

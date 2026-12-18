@@ -15,6 +15,7 @@ from assayly.models import (
     CheckResult,
     Classification,
     Effort,
+    FileTypeCount,
     Finding,
     FindingStatus,
     ProofTest,
@@ -26,6 +27,13 @@ from assayly.reporting.overrides import Overrides, ScoreOverride
 from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
 
 _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
+FILE_TYPE_ROWS = 10
+
+
+def no_input(check: CheckResult) -> bool:
+    """The check ran to the end, found no file it applies to, and so found nothing. Unknown
+    (``inputs`` absent, as in older runs) is never "nothing to check"."""
+    return check.outcome in _RAN and check.inputs == 0 and check.finding_count == 0
 
 
 class RuleResolver:
@@ -74,6 +82,15 @@ class DimensionScore:
     checks_not_ran: tuple[str, ...]
     incomplete: tuple[str, ...]  # checks that reported part of the target as not analysed
     override: ScoreOverride | None = None  # the assessor's score and reason, if any
+    # Every check informing it that ran found no file it applies to, and nothing was found:
+    # the target has nothing of this kind, so a score would claim more than was checked.
+    nothing_to_check: bool = False
+    no_input: tuple[str, ...] = ()  # checks that ran but found no file they apply to
+
+    @property
+    def checked(self) -> tuple[str, ...]:
+        """Checks that ran and had files to check."""
+        return tuple(c for c in self.checks_ran if c not in self.no_input)
 
     @property
     def partial(self) -> bool:
@@ -119,6 +136,21 @@ class RegisterRow:
     covered_by: tuple[str, ...]  # checks that look for this item and ran
     not_run: tuple[str, ...]  # checks that look for it but did not run
     incomplete: tuple[str, ...]  # covering checks that could not analyse every file
+    no_input: tuple[str, ...] = ()  # covering checks that ran but found no file to check
+
+    @property
+    def nothing_to_check(self) -> bool:
+        return bool(self.covered_by) and set(self.covered_by) <= set(self.no_input)
+
+
+@dataclass(frozen=True)
+class CheckRow:
+    """One check of the run as the report lists it."""
+
+    result: CheckResult
+    label: str  # passed, found issues, nothing to check, skipped, error
+    confirmed: int
+    review: int
 
 
 @dataclass(frozen=True)
@@ -151,6 +183,9 @@ class ReportView:
     other_classifications: tuple[OtherClassification, ...]
     appendix: tuple[Finding, ...]
     proofs: dict[str, ProofTest] = field(default_factory=dict)
+    checks: tuple[CheckRow, ...] = ()
+    file_types: tuple[FileTypeCount, ...] = ()  # most files first, at most FILE_TYPE_ROWS
+    file_types_omitted: int = 0  # further types, not shown
 
     @property
     def undescribed_checks(self) -> tuple[str, ...]:
@@ -171,6 +206,7 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
     resolver = RuleResolver(profile, checks)
     known_dimensions = {d.id for d in profile.dimensions}
     outcome = {c.check_id: c.outcome for c in checks}
+    empty = {c.check_id for c in checks if no_input(c)}
 
     grouped: dict[tuple[str, str, FindingStatus, str], list[Finding]] = defaultdict(list)
     for finding in report.findings:
@@ -201,6 +237,8 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
     for group in groups:
         if group.bucket is not None:
             buckets[group.bucket].append(group)
+    coverage = report.run.coverage
+    types = coverage.file_types if coverage else []
 
     return ReportView(
         report=report,
@@ -208,7 +246,7 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
         totals=_totals(report.findings),
         scorecard=tuple(
             replace(
-                _score(profile, dim, groups, resolver, outcome, incomplete),
+                _score(profile, dim, groups, resolver, outcome, incomplete, empty),
                 override=overrides.scores.get(dim.id) if overrides else None,
             )
             for dim in profile.dimensions
@@ -220,13 +258,39 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
         roadmap=tuple((name, tuple(items)) for name, items in buckets.items() if items),
         coverage_gaps=tuple(gaps),
         unscored=_per_rule(g for g in groups if g.unscored),
-        register=tuple(_register(t, report, outcome, incomplete) for t in profile.taxonomies),
+        register=tuple(
+            _register(t, report, outcome, incomplete, empty) for t in profile.taxonomies
+        ),
         other_classifications=_others(report.findings, profile.taxonomies),
         appendix=tuple(
             sorted(report.findings, key=_finding_order)[: profile.limits.appendix_findings]
         ),
         proofs={p.finding_id: p for p in report.proof_tests},
+        checks=_check_rows(report),
+        file_types=tuple(types[:FILE_TYPE_ROWS]),
+        file_types_omitted=max(0, len(types) - FILE_TYPE_ROWS),
     )
+
+
+def _check_rows(report: Report) -> tuple[CheckRow, ...]:
+    counts: dict[str, Counter[FindingStatus]] = defaultdict(Counter)
+    for finding in report.findings:
+        counts[finding.check_id][finding.status] += 1
+    return tuple(
+        CheckRow(
+            result=check,
+            label=_label(check),
+            confirmed=counts[check.check_id][FindingStatus.CONFIRMED],
+            review=counts[check.check_id][FindingStatus.NEEDS_REVIEW],
+        )
+        for check in report.run.checks
+    )
+
+
+def _label(check: CheckResult) -> str:
+    if no_input(check):
+        return "nothing to check"
+    return "found issues" if check.outcome is CheckOutcome.FAILED else check.outcome.value
 
 
 def _group(
@@ -317,6 +381,7 @@ def _score(
     resolver: RuleResolver,
     outcome: dict[str, CheckOutcome],
     incomplete: set[str],
+    empty: set[str],
 ) -> DimensionScore:
     mine = [g for g in groups if g.dimension == dimension.id]
     feeding = {c for c in outcome if dimension.id in resolver.dimensions_of(c)}
@@ -348,6 +413,8 @@ def _score(
         checks_ran=tuple(ran),
         checks_not_ran=tuple(sorted(feeding - set(ran))),
         incomplete=tuple(sorted(c for c in incomplete if c in feeding)),
+        nothing_to_check=bool(ran) and set(ran) <= empty and not mine,
+        no_input=tuple(c for c in ran if c in empty),
     )
 
 
@@ -356,6 +423,7 @@ def _register(
     report: Report,
     outcome: dict[str, CheckOutcome],
     incomplete: set[str],
+    empty: set[str],
 ) -> RegisterTable:
     found: dict[str, Counter[FindingStatus]] = defaultdict(Counter)
     for finding in report.findings:
@@ -375,6 +443,7 @@ def _register(
             covered_by=tuple(sorted(c for c in covering[item.id] if outcome[c] in _RAN)),
             not_run=tuple(sorted(c for c in covering[item.id] if outcome[c] not in _RAN)),
             incomplete=tuple(sorted(covering[item.id] & incomplete)),
+            no_input=tuple(sorted(covering[item.id] & empty)),
         )
         for item in taxonomy.items
     )

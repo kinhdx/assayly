@@ -68,6 +68,7 @@ class AgentConfigCheck(Check):
         "Reports coding-agent settings and CI or script commands that let an agent run shell "
         "commands, edit files or use MCP tools without a human approving them."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(self, catalog: dict[str, Any] | None = None) -> None:
         self._catalog = catalog
@@ -84,11 +85,14 @@ class AgentConfigCheck(Check):
             file = _File(path, rel)
             for agent in catalog["settings"]:
                 if any(matches(rel, pattern) for pattern in agent["files"]):
+                    ctx.note_input(rel)
                     findings.extend(_settings(ctx, catalog, agent, file))
             for local in catalog["local_files"]:
                 if matches(rel, local["file"]):
+                    ctx.note_input(rel)
                     findings.append(_local(ctx, catalog, local, file))
             if any(matches(rel, pattern) for pattern in catalog["commands"]["files"]):
+                ctx.note_input(rel)
                 findings.extend(_commands(ctx, catalog, file))
         return findings
 

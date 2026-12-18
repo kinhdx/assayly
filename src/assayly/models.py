@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"
 
 DEFAULT_TENANT = "local"
 
@@ -358,6 +358,36 @@ class CheckResult(_Model):
     covers: list[Classification] = Field(
         default_factory=list, description="Taxonomy items the check looks for."
     )
+    inputs: int | None = Field(
+        default=None,
+        ge=0,
+        description="Files of the target the check found it applies to; 0 means it found "
+        "nothing to check. Absent when unknown: the check did not run to the end, does not "
+        "report it, or the run was made with an older Assayly.",
+    )
+
+
+class FileTypeCount(_Model):
+    """Files of one type in the target, and how many of them a check analysed."""
+
+    type: str = Field(description="Lower-case suffix such as '.sql', or the file name if none.")
+    files: int = Field(ge=0)
+    analysed: int = Field(
+        ge=0,
+        description="Files of this type read by at least one check that selects the files it "
+        "applies to; checks that read every file are listed in ``Coverage.read_every_file``.",
+    )
+
+
+class Coverage(_Model):
+    """What the checks that ran read, by file type, so a report can say what was not looked at."""
+
+    files: int = Field(ge=0, description="Files in the target, outside vendored directories.")
+    file_types: list[FileTypeCount] = Field(default_factory=list, description="Most files first.")
+    read_every_file: list[str] = Field(
+        default_factory=list,
+        description="Checks that ran and read every file, such as a secrets scan.",
+    )
 
 
 class AuditRun(_Model):
@@ -371,6 +401,9 @@ class AuditRun(_Model):
     finished_at: datetime
     allow_network: bool
     checks: list[CheckResult] = Field(default_factory=list)
+    coverage: Coverage | None = Field(
+        default=None, description="Absent for runs made with an older Assayly."
+    )
     notes: list[str] = Field(default_factory=list)
 
 

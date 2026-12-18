@@ -142,6 +142,7 @@ class AutomationsCheck(Check):
         "crontab) with their frequency, the models they call and an estimated daily cost, and "
         "flags overlapping jobs, very frequent schedules and frequent frontier-model runs."
     )
+    reports_inputs: ClassVar[bool] = True
 
     def __init__(self, prices: PriceTable | None = None) -> None:
         self._prices = prices
@@ -149,6 +150,8 @@ class AutomationsCheck(Check):
     def run(self, ctx: CheckContext) -> list[Finding]:
         prices = self._prices or load_prices()
         found = find_jobs(ctx.target)
+        for rel in found.inputs:
+            ctx.note_input(rel)
         scans: dict[int, tuple[frozenset[ModelPrice], bool]] = {}  # shared texts scanned once
         frequencies: dict[tuple[str, ...], _cron.Stats] = {}  # same schedules, same numbers
         work = _Budget(FREQUENCY_WORK)
