@@ -29,7 +29,7 @@ APPLIES = [
     (AutomationsCheck, ".github/workflows/nightly.yml", WORKFLOW),
     (EvalGapsCheck, "app/chat.py", "from openai import OpenAI\nclient = OpenAI()\n"),
     (McpConfigCheck, ".mcp.json", '{"mcpServers": {}}\n'),
-    (ModelLifecycleCheck, "app/chat.py", "MODEL = 'some-model'\n"),
+    (ModelLifecycleCheck, "app/chat.py", "MODEL = 'claude-sonnet-4-5'\n"),
     (CiWorkflowsCheck, ".github/workflows/ci.yml", "on: push\njobs: {}\n"),
     (ProjectHygieneCheck, "Dockerfile", "FROM python:3.12-slim\n"),
     (SupabaseRlsCheck, "supabase/migrations/0001_init.sql", "create table notes (id int);\n"),
@@ -89,3 +89,26 @@ def test_the_census_folds_rare_types_into_one_row(tmp_path: Path) -> None:
     assert (other.type, other.read, other.read_by) == (OTHER_TYPES, 1, ["x.b"])
     assert sum(t.files for t in coverage.file_types) == coverage.files
     assert coverage.read_all_types == ["app.gitleaks"]
+
+
+@pytest.mark.parametrize(
+    ("text", "counted"),
+    [
+        ("MODEL = 'claude-sonnet-4-5'\n", True),  # a current id
+        ("client.create(model='gpt-4o-mini')\n", True),
+        ("llm = Gemini('gemini-2.5-flash')\n", True),
+        ('model = "o3"\n', True),  # a short id after a model key
+        ("model = 'gpt-4-0314'\n", True),  # a shut-down id: a finding, so counted
+        ("STAGE = 'o3'\n", False),  # a short id with no model key
+        ("PORT = 8080\nNAME = 'orders'\n", False),
+        ("id = 'anthropic.claude-3-haiku-20240307-v1:0'\n", False),  # Bedrock: not this check's
+    ],
+)
+def test_model_lifecycle_counts_only_files_that_name_a_model(
+    tmp_path: Path, clock: Iterator[datetime], text: str, counted: bool
+) -> None:
+    report = run_checks(
+        _config(tmp_path, {"app/llm.py": text}), clock, FakeRunner(), ModelLifecycleCheck()
+    )
+    [result] = report.run.checks
+    assert result.inputs == (1 if counted else 0), result

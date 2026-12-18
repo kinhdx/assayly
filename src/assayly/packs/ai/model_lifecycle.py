@@ -28,7 +28,7 @@ from pydantic import ValidationError
 from assayly import __version__
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
-from assayly.packs.ai._model_reading import id_pattern, model_hits
+from assayly.packs.ai._model_reading import family_pattern, id_pattern, model_hits
 from assayly.packs.app._tools import cwe, iter_files
 from assayly.taxonomies import llm
 
@@ -54,6 +54,7 @@ class Lifecycle:
     entries: dict[str, Entry]  # lower-case id
     keyed: frozenset[str]  # ids that count only after a model key
     pattern: re.Pattern[str]
+    families: re.Pattern[str]  # any model id, current or not
     scope: dict[str, list[str]]
 
     def successor(self, entry: Entry) -> tuple[str | None, str | None]:
@@ -92,6 +93,7 @@ def load_lifecycle() -> Lifecycle:
         entries=entries,
         keyed=frozenset(k.lower() for k in data["keyed"]),
         pattern=id_pattern(entries, data["aliases"]["pattern"], data["keyed"]),
+        families=family_pattern(data["families"]),
         scope=dict(data["scope"]),
     )
 
@@ -137,12 +139,15 @@ class ModelLifecycleCheck(Check):
                 Location(path=rel)
             except ValidationError:  # a name the report cannot hold
                 continue
-            ctx.note_input(rel)
             text = _read(path)
             if text is None:
                 skipped.append(rel)
                 continue
-            findings.extend(_file_findings(ctx, lifecycle, rel, text))
+            found = _file_findings(ctx, lifecycle, rel, text)
+            # Only a file that names a model, current or not, had something to check.
+            if found or lifecycle.families.search(text):
+                ctx.note_input(rel)
+            findings.extend(found)
         if skipped:
             findings.append(_incomplete(ctx, skipped))
         return findings
