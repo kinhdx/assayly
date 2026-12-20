@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import itertools
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
 from assayly.checks import declared_rules
 from assayly.config import RunConfig
-from assayly.models import FindingStatus, Report
+from assayly.models import Finding, FindingStatus, Report
 from assayly.packs.app.gitlab_ci import GitlabCiCheck
 from conftest import FakeRunner, run_checks
 
@@ -43,6 +45,7 @@ default:
   image: python@{DIGEST}
   timeout: 20 minutes
 build:
+  extends: .base
   image: $BUILD_IMAGE
   services:
     - postgres@{DIGEST}
@@ -80,6 +83,10 @@ def _found(report: Report) -> list[tuple[str, str, int | None, FindingStatus]]:
 def _rules(text: str, config: RunConfig, clock: Iterator[datetime]) -> list[str]:
     _write(config.target, CI, text)
     return sorted(f.rule_id for f in _run(config, clock).findings)
+
+
+def _other_than_timeouts(report: Report) -> list[Finding]:
+    return [f for f in report.findings if f.rule_id != "gitlab-job-no-timeout"]
 
 
 def test_a_hardened_pipeline_gives_nothing(config: RunConfig, clock: Iterator[datetime]) -> None:
@@ -230,7 +237,7 @@ child:
 
 def test_images_not_pinned_by_digest(config: RunConfig, clock: Iterator[datetime]) -> None:
     _write(config.target, CI, IMAGES)
-    findings = _run(config, clock).findings
+    findings = _other_than_timeouts(_run(config, clock))
     assert [(f.rule_id, f.locations[0].start_line, f.status) for f in findings] == [
         ("gitlab-image-not-pinned", 4, REVIEW)
     ]
@@ -248,10 +255,33 @@ def test_images_not_pinned_by_digest(config: RunConfig, clock: Iterator[datetime
     assert "2 of them use `latest` or no tag" in message
 
 
+def test_the_including_file_wins_a_variable(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(
+        config.target,
+        CI,
+        "include:\n  - local: /ci/first.yml\n  - local: /ci/second.yml\n"
+        "variables:\n  MAIN_IMG: node:latest\n"
+        "a:\n  image: $MAIN_IMG\n  timeout: 5m\n  script: [a]\n"
+        "b:\n  image: $LATER_IMG\n  timeout: 5m\n  script: [b]\n",
+    )
+    _write(
+        config.target,
+        "ci/first.yml",
+        f"include:\n  - local: /ci/nested.yml\nvariables:\n  MAIN_IMG: node@{DIGEST}\n"
+        "  LATER_IMG: tool:1\n",
+    )
+    _write(config.target, "ci/nested.yml", f"variables:\n  LATER_IMG: tool@{DIGEST}\n")
+    _write(config.target, "ci/second.yml", f"variables:\n  LATER_IMG: tool@{DIGEST}\n")
+    (finding,) = _run(config, clock).findings
+    assert finding.rule_id == "gitlab-image-not-pinned"
+    assert "node:latest" in finding.message  # the pipeline file's own value wins
+    assert "tool" not in finding.message  # the later include wins over the earlier one
+
+
 def test_a_job_variable_resolves_an_image(config: RunConfig, clock: Iterator[datetime]) -> None:
     text = (
         f"default:\n  timeout: 5m\nbuild:\n  variables:\n    IMG: tool@{DIGEST}\n"
-        "  image: ${IMG}\n  script: [b]\n"
+        "  image: ${IMG}\n  timeout: 5m\n  script: [b]\n"
     )
     assert _rules(text, config, clock) == []
 
@@ -290,9 +320,40 @@ other:
 """
 
 
+def test_more_credential_names_and_values(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = (
+        "variables:\n"
+        "  DB_PASS: pa$$word\n"
+        "  SIGNING_KEY: abc123\n"
+        "  POSTGRES_PASSWORD: 123456\n"
+        "  TOKEN_TTL: 3600\n"
+        "  CACHE_KEY: deps-v1\n"
+        "  REFERENCE_TOKEN: $${OTHER}x\n"
+        "  WRAPPED_TOKEN: ${OTHER}\n"
+        "default:\n"
+        "  services:\n"
+        "    - name: postgres@" + DIGEST + "\n"
+        "      variables:\n"
+        "        SHARED_PASSWORD: hunter2\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _other_than_timeouts(_run(config, clock))
+    message = finding.message
+    for name in (
+        "DB_PASS",
+        "SIGNING_KEY",
+        "POSTGRES_PASSWORD",
+        "REFERENCE_TOKEN",
+        "SHARED_PASSWORD",
+    ):
+        assert name in message
+    for name in ("TOKEN_TTL", "CACHE_KEY", "WRAPPED_TOKEN"):
+        assert name not in message
+
+
 def test_credentials_written_in_variables(config: RunConfig, clock: Iterator[datetime]) -> None:
     _write(config.target, CI, CREDENTIALS)
-    findings = _run(config, clock).findings
+    findings = _other_than_timeouts(_run(config, clock))
     assert [(f.rule_id, f.locations[0].start_line, f.status) for f in findings] == [
         ("gitlab-variable-credential", 2, REVIEW)
     ]
@@ -351,8 +412,35 @@ def test_jobs_without_a_timeout(config: RunConfig, clock: Iterator[datetime]) ->
     assert "not read" not in message  # nothing is included from elsewhere
 
 
-def test_a_default_timeout_covers_every_job(config: RunConfig, clock: Iterator[datetime]) -> None:
-    assert _rules("default:\n  timeout: 1h\nplain:\n  script: [g]\n", config, clock) == []
+def test_a_default_timeout_is_named_not_relied_on(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(config.target, CI, "default:\n  timeout: 1h\nplain:\n  script: [g]\n")
+    (finding,) = _run(config, clock).findings
+    assert finding.rule_id == "gitlab-job-no-timeout"
+    assert "ci_default_timeout_inheritance" in finding.message
+
+
+def test_overlapping_extends_are_resolved_once(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # 30 levels of templates, each extending all eight of the level above: exponential paths.
+    levels = [[f".l{level}-{i}" for i in range(8)] for level in range(30)]
+    lines = [f"{name}:\n  variables: {{A: b}}\n" for name in levels[0]]
+    for upper, lower in itertools.pairwise(levels):
+        parents = ", ".join(upper)
+        lines += [f"{name}:\n  extends: [{parents}]\n" for name in lower]
+    lines.append(f"job:\n  extends: [{', '.join(levels[-1])}]\n  script: [x]\n")
+    _write(config.target, CI, "".join(lines))
+    started = time.monotonic()
+    (finding,) = _run(config, clock).findings
+    assert time.monotonic() - started < 5
+    assert "job(s) job set no" in finding.message
+
+
+def test_extends_that_loop_are_not_reported(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = "a:\n  extends: b\n  script: [a]\nb:\n  extends: a\n  script: [b]\n"
+    assert _rules(text, config, clock) == []
 
 
 def test_remote_includes_are_named_in_the_timeout_message(

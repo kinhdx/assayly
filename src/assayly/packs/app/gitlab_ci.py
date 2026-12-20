@@ -38,6 +38,7 @@ MAX_EXTENDS = 11  # "The `extends` keyword supports up to eleven levels of inher
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _DIGEST = re.compile(r"@[a-z0-9]+:[0-9a-fA-F]{32,}$")
 _VARIABLE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
+_ESCAPED = "$$"  # a literal dollar sign in a GitLab variable value
 _NULL = {"", "~", "null", "Null", "NULL"}
 _SHOWN = 200  # longest value quoted in a message
 _LISTED = 10  # names listed in a message
@@ -133,8 +134,26 @@ class _File:
 
 @dataclass
 class _Pipeline:
+    rel: str  # the pipeline file
     files: list[_File] = field(default_factory=list)
+    children: dict[str, list[str]] = field(default_factory=dict)  # file -> local files it includes
     remote: bool = False  # it includes files from other projects, templates or URLs (not read)
+
+    def merge_order(self) -> list[_File]:
+        """Files in GitLab's merge order: a file's includes first (in order, nested ones before
+        the file that includes them), then the file itself, so a later file overrides."""
+        by_rel = {file.rel: file for file in self.files}
+        order: list[_File] = []
+        stack: list[tuple[str, bool]] = [(self.rel, False)]
+        while stack:
+            rel, expanded = stack.pop()
+            if expanded:
+                if rel in by_rel:
+                    order.append(by_rel[rel])
+                continue
+            stack.append((rel, True))
+            stack.extend((child, False) for child in reversed(self.children.get(rel, [])))
+        return order
 
 
 class GitlabCiCheck(Check):
@@ -161,8 +180,10 @@ class GitlabCiCheck(Check):
             rel = path.relative_to(ctx.target).as_posix()
             if not is_pipeline(rel, rules["files"]) or skip & set(rel.split("/")[:-1]):
                 continue
-            pipeline = _Pipeline()
-            for file_rel, node in _read_pipeline(ctx, rules, path, rel):
+            pipeline = _Pipeline(rel)
+            for file_rel, node, parent in _read_pipeline(ctx, rules, path, rel):
+                if parent is not None:
+                    pipeline.children.setdefault(parent, []).append(file_rel)
                 if isinstance(node, Finding):
                     if file_rel not in done:
                         findings.append(node)
@@ -198,22 +219,23 @@ def _read(ctx: CheckContext, path: Path, rel: str) -> yaml.MappingNode | Finding
 
 def _read_pipeline(
     ctx: CheckContext, rules: dict[str, Any], path: Path, rel: str
-) -> Iterator[tuple[str, yaml.MappingNode | Finding]]:
+) -> Iterator[tuple[str, yaml.MappingNode | Finding, str | None]]:
     """The pipeline file, then the files it includes with ``include: local`` (also through other
-    local files), each once. Local paths start at the pipeline's project folder."""
+    local files), each once, with the file that included it. Local paths start at the pipeline's
+    project folder."""
     try:
         Location(path=rel)
     except ValidationError:  # a name the report cannot hold
         return
     target = ctx.target.resolve()
     base = path.parent
-    queue: list[tuple[Path, str]] = [(path, rel)]
+    queue: list[tuple[Path, str, str | None]] = [(path, rel, None)]
     seen = {rel}
     budget = rules["max_local_files"]
     while queue:
-        current, current_rel = queue.pop(0)
+        current, current_rel, parent = queue.pop(0)
         node = _read(ctx, current, current_rel)
-        yield current_rel, node
+        yield current_rel, node, parent
         if isinstance(node, Finding):
             continue
         for kind, _, entry in _includes(node):
@@ -229,7 +251,7 @@ def _read_pipeline(
                 if found_rel in seen or len(seen) > budget:
                     continue
                 seen.add(found_rel)
-                queue.append((found, found_rel))
+                queue.append((found, found_rel, current_rel))
 
 
 def _local(base: Path, pattern: str) -> list[Path]:
@@ -405,9 +427,10 @@ def _variables(node: yaml.Node | None) -> dict[str, tuple[yaml.Node, str | None]
 
 
 def _known_variables(pipeline: _Pipeline) -> dict[str, str]:
-    """Top-level variables with a literal value, from every file of the pipeline."""
+    """Top-level variables with a literal value, from every file of the pipeline, merged as GitLab
+    merges the files (the pipeline file's own value wins over an included one)."""
     known: dict[str, str] = {}
-    for file in pipeline.files:
+    for file in pipeline.merge_order():
         for name, (_, text) in _variables(value(file.root, "variables")).items():
             if text is not None:
                 known[name] = text
@@ -493,9 +516,11 @@ def _credential_findings(ctx: CheckContext, rules: dict[str, Any], file: _File) 
     excluded = re.compile(rules["not_credential_names"], re.IGNORECASE)
     setting = re.compile(rules["not_credential_values"])
     mappings: list[yaml.Node | None] = [value(file.root, "variables")]
-    for _, job in _jobs_and_templates(file.root, rules):
-        mappings.append(value(job, "variables"))
-        services = value(job, "services")
+    owners = [job for _, job in _jobs_and_templates(file.root, rules)]
+    default = value(file.root, "default")
+    for owner in [*owners, *([default] if default is not None else [])]:
+        mappings.append(value(owner, "variables"))
+        services = value(owner, "services")
         for service in services.value if isinstance(services, yaml.SequenceNode) else []:
             mappings.append(value(service, "variables"))
     seen: set[int] = set()
@@ -508,7 +533,7 @@ def _credential_findings(ctx: CheckContext, rules: dict[str, Any], file: _File) 
             literal = (text or "").strip()
             if (
                 literal
-                and "$" not in literal
+                and not _VARIABLE.search(literal.replace(_ESCAPED, ""))
                 and not setting.fullmatch(literal)
                 and wanted.search(name)
                 and not excluded.search(name)
@@ -542,19 +567,20 @@ def _timeout_findings(
 ) -> list[Finding]:
     definitions: dict[str, list[yaml.Node]] = {}
     where: dict[str, tuple[str, yaml.Node]] = {}  # job -> (file, key node) of its first definition
+    default_set = False
     for file in pipeline.files:
-        if not _unset(value(value(file.root, "default"), "timeout")):
-            return []  # a default timeout covers every job
+        default_set = default_set or not _unset(value(value(file.root, "default"), "timeout"))
         for name, key, val in items(file.root):
             if name in set(rules["not_jobs"]) or not isinstance(val, yaml.MappingNode):
                 continue
             definitions.setdefault(name, []).append(val)
             where.setdefault(name, (file.rel, key))
     untimed: dict[str, list[tuple[str, yaml.Node]]] = {}
+    memo: dict[str, bool | None] = {}
     for name, defs in definitions.items():
         if name.startswith(".") or any(value(d, "trigger") is not None for d in defs):
             continue  # a hidden template, or a trigger job (it has no timeout of its own)
-        if _timed(name, definitions, 0) is False:
+        if _timed(name, definitions, memo) is False:
             rel, key = where[name]
             untimed.setdefault(rel, []).append((name, key))
     found: list[Finding] = []
@@ -568,13 +594,18 @@ def _timeout_findings(
             if pipeline.remote
             else ""
         )
+        if default_set:
+            also += (
+                " The `default` timeout applies to jobs only where GitLab's "
+                "`ci_default_timeout_inheritance` feature flag is on (off by default)."
+            )
         found.append(
             ctx.finding(
                 rule_id="gitlab-job-no-timeout",
                 title="Jobs without a timeout",
-                message=f"{rel}: job(s) {_names(names)} set no `timeout` and no `default` "
-                "timeout, so they run up to the project's timeout (a setting outside the "
-                f"repository, 60 minutes unless changed).{also}",
+                message=f"{rel}: job(s) {_names(names)} set no `timeout`, so they run up "
+                "to the project's timeout (a setting outside the repository, 60 minutes unless "
+                f"changed).{also}",
                 severity=Severity.LOW,
                 tool=TOOL,
                 locations=[Location(path=rel, start_line=line(jobs[0][1]))],
@@ -586,11 +617,24 @@ def _timeout_findings(
     return found
 
 
-def _timed(name: str, definitions: dict[str, list[yaml.Node]], depth: int) -> bool | None:
+def _timed(
+    name: str, definitions: dict[str, list[yaml.Node]], memo: dict[str, bool | None]
+) -> bool | None:
     """Whether the job or a job it extends sets a timeout; None when a parent is not in the files
-    read (it may come from an include) or the chain is too long."""
-    if name not in definitions or depth > MAX_EXTENDS:
+    read (it may come from an include) or `extends` loops. Each name is resolved once, so shared
+    ancestors cost nothing more."""
+    if name in memo:
+        return memo[name]
+    if name not in definitions:
         return None
+    memo[name] = None  # in progress: a loop back to it is unknown
+    memo[name] = result = _resolve_timed(name, definitions, memo)
+    return result
+
+
+def _resolve_timed(
+    name: str, definitions: dict[str, list[yaml.Node]], memo: dict[str, bool | None]
+) -> bool | None:
     unknown = False
     for definition in definitions[name]:
         if not _unset(value(definition, "timeout")):
@@ -601,7 +645,7 @@ def _timed(name: str, definitions: dict[str, list[yaml.Node]], depth: int) -> bo
             parent_name = scalar(parent)
             if not parent_name:
                 continue
-            result = _timed(parent_name, definitions, depth + 1)
+            result = _timed(parent_name, definitions, memo)
             if result:
                 return True
             unknown = unknown or result is None

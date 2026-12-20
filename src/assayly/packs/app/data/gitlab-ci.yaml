@@ -32,8 +32,10 @@ includes:
 
 # Variable names that hold a credential ("Sensitive variables like tokens or passwords should be
 # stored in the settings in the UI, not in the `.gitlab-ci.yml` file"). Case-insensitive search.
-credential_names: "passw(?:or)?d|secret|token|api_?key|private_?key|access_?key|credential"
+credential_names: "passw(?:or)?d|(?:^|_)(?:pass|pwd)(?:$|_)|passphrase|secret|token|api_?key|\
+  private_?key|access_?key|credential|(?:encryption|signing|master|license|client)_?key"
 # Names that only describe a credential (where it is, who uses it) or set GitLab's own analysers.
-not_credential_names: "^secret_detection_|_(?:url|uri|file|path|dir|name|user|username|header|endpoint|id|enabled|disabled|length|version|type|scope)$"
-# Values that are settings, not credentials.
-not_credential_values: "(?i)true|false|yes|no|on|off|none|null|\\d+"
+not_credential_names: "^secret_detection_|_(?:url|uri|file|path|dir|name|user|username|header|endpoint|id|enabled|disabled|length|version|type|scope|ttl|expiry|expires|expiration|\
+  timeout|lifetime|size|count|max|min|retries|prefix)$"
+# Values that are settings, not credentials (numbers are not: test passwords often are).
+not_credential_values: "(?i)true|false|yes|no|on|off|none|null"
