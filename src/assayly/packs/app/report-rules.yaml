@@ -60,6 +60,17 @@ app.ci-workflows:
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-829, CWE-250, CWE-400]}
 
+app.gitlab-ci:
+  rules:
+    - {match: gitlab-ci-unreadable, coverage_gap: true}
+    - {match: gitlab-include-unpinned, dimension: security, effort: S}
+    - {match: gitlab-include-remote-unverified, dimension: security, effort: S}
+    - {match: gitlab-image-not-pinned, dimension: security, effort: S}
+    - {match: gitlab-variable-credential, dimension: security, effort: S}
+    - {match: gitlab-job-no-timeout, dimension: reliability, effort: S}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-829, CWE-494, CWE-798, CWE-400]}
+
 app.project-hygiene:
   rules:
     - {match: project-files-unreadable, coverage_gap: true}

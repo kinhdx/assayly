@@ -47,6 +47,17 @@ competing with commercial SAST engines.
 
 Released as 0.2.0 on 2026-12-18.
 
+## v0.3: reports that show scope, and pipelines beyond GitHub
+
+| # | Item | Status |
+|---|---|---|
+| B1 | Generic secret-scanner hits for review; checks report their inputs ("nothing to check", n/a dimensions, files by type) | done |
+| B2 | Shorter reports: evidence grouped per rule, measured accuracy in the header | done |
+| B3 | `app.semgrep` rule for SQL built from strings | done |
+| B4 | `app.gitlab-ci`: includes, images, credentials in variables, timeouts | done |
+| B5 | Literal credentials in Compose files, env files and dbt profiles | planned |
+| B6 | Release 0.3.0: demo and benchmark refreshed | planned |
+
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.
 - Map to CWE and OWASP IDs with the list version recorded.

@@ -1,0 +1,402 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+
+from assayly.checks import declared_rules
+from assayly.config import RunConfig
+from assayly.models import FindingStatus, Report
+from assayly.packs.app.gitlab_ci import GitlabCiCheck
+from conftest import FakeRunner, run_checks
+
+CONFIRMED, REVIEW = FindingStatus.CONFIRMED, FindingStatus.NEEDS_REVIEW
+CI = ".gitlab-ci.yml"
+SHA = "0123456789abcdef0123456789abcdef01234567"
+DIGEST = "sha256:" + "ab" * 32
+SECRET_VALUE = "Plainly-Visible-9"  # noqa: S105 - an invented value that must never reach a message
+
+# A hardened pipeline: includes pinned, images by digest, no credentials, a default timeout.
+CLEAN = f"""\
+spec:
+  inputs:
+    stage:
+      default: test
+---
+include:
+  - local: /ci/shared.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - project: platform/ci-templates
+    ref: {SHA}
+    file: /build.yml
+  - component: $CI_SERVER_FQDN/platform/components/lint@1.4.2
+  - component: gitlab.example.com/platform/components/scan@{SHA}
+  - remote: https://ci.example.com/shared.yml
+    integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+variables:
+  BUILD_IMAGE: registry.example.com/build@{DIGEST}
+  REGISTRY_TOKEN: $CI_JOB_TOKEN
+  SECRET_DETECTION_DISABLED: "true"
+  API_TOKEN_URL: https://auth.example.com/token
+  DB_PASSWORD: ""
+default:
+  image: python@{DIGEST}
+  timeout: 20 minutes
+build:
+  image: $BUILD_IMAGE
+  services:
+    - postgres@{DIGEST}
+    - name: redis@{DIGEST}
+      alias: cache
+  script: [make build]
+deploy:
+  trigger:
+    project: platform/deploy
+"""
+
+SHARED = """\
+.base:
+  timeout: 10m
+"""
+
+
+def _write(target: Path, rel: str, text: str) -> None:
+    path = target / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _run(config: RunConfig, clock: Iterator[datetime]) -> Report:
+    return run_checks(config, clock, FakeRunner(), GitlabCiCheck())
+
+
+def _found(report: Report) -> list[tuple[str, str, int | None, FindingStatus]]:
+    return sorted(
+        (f.rule_id, f.locations[0].path, f.locations[0].start_line, f.status)
+        for f in report.findings
+    )
+
+
+def _rules(text: str, config: RunConfig, clock: Iterator[datetime]) -> list[str]:
+    _write(config.target, CI, text)
+    return sorted(f.rule_id for f in _run(config, clock).findings)
+
+
+def test_a_hardened_pipeline_gives_nothing(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, "ci/shared.yml", SHARED)
+    _write(config.target, CI, CLEAN)
+    report = _run(config, clock)
+    assert report.findings == []
+    assert report.run.checks[0].inputs == 2  # the pipeline and the file it includes
+
+
+def test_no_pipeline_means_nothing_to_check(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, "ci.yml", "stages: [test]\n")
+    report = _run(config, clock)
+    assert report.findings == []
+    assert report.run.checks[0].inputs == 0
+
+
+# --- includes -----------------------------------------------------------------------------------
+
+INCLUDES = f"""\
+include:
+  - project: platform/ci-templates
+    file: /build.yml
+  - project: platform/ci-templates
+    ref: main
+    file: [/a.yml, /b.yml]
+  - project: platform/ci-templates
+    ref: {SHA}
+    file: /c.yml
+  - component: gitlab.example.com/platform/components/lint@~latest
+  - component: gitlab.example.com/platform/components/lint@1
+  - component: gitlab.example.com/platform/components/lint@1.2
+  - component: gitlab.example.com/platform/components/lint@main
+  - component: gitlab.example.com/platform/components/lint
+  - component: gitlab.example.com/platform/components/lint@1.2.3
+  - remote: https://ci.example.com/unverified.yml
+  - https://ci.example.com/bare.yml
+  - template: Auto-DevOps.gitlab-ci.yml
+default:
+  timeout: 5m
+"""
+
+
+def test_includes_by_moving_references(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, CI, INCLUDES)
+    found = _found(_run(config, clock))
+    assert found == [
+        ("gitlab-include-remote-unverified", CI, 16, CONFIRMED),
+        ("gitlab-include-remote-unverified", CI, 17, CONFIRMED),
+        ("gitlab-include-unpinned", CI, 2, CONFIRMED),  # no ref: HEAD
+        ("gitlab-include-unpinned", CI, 4, REVIEW),  # a branch or tag
+        ("gitlab-include-unpinned", CI, 10, CONFIRMED),  # ~latest
+        ("gitlab-include-unpinned", CI, 11, CONFIRMED),  # 1
+        ("gitlab-include-unpinned", CI, 12, CONFIRMED),  # 1.2
+        ("gitlab-include-unpinned", CI, 13, REVIEW),  # main
+        ("gitlab-include-unpinned", CI, 14, CONFIRMED),  # no version
+    ]
+
+
+def test_include_messages_name_the_reference(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, CI, INCLUDES)
+    by_line = {f.locations[0].start_line: f for f in _run(config, clock).findings}
+    assert "without a ref" in by_line[2].message
+    assert "'main'" in by_line[4].message
+    assert "'~latest'" in by_line[10].message
+    assert (
+        by_line[10].evidence
+        and "docs.gitlab.com/ci/components" in by_line[10].evidence[0].description
+    )
+    assert by_line[16].evidence and "integrity" in by_line[16].remediation
+
+
+def test_a_single_include_mapping_is_read(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = "include:\n  remote: https://ci.example.com/x.yml\ndefault:\n  timeout: 5m\n"
+    assert _rules(text, config, clock) == ["gitlab-include-remote-unverified"]
+
+
+# --- local includes ------------------------------------------------------------------------------
+
+
+def test_local_includes_are_read_with_the_pipeline(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        CI,
+        "include:\n  - local: .gitlab/ci/*.yml\n  - /ci/extra.yml\n  - local: ../outside.yml\n"
+        "build:\n  extends: .base\n  script: [make]\n",
+    )
+    _write(config.target, ".gitlab/ci/base.yml", ".base:\n  timeout: 10m\n")
+    _write(
+        config.target,
+        ".gitlab/ci/test.yml",
+        f"test:\n  image: node:22\n  variables:\n    NPM_TOKEN: {SECRET_VALUE}\n  script: [t]\n",
+    )
+    _write(config.target, "ci/extra.yml", "include:\n  - local: /ci/nested.yml\n")
+    _write(config.target, "ci/nested.yml", "lint:\n  script: [lint]\n")
+    report = _run(config, clock)
+    assert _found(report) == [
+        ("gitlab-image-not-pinned", ".gitlab/ci/test.yml", 2, REVIEW),
+        ("gitlab-job-no-timeout", ".gitlab/ci/test.yml", 1, REVIEW),
+        ("gitlab-job-no-timeout", "ci/nested.yml", 1, REVIEW),
+        ("gitlab-variable-credential", ".gitlab/ci/test.yml", 4, REVIEW),
+    ]
+    assert report.run.checks[0].inputs == 5
+    assert all(SECRET_VALUE not in f.message for f in report.findings)
+
+
+def test_a_sub_project_pipeline_counts_and_vendored_ones_do_not(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(config.target, "services/api/.gitlab-ci.yml", "test:\n  script: [t]\n")
+    _write(config.target, "vendor/lib/.gitlab-ci.yml", "test:\n  script: [t]\n")
+    assert _found(_run(config, clock)) == [
+        ("gitlab-job-no-timeout", "services/api/.gitlab-ci.yml", 1, REVIEW)
+    ]
+
+
+# --- images -------------------------------------------------------------------------------------
+
+IMAGES = f"""\
+variables:
+  APP_IMAGE: registry.example.com/app:1.0
+default:
+  image: python:3.12
+  timeout: 5m
+lint:
+  image:
+    name: linter:latest
+    entrypoint: [""]
+  script: [lint]
+test:
+  image: $APP_IMAGE
+  services:
+    - postgres
+    - name: $CI_REGISTRY_IMAGE/db:dev
+      alias: db
+    - name: cache@{DIGEST}
+  script: [test]
+again:
+  image: python:3.12
+  script: [again]
+child:
+  trigger:
+    include: child.yml
+"""
+
+
+def test_images_not_pinned_by_digest(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, CI, IMAGES)
+    findings = _run(config, clock).findings
+    assert [(f.rule_id, f.locations[0].start_line, f.status) for f in findings] == [
+        ("gitlab-image-not-pinned", 4, REVIEW)
+    ]
+    message = findings[0].message
+    for name in (
+        "python:3.12",
+        "linter:latest",
+        "registry.example.com/app:1.0",
+        "postgres",
+        "$CI_REGISTRY_IMAGE/db:dev (set by a variable not in the file)",
+    ):
+        assert name in message
+    assert "cache@" not in message
+    assert message.count("python:3.12") == 1
+    assert "2 of them use `latest` or no tag" in message
+
+
+def test_a_job_variable_resolves_an_image(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = (
+        f"default:\n  timeout: 5m\nbuild:\n  variables:\n    IMG: tool@{DIGEST}\n"
+        "  image: ${IMG}\n  script: [b]\n"
+    )
+    assert _rules(text, config, clock) == []
+
+
+# --- credentials --------------------------------------------------------------------------------
+
+CREDENTIALS = f"""\
+variables:
+  DEPLOY_TOKEN: {SECRET_VALUE}
+  ADMIN_PASSWORD:
+    value: {SECRET_VALUE}
+    description: Admin login
+  REGISTRY_TOKEN: $CI_JOB_TOKEN
+  TOKEN_FILE: /run/token
+  SECRET_DETECTION_EXCLUDED_PATHS: tests/
+  FEATURE_SECRET: "false"
+  LOG_LEVEL: debug
+.vars: &vars
+  CLIENT_SECRET: {SECRET_VALUE}
+default:
+  timeout: 5m
+test:
+  variables:
+    <<: *vars
+    API_KEY: {SECRET_VALUE}
+  services:
+    - name: postgres@{DIGEST}
+      variables:
+        POSTGRES_PASSWORD: {SECRET_VALUE}
+  image: python@{DIGEST}
+  script: [test]
+other:
+  variables: *vars
+  image: python@{DIGEST}
+  script: [other]
+"""
+
+
+def test_credentials_written_in_variables(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, CI, CREDENTIALS)
+    findings = _run(config, clock).findings
+    assert [(f.rule_id, f.locations[0].start_line, f.status) for f in findings] == [
+        ("gitlab-variable-credential", 2, REVIEW)
+    ]
+    message = findings[0].message
+    for name in ("DEPLOY_TOKEN", "ADMIN_PASSWORD", "CLIENT_SECRET", "API_KEY", "POSTGRES_PASSWORD"):
+        assert name in message
+    for name in ("REGISTRY_TOKEN", "TOKEN_FILE", "SECRET_DETECTION", "FEATURE_SECRET", "LOG_LEVEL"):
+        assert name not in message
+    assert message.count("CLIENT_SECRET") == 1
+    assert SECRET_VALUE not in message
+    assert not findings[0].evidence
+
+
+# --- timeouts -----------------------------------------------------------------------------------
+
+TIMEOUTS = """\
+.timed: &timed
+  timeout: 10m
+.slow:
+  timeout: 2h
+own:
+  timeout: 30 minutes
+  script: [a]
+extends-one:
+  extends: .slow
+  script: [b]
+extends-list:
+  extends: [.other, .slow]
+  script: [c]
+merged:
+  <<: *timed
+  script: [d]
+from-elsewhere:
+  extends: .defined-in-a-template
+  script: [e]
+empty:
+  timeout:
+  script: [f]
+plain:
+  script: [g]
+.other:
+  script: [h]
+bridge:
+  trigger: platform/downstream
+"""
+
+
+def test_jobs_without_a_timeout(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, CI, TIMEOUTS)
+    findings = _run(config, clock).findings
+    assert [(f.rule_id, f.locations[0].start_line, f.status) for f in findings] == [
+        ("gitlab-job-no-timeout", 20, REVIEW)
+    ]
+    message = findings[0].message
+    assert "empty, plain" in message
+    assert "not read" not in message  # nothing is included from elsewhere
+
+
+def test_a_default_timeout_covers_every_job(config: RunConfig, clock: Iterator[datetime]) -> None:
+    assert _rules("default:\n  timeout: 1h\nplain:\n  script: [g]\n", config, clock) == []
+
+
+def test_remote_includes_are_named_in_the_timeout_message(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = "include:\n  - template: Jobs/Build.gitlab-ci.yml\nplain:\n  script: [g]\n"
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "were not read and may set it" in finding.message
+
+
+# --- unreadable files ---------------------------------------------------------------------------
+
+
+def test_unreadable_pipelines(config: RunConfig, clock: Iterator[datetime]) -> None:
+    bomb = "a: &a [x, x, x, x, x, x, x, x]\n" + "".join(
+        f"{n}: &{n} [*{p}, *{p}, *{p}, *{p}, *{p}, *{p}, *{p}, *{p}]\n"
+        for p, n in zip("abcdefg", "bcdefgh", strict=True)
+    )
+    cases = {
+        "a/.gitlab-ci.yml": "build: [unclosed\n",
+        "b/.gitlab-ci.yml": "a: 1\n---\nb: 2\n---\nc: 3\n",
+        "c/.gitlab-ci.yml": "- a\n- b\n",
+        "d/.gitlab-ci.yml": bomb,
+        "e/.gitlab-ci.yml": "",
+    }
+    for rel, text in cases.items():
+        _write(config.target, rel, text)
+    (config.target / "f").mkdir()
+    (config.target / "f" / ".gitlab-ci.yml").write_bytes(b"\xff\xfe\x00bad")
+    found = _found(_run(config, clock))
+    assert [(rule, path) for rule, path, _, _ in found] == [
+        ("gitlab-ci-unreadable", f"{d}/.gitlab-ci.yml") for d in "abcdef"
+    ]
+    assert all(status is REVIEW for *_, status in found)
+
+
+def test_rule_ids_are_all_mapped(config: RunConfig, clock: Iterator[datetime]) -> None:
+    mapped = {r.match for r in declared_rules("assayly.packs.app", "app.gitlab-ci")[0]}
+    assert mapped == {
+        "gitlab-ci-unreadable",
+        "gitlab-include-unpinned",
+        "gitlab-include-remote-unverified",
+        "gitlab-image-not-pinned",
+        "gitlab-variable-credential",
+        "gitlab-job-no-timeout",
+    }

@@ -6,6 +6,13 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `app.gitlab-ci`: GitLab CI/CD pipelines (`.gitlab-ci.yml`, also in a sub-project) and the files
+  they include with `include: local`. Confirmed: `include: project` without a `ref`, components
+  without a version or by `~latest` or a partial version, `include: remote` without `integrity`.
+  For review: project includes by a branch or tag, images and services not pinned by digest,
+  variables named as credentials with a value written in the file (names only, never values),
+  and jobs without a `timeout` (through `extends` and YAML merge keys). Each rule cites the
+  GitLab page it follows (`data/gitlab-ci.yaml`); see `docs/app-gitlab-ci.md`.
 - `app.semgrep` rule `sql-built-from-strings` (CWE-89, to review): Python SQL text built by an
   f-string, `%`, `.format`, `+` or `+=` that reaches a DB-API `execute`/`executemany`/
   `executescript`, SQLAlchemy `text`/`exec_driver_sql` or pandas `read_sql`/`read_sql_query`,
