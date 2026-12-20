@@ -17,9 +17,9 @@ the [CI/CD YAML syntax reference](https://docs.gitlab.com/ci/yaml/),
 | `gitlab-include-unpinned` | confirmed | medium | `include: project` without `ref` (GitLab uses the project's `HEAD`; the pipeline security page calls versionless includes unsafe); a component without a version, or by `~latest` or a partial version (`1`, `1.2`) |
 | `gitlab-include-unpinned` | review | medium | `include: project` by a `ref` that is not a full commit SHA, or a component by a version that is neither a full release (`1.2.3`) nor a commit SHA: a branch or a tag, which cannot be told apart |
 | `gitlab-include-remote-unverified` | confirmed | medium | `include: remote` (or a bare `https://` include) without `integrity` |
-| `gitlab-image-not-pinned` | review | low | `image` or `services` (string or `name:`) not pinned by digest (`name@sha256:...`), once per file with each image named; a `$VARIABLE` is resolved from literal `variables` of the job or the pipeline (merged as GitLab merges included files: the including file wins), otherwise named as set elsewhere |
-| `gitlab-variable-credential` | review | medium | a variable whose name says it holds a credential (`password`, `pass`, `pwd`, `passphrase`, `secret`, `token`, `api_key`, `private_key`, `access_key`, `credential`, `encryption_key`, `signing_key`, ...) is set to a value written in the file, in the pipeline's, a job's or a service's `variables` (also services under `default`, and the `value:` form), once per file |
-| `gitlab-job-no-timeout` | review | low | jobs without `timeout`, through `extends` or YAML merge keys; once per file (a `default: timeout` is named in the message, not relied on: see Limits) |
+| `gitlab-image-not-pinned` | review | low | `image` or `services` (string or `name:`) not pinned by digest (`name@sha256:...`), once per file with each image named; a `$VARIABLE` is resolved from literal `variables` of the job or the pipeline (merged as GitLab merges included files: the including file wins), otherwise named as set elsewhere; a `default` image is also resolved with the variables of each job that runs it |
+| `gitlab-variable-credential` | review | medium | a variable whose name says it holds a credential (`password`, `pass`, `pwd`, `passphrase`, `secret`, `token`, `api_key`, `private_key`, `access_key`, `credential`, `encryption_key`, `signing_key`, ...) is set to a value written in the file, in the pipeline's, a job's or a service's `variables` (also services under `default`, the `variables` of `workflow` and job `rules`, whose conditions are not evaluated, and the `value:` form), once per file |
+| `gitlab-job-no-timeout` | review | low | jobs without `timeout`, through `extends` or YAML merge keys (a job defined in several files is merged as GitLab merges them: the including file's keys win); once per file (a `default: timeout` is named in the message, not relied on: see Limits) |
 | `gitlab-ci-unreadable` | review | low | not YAML, more than one document (other than a `spec:` header), not a mapping, empty, over 1 MB, not UTF-8, nested too deeply, or YAML aliases that expand past twice the file's size |
 
 Not reported: `include: local` and `include: template` (GitLab's own templates), a project
@@ -36,7 +36,7 @@ review because a password for a throwaway test service is common and acceptable.
 
 The timeout rule is for review because the project's timeout (60 minutes unless changed) is a
 setting outside the repository. A job that extends a template not in the files read (it may come
-from an include), or whose `extends` loops, is not reported; each template is resolved once. Hidden jobs (`.name`) and trigger jobs are not jobs here.
+from an include), whose `extends` loops, or whose chain is longer than the eleven levels GitLab allows, is not reported; each template is resolved once. Hidden jobs (`.name`) and trigger jobs are not jobs here.
 
 No proof tests: the standard library cannot read YAML, so a test could not read the pipeline as
 the audit does.

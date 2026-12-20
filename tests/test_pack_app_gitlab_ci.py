@@ -278,6 +278,23 @@ def test_the_including_file_wins_a_variable(config: RunConfig, clock: Iterator[d
     assert "tool" not in finding.message  # the later include wins over the earlier one
 
 
+def test_a_default_image_is_resolved_with_each_jobs_variables(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\ndefault:\n  image: $IMG\n"
+        "pinned:\n  timeout: 5m\n  script: [a]\n"
+        "overridden:\n  variables:\n    IMG: node:latest\n  timeout: 5m\n  script: [b]\n"
+        f"own:\n  variables:\n    IMG: tool:2\n  image: tool@{DIGEST}\n  timeout: 5m\n"
+        "  script: [c]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert finding.rule_id == "gitlab-image-not-pinned"
+    assert "node:latest" in finding.message
+    assert "tool:2" not in finding.message  # that job runs its own image, not the default
+
+
 def test_a_job_variable_resolves_an_image(config: RunConfig, clock: Iterator[datetime]) -> None:
     text = (
         f"default:\n  timeout: 5m\nbuild:\n  variables:\n    IMG: tool@{DIGEST}\n"
@@ -349,6 +366,21 @@ def test_more_credential_names_and_values(config: RunConfig, clock: Iterator[dat
         assert name in message
     for name in ("TOKEN_TTL", "CACHE_KEY", "WRAPPED_TOKEN"):
         assert name not in message
+    for literal in ("pa$$word", "abc123", "123456", "hunter2", "deps-v1"):
+        assert literal not in message
+
+
+def test_credentials_in_rule_variables(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = (
+        "workflow:\n  rules:\n    - when: always\n      variables:\n"
+        f"        RELEASE_TOKEN: {SECRET_VALUE}\n"
+        "deploy:\n  rules:\n    - if: $CI_COMMIT_TAG\n      variables:\n"
+        f"        DEPLOY_PASSWORD: {SECRET_VALUE}\n  script: [deploy]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _other_than_timeouts(_run(config, clock))
+    assert "RELEASE_TOKEN" in finding.message and "DEPLOY_PASSWORD" in finding.message
+    assert SECRET_VALUE not in finding.message
 
 
 def test_credentials_written_in_variables(config: RunConfig, clock: Iterator[datetime]) -> None:
@@ -424,8 +456,8 @@ def test_a_default_timeout_is_named_not_relied_on(
 def test_overlapping_extends_are_resolved_once(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
-    # 30 levels of templates, each extending all eight of the level above: exponential paths.
-    levels = [[f".l{level}-{i}" for i in range(8)] for level in range(30)]
+    # 11 levels (GitLab's limit) of templates, each extending all eight above: 8^11 paths.
+    levels = [[f".l{level}-{i}" for i in range(8)] for level in range(11)]
     lines = [f"{name}:\n  variables: {{A: b}}\n" for name in levels[0]]
     for upper, lower in itertools.pairwise(levels):
         parents = ", ".join(upper)
@@ -436,6 +468,32 @@ def test_overlapping_extends_are_resolved_once(
     (finding,) = _run(config, clock).findings
     assert time.monotonic() - started < 5
     assert "job(s) job set no" in finding.message
+
+
+def test_the_including_file_overrides_an_included_jobs_extends(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    templates = ".timed:\n  timeout: 5m\n.untimed:\n  script: [x]\n"
+    _write(config.target, "ci/jobs.yml", "build:\n  extends: .timed\ntest:\n  extends: .untimed\n")
+    _write(
+        config.target,
+        CI,
+        "include: /ci/jobs.yml\n"
+        + templates
+        + "build:\n  extends: .untimed\n  script: [b]\ntest:\n  extends: .timed\n  script: [t]\n",
+    )
+    (finding,) = _run(config, clock).findings
+    assert finding.rule_id == "gitlab-job-no-timeout"
+    assert "job(s) build set no" in finding.message
+    assert finding.locations[0].path == CI
+
+
+def test_an_extends_chain_longer_than_gitlab_allows_is_not_reported(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    chain = "".join(f".t{n}:\n  extends: .t{n + 1}\n" for n in range(3000))
+    _write(config.target, CI, chain + "job:\n  extends: .t0\n  script: [x]\n")
+    assert _run(config, clock).findings == []
 
 
 def test_extends_that_loop_are_not_reported(config: RunConfig, clock: Iterator[datetime]) -> None:

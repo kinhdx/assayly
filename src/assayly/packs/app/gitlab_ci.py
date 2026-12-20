@@ -437,15 +437,18 @@ def _known_variables(pipeline: _Pipeline) -> dict[str, str]:
     return known
 
 
+_IMAGE_KEYS = ("image", "services")
+
+
 def _image_refs(
-    owner: yaml.Node, variables: dict[str, str]
+    owner: yaml.Node, variables: dict[str, str], keys: Sequence[str] = _IMAGE_KEYS
 ) -> Iterator[tuple[yaml.Node, str, bool]]:
     """(node, image as written or resolved, whether a variable could not be resolved)."""
     nodes: list[yaml.Node] = []
-    image = value(owner, "image")
+    image = value(owner, "image") if "image" in keys else None
     if image is not None:
         nodes.append(image)
-    services = value(owner, "services")
+    services = value(owner, "services") if "services" in keys else None
     if isinstance(services, yaml.SequenceNode):
         nodes.extend(services.value)
     for node in nodes:
@@ -460,22 +463,28 @@ def _image_refs(
 def _image_findings(
     ctx: CheckContext, rules: dict[str, Any], file: _File, known: dict[str, str]
 ) -> list[Finding]:
-    owners: list[tuple[yaml.Node, dict[str, str]]] = [(file.root, known)]
+    owners: list[tuple[yaml.Node, dict[str, str], Sequence[str]]] = [
+        (file.root, known, _IMAGE_KEYS)
+    ]
     default = value(file.root, "default")
     if default is not None:
-        owners.append((default, known))
-    for _, job in _jobs_and_templates(file.root, rules):
+        owners.append((default, known, _IMAGE_KEYS))
+    for name, job in _jobs_and_templates(file.root, rules):
         if value(job, "trigger") is not None:
             continue  # a trigger job runs no image
         own = {k: v for k, (_, v) in _variables(value(job, "variables")).items() if v is not None}
-        owners.append((job, {**known, **own}))
-    seen: set[int] = set()
+        variables = {**known, **own}  # a job's variable wins over the pipeline's
+        owners.append((job, variables, _IMAGE_KEYS))
+        inherited = [key for key in _IMAGE_KEYS if value(job, key) is None]
+        if default is not None and inherited and not name.startswith("."):
+            owners.append((default, variables, inherited))  # the default image, as this job runs it
+    seen: set[tuple[int, str]] = set()
     shown: dict[str, tuple[yaml.Node, bool]] = {}
-    for owner, variables in owners:
-        for node, image, unresolved in _image_refs(owner, variables):
-            if id(node) in seen:
+    for owner, variables, keys in owners:
+        for node, image, unresolved in _image_refs(owner, variables, keys):
+            if (id(node), image) in seen:
                 continue
-            seen.add(id(node))
+            seen.add((id(node), image))
             if unresolved or not _DIGEST.search(image):
                 shown.setdefault(image, (node, unresolved))
     if not shown:
@@ -518,6 +527,10 @@ def _credential_findings(ctx: CheckContext, rules: dict[str, Any], file: _File) 
     mappings: list[yaml.Node | None] = [value(file.root, "variables")]
     owners = [job for _, job in _jobs_and_templates(file.root, rules)]
     default = value(file.root, "default")
+    for owner in [value(file.root, "workflow"), *owners]:
+        listed = value(owner, "rules")  # rule conditions are not evaluated
+        for rule in listed.value if isinstance(listed, yaml.SequenceNode) else []:
+            mappings.append(value(rule, "variables"))
     for owner in [*owners, *([default] if default is not None else [])]:
         mappings.append(value(owner, "variables"))
         services = value(owner, "services")
@@ -568,19 +581,22 @@ def _timeout_findings(
     definitions: dict[str, list[yaml.Node]] = {}
     where: dict[str, tuple[str, yaml.Node]] = {}  # job -> (file, key node) of its first definition
     default_set = False
-    for file in pipeline.files:
+    for file in pipeline.merge_order():  # a later definition overrides an earlier one's keys
         default_set = default_set or not _unset(value(value(file.root, "default"), "timeout"))
-        for name, key, val in items(file.root):
+        for name, _, val in items(file.root):
             if name in set(rules["not_jobs"]) or not isinstance(val, yaml.MappingNode):
                 continue
             definitions.setdefault(name, []).append(val)
-            where.setdefault(name, (file.rel, key))
+    for file in pipeline.files:  # reported where the job first appears, the pipeline file first
+        for name, key, _ in items(file.root):
+            if name in definitions:
+                where.setdefault(name, (file.rel, key))
     untimed: dict[str, list[tuple[str, yaml.Node]]] = {}
     memo: dict[str, bool | None] = {}
     for name, defs in definitions.items():
-        if name.startswith(".") or any(value(d, "trigger") is not None for d in defs):
+        if name.startswith(".") or _effective(defs, "trigger") is not None:
             continue  # a hidden template, or a trigger job (it has no timeout of its own)
-        if _timed(name, definitions, memo) is False:
+        if _timed(name, definitions, memo, 0) is False:
             rel, key = where[name]
             untimed.setdefault(rel, []).append((name, key))
     found: list[Finding] = []
@@ -617,39 +633,47 @@ def _timeout_findings(
     return found
 
 
+def _effective(definitions: list[yaml.Node], key: str) -> yaml.Node | None:
+    """A key of a job defined in several files: the last definition that sets it wins."""
+    found = None
+    for definition in definitions:
+        found = value(definition, key) or found
+    return found
+
+
 def _timed(
-    name: str, definitions: dict[str, list[yaml.Node]], memo: dict[str, bool | None]
+    name: str,
+    definitions: dict[str, list[yaml.Node]],
+    memo: dict[str, bool | None],
+    depth: int,
 ) -> bool | None:
     """Whether the job or a job it extends sets a timeout; None when a parent is not in the files
-    read (it may come from an include) or `extends` loops. Each name is resolved once, so shared
-    ancestors cost nothing more."""
+    read (it may come from an include), `extends` loops, or the chain is longer than GitLab
+    allows. Each name is resolved once, so shared ancestors cost nothing more."""
     if name in memo:
         return memo[name]
-    if name not in definitions:
+    if name not in definitions or depth > MAX_EXTENDS:
         return None
     memo[name] = None  # in progress: a loop back to it is unknown
-    memo[name] = result = _resolve_timed(name, definitions, memo)
-    return result
-
-
-def _resolve_timed(
-    name: str, definitions: dict[str, list[yaml.Node]], memo: dict[str, bool | None]
-) -> bool | None:
-    unknown = False
-    for definition in definitions[name]:
-        if not _unset(value(definition, "timeout")):
-            return True
-        parents = value(definition, "extends")
+    defs = definitions[name]
+    result: bool | None = False
+    if not _unset(_effective(defs, "timeout")):
+        result = True
+    else:
+        parents = _effective(defs, "extends")
         listed = parents.value if isinstance(parents, yaml.SequenceNode) else [parents]
         for parent in listed:
             parent_name = scalar(parent)
             if not parent_name:
                 continue
-            result = _timed(parent_name, definitions, memo)
-            if result:
-                return True
-            unknown = unknown or result is None
-    return None if unknown else False
+            found = _timed(parent_name, definitions, memo, depth + 1)
+            if found:
+                result = True
+                break
+            if found is None:
+                result = None
+    memo[name] = result
+    return result
 
 
 # --- shared -------------------------------------------------------------------------------------
