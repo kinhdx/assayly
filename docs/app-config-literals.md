@@ -4,7 +4,7 @@ Reads, as YAML or text (nothing is run and no network is used, and files under `
 `third_party/` or `node_modules/` are skipped):
 
 - Docker Compose files (`compose.yaml`, `compose.<name>.yml`, `docker-compose.yml`,
-  `docker-compose.<name>.yml`, `.yaml` or `.yml`): each service's `environment` and `build.args`,
+  `docker-compose.<name>.yml`, `.yaml` or `.yml`; `compose.override.yml` included): each service's `environment` and `build.args`,
   as a mapping or a list of `NAME=value`, through YAML merge keys (`<<: *anchor`), and the env
   files a service names with `env_file` (a path, a list, or `path:` entries, from the Compose
   file's folder and inside the audited folder);
@@ -23,8 +23,12 @@ Not reported: a value that refers to a variable (`${NAME}`, `$NAME`, `${NAME:?me
 `{{ env_var('NAME') }}` or other Jinja), a default that refers to another variable, an empty value,
 an obvious placeholder (`changeme`, `<your token>`, `xxxx`, `example`, `...`), a flag, a number or
 a value shorter than 6 characters, a file path (`keyfile: /secrets/key.json`), a bare `NAME` in a
-Compose list (the host's value is passed through), and names about a credential rather than the
-credential (`*_FILE`, `*_URL`, `*_USER`, `*_LENGTH`, `*_TYPE`, `*_ENABLED`, ...).
+Compose list (the host's value is passed through), a value encrypted by sops (`ENC[...]`), and
+names about a credential rather than the credential: a word such as `file`, `path`, `url`, `name`,
+`user`, `length`, `type`, `enabled` or `header` after the credential word (`PASSWORD_FILE`,
+`TOKEN_URL`; before it, as in `DB_USER_PASSWORD`, the name still counts). `auth`, `cookie` and
+`bearer` alone do not make a credential name (`AUTH_BACKENDS`, `COOKIE_SAMESITE`). `$$` is read as
+a literal `$`, and so is `$` inside single quotes in an env file.
 
 Credentials are named, never quoted: a finding carries the setting's name, the file and the line,
 and no value, hash or code snippet, in every report format. Every finding is for review: a

@@ -17,6 +17,8 @@ finding is for review: a password for a local development database is common and
 from __future__ import annotations
 
 import fnmatch
+import itertools
+import os
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -29,8 +31,9 @@ from pydantic import ValidationError
 from assayly import __version__
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
-from assayly.packs.ai._mcp_reading import literal_value, secret_name, words
+from assayly.packs.ai._mcp_reading import literal_value, words
 from assayly.packs.app._tools import cwe, iter_files
+from assayly.packs.app._walk import walkable
 from assayly.packs.app._yaml_nodes import entries, expanded_size, items, line, scalar, value
 
 TOOL = ToolInfo(name="assayly", version=__version__)
@@ -40,13 +43,31 @@ COMPOSE = ("compose.yml", "compose.yaml", "compose.*.yml", "compose.*.yaml", "do
            "docker-compose.yaml", "docker-compose.*.yml", "docker-compose.*.yaml")  # fmt: skip
 ENV_FILES = (".env", ".env.*", "*.env")
 PROFILES = ("profiles.yml", "profiles.yaml")
-# dbt settings that hold a credential although their name alone does not say so.
-_DBT_CREDENTIALS = {"keyfile_json", "private_key_passphrase", "client_secret", "refresh_token"}
+# Words of a name that say it holds a credential, and pairs of words that do. `pass` counts only
+# as the last word (``DB_PASS``, not ``PASS_THROUGH``).
+_CREDENTIAL_WORDS = {
+    "password", "passwd", "pwd", "passphrase", "secret", "token", "apikey", "credential",
+    "credentials", "privatekey", "accesskey", "secretkey",
+}  # fmt: skip
+_CREDENTIAL_PAIRS = {("api", "key"), ("private", "key"), ("access", "key"), ("secret", "key")}
+# Words that, after the credential word, make the name about a credential rather than the
+# credential (``PASSWORD_FILE``, ``TOKEN_URL``); before it they do not (``DB_USER_PASSWORD``).
+_ABOUT_WORDS = {
+    "type", "mode", "method", "url", "uri", "endpoint", "host", "port", "header", "headers",
+    "provider", "timeout", "ttl", "expiry", "expires", "expiration", "lifetime", "enabled",
+    "disabled", "required", "file", "path", "dir", "name", "names", "user", "username", "id",
+    "scope", "scopes", "max", "min", "limit", "count", "length", "size", "issuer", "audience",
+    "domain", "region", "version", "env", "var", "prefix", "format", "policy", "hash", "algorithm",
+    "rotation", "retries",
+}  # fmt: skip
+_SOPS = re.compile(r"^ENC\[")  # a value encrypted by sops
 _JINJA = re.compile(r"\{\{|\{%")
 # The default of a Compose reference (``${NAME:-value}``, ``${NAME-value}``) and of dbt's env_var.
 _COMPOSE_DEFAULT = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:?-([^}]*)\}")
 _DBT_DEFAULT = re.compile(r"env_var\(\s*(['\"])[^'\"]*\1\s*,\s*(['\"])(.*?)\2\s*\)")
-_ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$")
+_NAME = r"[A-Za-z_][A-Za-z0-9_.-]*"
+_ENV_LINE = re.compile(rf"^\s*(?:export\s+)?({_NAME})\s*=\s*(.*)$")
+_LIST_ITEM = re.compile(rf"^\s*({_NAME})=(.*)$", re.DOTALL)
 _SHOWN = 100  # longest name quoted in a message
 
 
@@ -66,20 +87,28 @@ def kind_of(rel: str) -> str | None:
     return None
 
 
-def _credential_name(name: str) -> bool:
-    """A name that says it holds a credential; config files also end a name with `pass` for a
-    password (``DB_PASS``, not ``PASS_THROUGH``)."""
+def credential_name(name: str) -> bool:
+    """A name that says it holds a credential, with no word after that makes it about one."""
+    if not re.fullmatch(_NAME, name):
+        return False
     parts = words(name)
-    return secret_name(name) or (
-        bool(parts) and parts[-1] == "pass" and secret_name("_".join([*parts[:-1], "password"]))
-    )
+    last = -1
+    for index, part in enumerate(parts):
+        if part in _CREDENTIAL_WORDS or (part == "pass" and index == len(parts) - 1):
+            last = index
+    for index, pair in enumerate(itertools.pairwise(parts), start=1):
+        if pair in _CREDENTIAL_PAIRS:
+            last = max(last, index)
+    return last >= 0 and not set(parts[last + 1 :]) & _ABOUT_WORDS
 
 
 def _written(text: str | None) -> str | None:
-    """'value' when the value holds the credential itself (not a reference, Jinja, placeholder or
-    path), 'default' when a reference in it has such a default, else None."""
-    if text is None:
+    """'value' when the value holds the credential itself (not a reference, Jinja, placeholder,
+    path or sops-encrypted value), 'default' when a reference in it has such a default, else
+    None. ``$$`` is a literal ``$``."""
+    if text is None or _SOPS.match(text.strip()):
         return None
+    text = text.replace("$$", "_")
     if not _JINJA.search(text) and literal_value(text):
         return "value"
     defaults = [m.group(1) for m in _COMPOSE_DEFAULT.finditer(text)]
@@ -187,12 +216,13 @@ def _root(text: str) -> yaml.MappingNode:
 
 
 def _env_value(raw: str) -> str:
-    """The value of an env file line: inside quotes, or up to an inline ` #` comment."""
+    """The value of an env file line: inside quotes (single quotes keep ``$`` literal), or up to
+    an inline `` #`` comment."""
     raw = raw.strip()
-    if len(raw) >= 2 and raw[0] in "\"'" and raw[-1] == raw[0]:
-        return raw[1:-1]
-    if raw[:1] in "\"'":  # an opening quote whose value goes on past this line
-        return raw[1:]
+    if raw and raw[0] in "\"'":
+        end = raw.find(raw[0], 1)
+        inner = raw[1:end] if end > 0 else raw[1:]  # no closing quote: the value goes on
+        return inner.replace("$", "_") if raw[0] == "'" else inner
     return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
 
 
@@ -200,7 +230,7 @@ def _env_entries(text: str) -> Iterator[_Found]:
     for number, raw in enumerate(text.splitlines(), start=1):
         match = _ENV_LINE.match(raw)
         how = _written(_env_value(match.group(2))) if match else None
-        if match and how and _credential_name(match.group(1)):
+        if match and how and credential_name(match.group(1)):
             yield _Found(match.group(1), number, "an env file entry", how)
 
 
@@ -223,10 +253,9 @@ def _assignments(node: yaml.Node | None) -> Iterator[tuple[str, yaml.Node, str |
             yield name, key, scalar(val)
     elif isinstance(node, yaml.SequenceNode):
         for item in node.value:
-            text = scalar(item)
-            if text and "=" in text:
-                name, _, given = text.partition("=")
-                yield name.strip(), item, given
+            match = _LIST_ITEM.match(scalar(item) or "")
+            if match:
+                yield match.group(1), item, match.group(2)
 
 
 def _compose(root: yaml.Node) -> Iterator[_Found]:
@@ -238,14 +267,13 @@ def _compose(root: yaml.Node) -> Iterator[_Found]:
         for block, where in blocks:
             for name, node, text in _assignments(block):
                 how = _written(text)
-                if how and _credential_name(name):
+                if how and credential_name(name):
                     yield _Found(name, line(node), _short(where), how)
 
 
 def _env_files(ctx: CheckContext, path: Path, root: yaml.Node) -> Iterator[tuple[Path, str]]:
     """Env files the services name with `env_file` (a path, a list, or ``{path: ...}``), from the
     Compose file's folder, inside the target."""
-    target = ctx.target.resolve()
     for _, body in _services(root):
         listed = value(body, "env_file")
         nodes = listed.value if isinstance(listed, yaml.SequenceNode) else [listed]
@@ -254,12 +282,11 @@ def _env_files(ctx: CheckContext, path: Path, root: yaml.Node) -> Iterator[tuple
             given = given or scalar(node)
             if not given or "$" in given:
                 continue
-            candidate = path.parent / given
-            try:
-                rel = candidate.resolve().relative_to(target).as_posix()
-            except (OSError, ValueError):  # outside the target
+            candidate = Path(os.path.normpath(path.parent / given))
+            if not walkable(ctx.target, candidate):  # outside the target, through a link...
                 continue
-            if candidate.is_file() and _valid(rel):
+            rel = candidate.relative_to(os.path.normpath(ctx.target)).as_posix()
+            if _valid(rel):
                 yield candidate, rel
 
 
@@ -275,7 +302,7 @@ def _profiles(root: yaml.Node) -> Iterator[_Found]:
                     inner = scalar(value(val, "private_key"))
                     if inner and not _JINJA.search(inner):  # a service account key written inline
                         yield _Found(name, line(key), where, "value")
-                elif _credential_name(name) or name in _DBT_CREDENTIALS:
+                elif credential_name(name):
                     how = _written(scalar(val))
                     if how:
                         yield _Found(name, line(key), where, how)

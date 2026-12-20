@@ -7,7 +7,7 @@ from pathlib import Path
 from assayly.checks import declared_rules
 from assayly.config import RunConfig
 from assayly.models import FindingStatus, Report
-from assayly.packs.app.config_literals import ConfigCredentialsCheck, kind_of
+from assayly.packs.app.config_literals import ConfigCredentialsCheck, credential_name, kind_of
 from assayly.reporters import JsonReporter, SarifReporter
 from assayly.reporting import HtmlReporter, MarkdownReporter
 from conftest import FakeRunner, run_checks
@@ -220,6 +220,45 @@ def test_unreadable_files(config: RunConfig, clock: Iterator[datetime]) -> None:
         "d/.env",
     ]
     assert {f.rule_id for f in report.findings} == {"config-file-unreadable"}
+
+
+def test_credential_names() -> None:
+    named = [
+        "DB_PASSWORD", "dbPassword", "DB_PASS", "MYSQL_ROOT_PWD", "_AIRFLOW_WWW_USER_PASSWORD",
+        "REDIS_HOST_PASSWORD", "GITHUB_TOKEN", "REFRESH_TOKEN", "client_secret", "API_KEY",
+        "apiKey", "AWS_SECRET_ACCESS_KEY", "SECRET_KEY", "private_key_passphrase",
+        "spring.datasource.password",
+    ]  # fmt: skip
+    about = [
+        "PASSWORD_FILE", "DB_PASSWORD_PATH", "TOKEN_URL", "SECRET_NAME", "PASSWORD_LENGTH",
+        "TOKEN_EXPIRY", "API_KEY_HEADER", "PASS_THROUGH_HEADERS", "BYPASS_CACHE",
+        "AIRFLOW__API__AUTH_BACKENDS", "GF_AUTH_ANONYMOUS_ORG_ROLE", "COOKIE_SAMESITE",
+        "PAT_ENABLED", "CACHE_KEY", "LOG_LEVEL", "the password=x", "",
+    ]  # fmt: skip
+    assert [n for n in named if not credential_name(n)] == []
+    assert [n for n in about if credential_name(n)] == []
+
+
+def test_env_values_read_as_written(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = (
+        'API_TOKEN="" # fill in\n'
+        "DB_PASSWORD='<db password>' # from the vault\n"
+        f"ADMIN_PASSWORD='{SECRET_VALUE}$HOME'\n"  # 3: single quotes keep `$` literal
+        "SMTP_PASSWORD=pa$$word-from-ops\n"  # 4: `$$` is a literal `$`
+        "SESSION_SECRET=ENC[AES256_GCM,data:abc,iv:def,tag:ghi,type:str]\n"
+        f'PRIVATE_KEY="{SECRET_VALUE}\n'  # 6: a value that goes on past the line
+        'more lines\n"\n'
+    )
+    _write(config.target, ".env", text)
+    _write(
+        config.target,
+        "compose.yml",
+        "services:\n  a:\n    environment:\n"
+        f"      - not a name={SECRET_VALUE}\n      - '{SECRET_VALUE}=TOKEN'\n",
+    )
+    report = _run(config, clock)
+    assert _found(report) == [(".env", 3), (".env", 4), (".env", 6)]
+    _never_shown(report)
 
 
 def test_file_kinds() -> None:
