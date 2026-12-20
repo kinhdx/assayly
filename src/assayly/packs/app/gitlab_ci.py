@@ -601,11 +601,11 @@ def _timeout_findings(
             if name in definitions:
                 where.setdefault(name, (file.rel, key))
     untimed: dict[str, list[tuple[str, yaml.Node]]] = {}
-    memo: dict[str, bool | None] = {}
+    memo: dict[str, str | None] = {}
     for name, defs in definitions.items():
         if name.startswith(".") or _effective(defs, "trigger") is not None:
             continue  # a hidden template, or a trigger job (it has no timeout of its own)
-        if _timed(name, definitions, memo, 0) is False:
+        if _timed(name, definitions, memo, 0) in ("null", "absent"):
             rel, key = where[name]
             untimed.setdefault(rel, []).append((name, key))
     found: list[Finding] = []
@@ -653,36 +653,35 @@ def _effective(definitions: list[yaml.Node], key: str) -> yaml.Node | None:
 def _timed(
     name: str,
     definitions: dict[str, list[yaml.Node]],
-    memo: dict[str, bool | None],
+    memo: dict[str, str | None],
     depth: int,
-) -> bool | None:
-    """Whether the job or a job it extends sets a timeout; None when a parent is not in the files
-    read (it may come from an include), `extends` loops, or the chain is longer than GitLab
-    allows. Each name is resolved once, so shared ancestors cost nothing more."""
+) -> str | None:
+    """The job's effective timeout: 'set', 'null' (an explicit null, which drops an inherited
+    one), 'absent', or None when a parent that decides it is not in the files read (it may come
+    from an include), `extends` loops, or the chain is longer than GitLab allows. Each name is
+    resolved once, so shared ancestors cost nothing more."""
     if name in memo:
         return memo[name]
     if name not in definitions or depth > MAX_EXTENDS:
         return None
     memo[name] = None  # in progress: a loop back to it is unknown
     defs = definitions[name]
-    result: bool | None = False
     own = _effective(defs, "timeout")
+    result: str | None = "absent"
     if own is not None:
-        # Set, or an explicit null, which drops the timeout `extends` would bring in.
-        result = not _unset(own)
+        result = "null" if _unset(own) else "set"
     else:
         parents = _effective(defs, "extends")
         listed = parents.value if isinstance(parents, yaml.SequenceNode) else [parents]
-        for parent in listed:
+        # A later parent wins: the last one that has the key (set or null) decides.
+        for parent in reversed(listed):
             parent_name = scalar(parent)
             if not parent_name:
                 continue
             found = _timed(parent_name, definitions, memo, depth + 1)
-            if found:
-                result = True
+            if found != "absent":
+                result = found
                 break
-            if found is None:
-                result = None
     memo[name] = result
     return result
 

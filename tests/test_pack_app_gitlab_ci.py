@@ -522,6 +522,17 @@ def test_an_explicit_null_timeout_drops_the_inherited_one(
     assert "job(s) job set no" in finding.message
 
 
+def test_a_later_parent_decides_the_timeout(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = (
+        ".timed:\n  timeout: 10m\n.clear:\n  timeout: null\n.other:\n  script: [o]\n"
+        "cleared:\n  extends: [.timed, .clear]\n  script: [a]\n"
+        "kept:\n  extends: [.clear, .timed, .other]\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "job(s) cleared set no" in finding.message
+
+
 def test_extends_that_loop_are_not_reported(config: RunConfig, clock: Iterator[datetime]) -> None:
     text = "a:\n  extends: b\n  script: [a]\nb:\n  extends: a\n  script: [b]\n"
     assert _rules(text, config, clock) == []

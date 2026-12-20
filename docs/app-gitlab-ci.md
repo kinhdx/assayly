@@ -61,5 +61,8 @@ the audit does.
   not with those of each job that extends it.
 - A local file included more than once is read once, at its first place in the merge order
   (GitLab applies the last occurrence).
-- `timeout: null` drops a timeout `extends` would bring in, as GitLab does; `inherit: default`
-  (false, or a list) is read for `default` images and services.
+- `timeout: null` drops a timeout `extends` would bring in, and a later parent in `extends` wins,
+  as GitLab merges them; `inherit: default` (false, or a list without `image` or `services`)
+  is read for `default` images and services.
+- A job's `variables` set in one file do not resolve an image written for the same job in
+  another file: each file's images are resolved with that file's job variables.
