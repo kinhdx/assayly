@@ -27,6 +27,26 @@ def constant_columns_and_a_value(cur, customer):
     cur.execute(f"SELECT {COLUMNS} FROM invoices WHERE customer = '{customer}'")
 
 
+def private_lower_case_name(cur, _customer):
+    # ruleid: py-sql-built-from-strings
+    cur.execute(f"SELECT * FROM invoices WHERE customer = '{_customer}'")
+
+
+def constant_indexed_by_a_value(cur, choice):
+    # ruleid: py-sql-built-from-strings
+    cur.execute(f"SELECT {COLUMNS[choice]} FROM invoices")
+
+
+def constant_and_an_operation(cur, suffix):
+    # ruleid: py-sql-built-from-strings
+    cur.execute(f"SELECT * FROM {COLUMNS + suffix}")
+
+
+def class_attribute(cur):
+    # ruleid: py-sql-built-from-strings
+    cur.execute(f"SELECT * FROM {Settings.table}")
+
+
 def table_from_an_attribute(cur, settings):
     # ruleid: py-sql-built-from-strings
     cur.execute(f"SELECT * FROM {settings.TABLE}")

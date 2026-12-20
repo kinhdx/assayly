@@ -115,8 +115,10 @@ built by `text(f"...")` is reported once, where the text is built.
 - Not reported: constant SQL whose values are passed as parameters (apart from the text, through
   SQLAlchemy `bindparams`, `values` or column expressions), psycopg `sql` composition, constant
   strings and concatenations of literals (Semgrep folds variables it knows to be constant, so a
-  query extended with fixed placeholders stays clean), f-strings that interpolate only names in
-  capitals (module constants such as `{COLUMNS}`), and `.format()` without arguments. A
+  query extended with fixed placeholders stays clean), f-strings that interpolate only bare names
+  in capitals (module constants such as `{COLUMNS}`; an index, attribute or operation on one is
+  still reported), and `.format()` without arguments. A function argument named in capitals
+  (`{USER_ID}`) is taken for a constant and missed. A
   formatted value passed into any other call does not make its result SQL text (the rule assumes
   calls are safe), so those libraries' parameter binding and quoting are respected.
 - Review, not confirmed: an interpolated value may be a module constant (`%`, `.format` and `+`
