@@ -49,7 +49,10 @@ _CREDENTIAL_WORDS = {
     "password", "passwd", "pwd", "passphrase", "secret", "token", "apikey", "credential",
     "credentials", "privatekey", "accesskey", "secretkey",
 }  # fmt: skip
-_CREDENTIAL_PAIRS = {("api", "key"), ("private", "key"), ("access", "key"), ("secret", "key")}
+_CREDENTIAL_PAIRS = {
+    (word, "key")
+    for word in ("api", "private", "access", "secret", "signing", "encryption", "master")
+}
 # Words that, after the credential word, make the name about a credential rather than the
 # credential (``PASSWORD_FILE``, ``TOKEN_URL``); before it they do not (``DB_USER_PASSWORD``).
 _ABOUT_WORDS = {
@@ -215,22 +218,48 @@ def _root(text: str) -> yaml.MappingNode:
 # --- env files ----------------------------------------------------------------------------------
 
 
-def _env_value(raw: str) -> str:
-    """The value of an env file line: inside quotes (single quotes keep ``$`` literal), or up to
-    an inline `` #`` comment."""
-    raw = raw.strip()
-    if raw and raw[0] in "\"'":
-        end = raw.find(raw[0], 1)
-        inner = raw[1:end] if end > 0 else raw[1:]  # no closing quote: the value goes on
-        return inner.replace("$", "_") if raw[0] == "'" else inner
-    return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+def _closing(body: str, quote: str) -> int:
+    """Index of the quote that closes ``body`` (a backslash escapes in double quotes), or -1."""
+    index = 0
+    while index < len(body):
+        if quote == '"' and body[index] == "\\":
+            index += 2
+            continue
+        if body[index] == quote:
+            return index
+        index += 1
+    return -1
 
 
 def _env_entries(text: str) -> Iterator[_Found]:
-    for number, raw in enumerate(text.splitlines(), start=1):
-        match = _ENV_LINE.match(raw)
-        how = _written(_env_value(match.group(2))) if match else None
-        if match and how and credential_name(match.group(1)):
+    """Entries of an env file: a value in quotes may go on over several lines (single quotes keep
+    ``$`` literal); otherwise it ends at an inline `` #`` comment."""
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines):
+        number = index + 1
+        match = _ENV_LINE.match(lines[index])
+        index += 1
+        if not match:
+            continue
+        raw = match.group(2).strip()
+        if raw and raw[0] in "\"'":
+            quote, body = raw[0], raw[1:]
+            end, taken = _closing(body, quote), index
+            while end < 0 and taken < len(lines):
+                body += "\n" + lines[taken]
+                taken += 1
+                end = _closing(body, quote)
+            if end < 0:  # never closed: read the first line only
+                given = raw[1:]
+            else:
+                given, index = body[:end], taken
+            if quote == "'":
+                given = given.replace("$", "_")
+        else:
+            given = re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+        how = _written(given)
+        if how and credential_name(match.group(1)):
             yield _Found(match.group(1), number, "an env file entry", how)
 
 
@@ -273,7 +302,7 @@ def _compose(root: yaml.Node) -> Iterator[_Found]:
 
 def _env_files(ctx: CheckContext, path: Path, root: yaml.Node) -> Iterator[tuple[Path, str]]:
     """Env files the services name with `env_file` (a path, a list, or ``{path: ...}``), from the
-    Compose file's folder, inside the target."""
+    Compose file's folder, inside the target and not in a skipped folder."""
     for _, body in _services(root):
         listed = value(body, "env_file")
         nodes = listed.value if isinstance(listed, yaml.SequenceNode) else [listed]
@@ -286,7 +315,7 @@ def _env_files(ctx: CheckContext, path: Path, root: yaml.Node) -> Iterator[tuple
             if not walkable(ctx.target, candidate):  # outside the target, through a link...
                 continue
             rel = candidate.relative_to(os.path.normpath(ctx.target)).as_posix()
-            if _valid(rel):
+            if not SKIP_DIRS & set(rel.split("/")[:-1]) and _valid(rel):
                 yield candidate, rel
 
 
@@ -299,9 +328,9 @@ def _profiles(root: yaml.Node) -> Iterator[_Found]:
             where = _short(f"a setting of dbt profile {profile!r}, target {target!r}")
             for name, (key, val) in entries(settings).items():
                 if name == "keyfile_json" and isinstance(val, yaml.MappingNode):
-                    inner = scalar(value(val, "private_key"))
-                    if inner and not _JINJA.search(inner):  # a service account key written inline
-                        yield _Found(name, line(key), where, "value")
+                    how = _written(scalar(value(val, "private_key")))
+                    if how:  # a service account key written inline
+                        yield _Found(name, line(key), where, how)
                 elif credential_name(name):
                     how = _written(scalar(val))
                     if how:

@@ -82,8 +82,10 @@ def _merged(node: yaml.Node | None) -> list[yaml.Node]:
 def value(node: yaml.Node | None, key: str, depth: int = 0) -> yaml.Node | None:
     """``key`` in a mapping, also through ``<<`` merge keys (the mapping's own key wins, then the
     first merged mapping that has it)."""
+    if depth > MERGE_DEPTH:  # the same boundary as entries()
+        return None
     found = get(node, key)
-    if found is not None or depth > MERGE_DEPTH:
+    if found is not None:
         return found
     for source in _merged(node):
         found = value(source, key, depth + 1)

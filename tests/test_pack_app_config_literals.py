@@ -77,6 +77,14 @@ warehouse:
         type: service_account
         private_key: {SECRET_VALUE}
       client_secret: {SECRET_VALUE}
+    bq_ci:
+      type: bigquery
+      keyfile_json:
+        private_key: "{{{{ env_var('BQ_KEY') }}}}"
+    bq_example:
+      type: bigquery
+      keyfile_json:
+        private_key: <your private key>
 """
 
 
@@ -188,8 +196,13 @@ def test_vendored_files_and_env_files_outside_the_target(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
     _write(config.target, "vendor/lib/.env", f"API_TOKEN={SECRET_VALUE}\n")
+    _write(config.target, "third_party/x/app.env", f"API_TOKEN={SECRET_VALUE}\n")
     _write(config.target.parent, "outside.env", f"API_TOKEN={SECRET_VALUE}\n")
-    _write(config.target, "compose.yml", "services:\n  a:\n    env_file: ../outside.env\n")
+    _write(
+        config.target,
+        "compose.yml",
+        "services:\n  a:\n    env_file: [../outside.env, third_party/x/app.env]\n",
+    )
     report = _run(config, clock)
     assert _found(report) == []
     assert report.run.checks[0].inputs == 1
@@ -226,8 +239,8 @@ def test_credential_names() -> None:
     named = [
         "DB_PASSWORD", "dbPassword", "DB_PASS", "MYSQL_ROOT_PWD", "_AIRFLOW_WWW_USER_PASSWORD",
         "REDIS_HOST_PASSWORD", "GITHUB_TOKEN", "REFRESH_TOKEN", "client_secret", "API_KEY",
-        "apiKey", "AWS_SECRET_ACCESS_KEY", "SECRET_KEY", "private_key_passphrase",
-        "spring.datasource.password",
+        "apiKey", "AWS_SECRET_ACCESS_KEY", "SECRET_KEY", "JWT_SIGNING_KEY", "MASTER_KEY",
+        "private_key_passphrase", "spring.datasource.password",
     ]  # fmt: skip
     about = [
         "PASSWORD_FILE", "DB_PASSWORD_PATH", "TOKEN_URL", "SECRET_NAME", "PASSWORD_LENGTH",
@@ -248,6 +261,12 @@ def test_env_values_read_as_written(config: RunConfig, clock: Iterator[datetime]
         "SESSION_SECRET=ENC[AES256_GCM,data:abc,iv:def,tag:ghi,type:str]\n"
         f'PRIVATE_KEY="{SECRET_VALUE}\n'  # 6: a value that goes on past the line
         'more lines\n"\n'
+        "SIGNING_KEY='\n"  # 9: the value starts on the next line
+        f"{SECRET_VALUE}\n"
+        "'\n"
+        'DB_PASS="ab\\"cdefgh"\n'  # 12: an escaped quote
+        "BROKEN_TOKEN='never closed\n"  # 13: read on its own line
+        "OTHER_SECRET=fine\n"
     )
     _write(config.target, ".env", text)
     _write(
@@ -257,7 +276,9 @@ def test_env_values_read_as_written(config: RunConfig, clock: Iterator[datetime]
         f"      - not a name={SECRET_VALUE}\n      - '{SECRET_VALUE}=TOKEN'\n",
     )
     report = _run(config, clock)
-    assert _found(report) == [(".env", 3), (".env", 4), (".env", 6)]
+    assert _found(report) == [
+        (".env", 3), (".env", 4), (".env", 6), (".env", 9), (".env", 12), (".env", 13)
+    ]  # fmt: skip
     _never_shown(report)
 
 

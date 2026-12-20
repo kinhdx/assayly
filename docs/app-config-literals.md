@@ -4,13 +4,15 @@ Reads, as YAML or text (nothing is run and no network is used, and files under `
 `third_party/` or `node_modules/` are skipped):
 
 - Docker Compose files (`compose.yaml`, `compose.<name>.yml`, `docker-compose.yml`,
-  `docker-compose.<name>.yml`, `.yaml` or `.yml`; `compose.override.yml` included): each service's `environment` and `build.args`,
-  as a mapping or a list of `NAME=value`, through YAML merge keys (`<<: *anchor`), and the env
+  `docker-compose.<name>.yml`, `.yaml` or `.yml`; `compose.override.yml` included): each
+  service's `environment` and `build.args`, as a mapping or a list of `NAME=value`, through YAML
+  merge keys (`<<: *anchor`), and the env
   files a service names with `env_file` (a path, a list, or `path:` entries, from the Compose
   file's folder and inside the audited folder);
 - env files: `.env`, `.env.<name>` (example files included) and `<name>.env`, one `NAME=value`
-  per line (`export`, quotes and ` #` comments read);
-- dbt `profiles.yml`: the settings of each target under `outputs`.
+  per line (`export`, quotes and ` #` comments read; a quoted value may go on over several
+  lines, and `\"` escapes a quote inside double quotes);
+- dbt `profiles.yml` or `profiles.yaml`: the settings of each target under `outputs`.
 
 ## Findings
 
