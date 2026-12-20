@@ -295,6 +295,23 @@ def test_a_default_image_is_resolved_with_each_jobs_variables(
     assert "tool:2" not in finding.message  # that job runs its own image, not the default
 
 
+def test_a_job_that_does_not_inherit_the_default_image(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\ndefault:\n  image: $IMG\n"
+        "off:\n  inherit:\n    default: false\n  variables:\n    IMG: node:7\n"
+        "  timeout: 5m\n  script: [a]\n"
+        "listed:\n  inherit:\n    default: [services]\n  variables:\n    IMG: node:8\n"
+        "  timeout: 5m\n  script: [b]\n"
+        "on:\n  variables:\n    IMG: node:9\n  timeout: 5m\n  script: [c]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "node:9" in finding.message
+    assert "node:7" not in finding.message and "node:8" not in finding.message
+
+
 def test_a_job_variable_resolves_an_image(config: RunConfig, clock: Iterator[datetime]) -> None:
     text = (
         f"default:\n  timeout: 5m\nbuild:\n  variables:\n    IMG: tool@{DIGEST}\n"
@@ -494,6 +511,15 @@ def test_an_extends_chain_longer_than_gitlab_allows_is_not_reported(
     chain = "".join(f".t{n}:\n  extends: .t{n + 1}\n" for n in range(3000))
     _write(config.target, CI, chain + "job:\n  extends: .t0\n  script: [x]\n")
     assert _run(config, clock).findings == []
+
+
+def test_an_explicit_null_timeout_drops_the_inherited_one(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = ".base:\n  timeout: 10m\njob:\n  extends: .base\n  timeout: null\n  script: [x]\n"
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "job(s) job set no" in finding.message
 
 
 def test_extends_that_loop_are_not_reported(config: RunConfig, clock: Iterator[datetime]) -> None:

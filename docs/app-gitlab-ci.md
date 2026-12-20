@@ -57,3 +57,9 @@ the audit does.
 - A pipeline file at another path set in the project settings is not found. `rules:` and
   `workflow:` are not evaluated: a job that never runs is still read.
 - Variables are expanded once, from literal values; nested or predefined variables are not.
+- An image written in a template (`.base: image: $IMG`) is resolved with the pipeline's variables,
+  not with those of each job that extends it.
+- A local file included more than once is read once, at its first place in the merge order
+  (GitLab applies the last occurrence).
+- `timeout: null` drops a timeout `extends` would bring in, as GitLab does; `inherit: default`
+  (false, or a list) is read for `default` images and services.

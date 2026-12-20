@@ -475,7 +475,7 @@ def _image_findings(
         own = {k: v for k, (_, v) in _variables(value(job, "variables")).items() if v is not None}
         variables = {**known, **own}  # a job's variable wins over the pipeline's
         owners.append((job, variables, _IMAGE_KEYS))
-        inherited = [key for key in _IMAGE_KEYS if value(job, key) is None]
+        inherited = [key for key in _IMAGE_KEYS if value(job, key) is None and _inherits(job, key)]
         if default is not None and inherited and not name.startswith("."):
             owners.append((default, variables, inherited))  # the default image, as this job runs it
     seen: set[tuple[int, str]] = set()
@@ -510,6 +510,15 @@ def _image_findings(
             "update the digest deliberately; avoid image names built from variables.",
         )
     ]
+
+
+def _inherits(job: yaml.Node, key: str) -> bool:
+    """Whether the job takes `key` from `default` (`inherit: default: false` or a list without it
+    turns that off)."""
+    setting = value(value(job, "inherit"), "default")
+    if isinstance(setting, yaml.SequenceNode):
+        return key in {scalar(item) for item in setting.value}
+    return (scalar(setting) or "true").strip().lower() != "false"
 
 
 def _floating(image: str) -> bool:
@@ -657,8 +666,10 @@ def _timed(
     memo[name] = None  # in progress: a loop back to it is unknown
     defs = definitions[name]
     result: bool | None = False
-    if not _unset(_effective(defs, "timeout")):
-        result = True
+    own = _effective(defs, "timeout")
+    if own is not None:
+        # Set, or an explicit null, which drops the timeout `extends` would bring in.
+        result = not _unset(own)
     else:
         parents = _effective(defs, "extends")
         listed = parents.value if isinstance(parents, yaml.SequenceNode) else [parents]
