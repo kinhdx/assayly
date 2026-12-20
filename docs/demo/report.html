@@ -46,14 +46,14 @@ ol.fixes > li { margin-bottom: 12px; }
 <body>
 <h1>Audit report: assayly-demo / ledgerly</h1>
 <dl class="summary">
-<dt>Run</dt><dd><code>20261220T174858Z-10f62156</code></dd>
+<dt>Run</dt><dd><code>20261220T181822Z-56073a04</code></dd>
 <dt>Target kind</dt><dd>app</dd>
-<dt>Started</dt><dd>2026-12-20T17:48:58.797382+00:00</dd>
-<dt>Finished</dt><dd>2026-12-20T17:49:08.413482+00:00</dd>
+<dt>Started</dt><dd>2026-12-20T18:18:22.886888+00:00</dd>
+<dt>Finished</dt><dd>2026-12-20T18:18:33.981720+00:00</dd>
 <dt>Assayly</dt><dd>0.3.0</dd>
 <dt>Network allowed</dt><dd>yes</dd>
 <dt>Findings</dt><dd>76 (52 confirmed, 24 to review)</dd>
-<dt>Measured accuracy</dt><dd>On the demo project, with network access, Assayly 0.2.0 found 51 of 51 planted defects, with 0 false positives and 0 decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
+<dt>Measured accuracy</dt><dd>On the demo project, with network access, Assayly 0.3.0 found 55 of 55 planted defects, with 0 false positives and 0 decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
 </dl>
 
 <h2 id="scope">Scope and limits</h2>
@@ -65,21 +65,21 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 <div class="table-wrap"><table>
 <thead><tr><th>Check</th><th>Outcome</th><th>Files checked</th><th>Confirmed</th><th>To review</th><th>Tools</th><th>Note</th></tr></thead>
 <tbody>
-<tr><td><code>ai.agent-config</code></td><td>found issues</td><td></td><td>2</td><td>0</td><td></td><td></td></tr>
-<tr><td><code>ai.automations</code></td><td>found issues</td><td></td><td>0</td><td>3</td><td></td><td></td></tr>
-<tr><td><code>ai.eval-gaps</code></td><td>found issues</td><td></td><td>0</td><td>3</td><td></td><td></td></tr>
-<tr><td><code>ai.mcp-config</code></td><td>found issues</td><td></td><td>6</td><td>0</td><td></td><td></td></tr>
-<tr><td><code>ai.model-lifecycle</code></td><td>found issues</td><td></td><td>3</td><td>0</td><td></td><td></td></tr>
+<tr><td><code>ai.agent-config</code></td><td>found issues</td><td>13</td><td>2</td><td>0</td><td></td><td></td></tr>
+<tr><td><code>ai.automations</code></td><td>found issues</td><td>5</td><td>0</td><td>3</td><td></td><td></td></tr>
+<tr><td><code>ai.eval-gaps</code></td><td>found issues</td><td>7</td><td>0</td><td>3</td><td></td><td></td></tr>
+<tr><td><code>ai.mcp-config</code></td><td>found issues</td><td>4</td><td>6</td><td>0</td><td></td><td></td></tr>
+<tr><td><code>ai.model-lifecycle</code></td><td>found issues</td><td>8</td><td>3</td><td>0</td><td></td><td></td></tr>
 <tr><td><code>ai.promptfoo</code></td><td>skipped</td><td></td><td>0</td><td>0</td><td>promptfoo 0.126.0</td><td>No promptfoo block in the run configuration (endpoint and authorization_note).</td></tr>
-<tr><td><code>app.ci-workflows</code></td><td>found issues</td><td></td><td>5</td><td>1</td><td></td><td></td></tr>
-<tr><td><code>app.config-credentials</code></td><td>found issues</td><td></td><td>0</td><td>1</td><td></td><td></td></tr>
-<tr><td><code>app.deps-exist</code></td><td>found issues</td><td></td><td>2</td><td>0</td><td></td><td></td></tr>
-<tr><td><code>app.gitlab-ci</code></td><td>found issues</td><td></td><td>1</td><td>0</td><td></td><td></td></tr>
+<tr><td><code>app.ci-workflows</code></td><td>found issues</td><td>5</td><td>5</td><td>1</td><td></td><td></td></tr>
+<tr><td><code>app.config-credentials</code></td><td>found issues</td><td>3</td><td>0</td><td>1</td><td></td><td></td></tr>
+<tr><td><code>app.deps-exist</code></td><td>found issues</td><td>4</td><td>2</td><td>0</td><td></td><td></td></tr>
+<tr><td><code>app.gitlab-ci</code></td><td>found issues</td><td>2</td><td>1</td><td>0</td><td></td><td></td></tr>
 <tr><td><code>app.gitleaks</code></td><td>found issues</td><td></td><td>0</td><td>3</td><td>gitleaks gitleaks version 8.30.1</td><td></td></tr>
 <tr><td><code>app.osv</code></td><td>found issues</td><td></td><td>25</td><td>0</td><td>osv-scanner osv-scanner version: 2.7.1</td><td></td></tr>
-<tr><td><code>app.project-hygiene</code></td><td>found issues</td><td></td><td>2</td><td>2</td><td></td><td></td></tr>
-<tr><td><code>app.semgrep</code></td><td>found issues</td><td></td><td>5</td><td>10</td><td>semgrep 1.187.0</td><td></td></tr>
-<tr><td><code>app.supabase-rls</code></td><td>found issues</td><td></td><td>1</td><td>1</td><td></td><td></td></tr>
+<tr><td><code>app.project-hygiene</code></td><td>found issues</td><td>6</td><td>2</td><td>2</td><td></td><td></td></tr>
+<tr><td><code>app.semgrep</code></td><td>found issues</td><td>22</td><td>5</td><td>10</td><td>semgrep 1.187.0</td><td></td></tr>
+<tr><td><code>app.supabase-rls</code></td><td>found issues</td><td>1</td><td>1</td><td>1</td><td></td><td></td></tr>
 </tbody></table></div>
 <p>Files in the target by type (45 files; installed and generated folders such
 as .venv are left out). "Read" counts the files a check found it applies to; a check may look for
@@ -87,18 +87,20 @@ one narrow thing in them (model ids, say), so read is not the same as reviewed.<
 <div class="table-wrap"><table>
 <thead><tr><th>Type</th><th>Files</th><th>Read</th><th>Read by</th></tr></thead>
 <tbody>
-<tr><td><code>.py</code></td><td>10</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.js</code></td><td>8</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.json</code></td><td>7</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.yml</code></td><td>7</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.toml</code></td><td>2</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.tsx</code></td><td>2</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.example</code></td><td>1</td><td class="muted">0</td><td></td></tr>
+<tr><td><code>.py</code></td><td>10</td><td>10</td><td>ai.eval-gaps, ai.model-lifecycle, app.semgrep</td></tr>
+<tr><td><code>.js</code></td><td>8</td><td>8</td><td>ai.eval-gaps, ai.model-lifecycle, app.semgrep</td></tr>
+<tr><td><code>.json</code></td><td>7</td><td>6</td><td>ai.agent-config, ai.mcp-config, app.deps-exist, app.project-hygiene</td></tr>
+<tr><td><code>.yml</code></td><td>7</td><td>7</td><td>ai.agent-config, ai.automations, app.ci-workflows, app.gitlab-ci</td></tr>
+<tr><td><code>.toml</code></td><td>2</td><td>2</td><td>ai.agent-config, ai.mcp-config, app.deps-exist, app.project-hygiene</td></tr>
+<tr><td><code>.tsx</code></td><td>2</td><td>2</td><td>app.semgrep</td></tr>
+<tr><td><code>.example</code></td><td>1</td><td>1</td><td>app.config-credentials, app.semgrep</td></tr>
 <tr><td><code>.md</code></td><td>1</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.nvmrc</code></td><td>1</td><td class="muted">0</td><td></td></tr>
-<tr><td><code>.production</code></td><td>1</td><td class="muted">0</td><td></td></tr>
+<tr><td><code>.nvmrc</code></td><td>1</td><td>1</td><td>app.project-hygiene</td></tr>
+<tr><td><code>.production</code></td><td>1</td><td>1</td><td>app.config-credentials, app.semgrep</td></tr>
 <tr><td colspan="4" class="muted">5 more types</td></tr>
 </tbody></table></div>
+<p>Files of any type were also scanned by app.gitleaks, each with its
+own exclusions, for the one kind of problem it looks for.</p>
 
 <h2 id="scorecard">Scorecard</h2>
 <div class="table-wrap"><table>
@@ -782,10 +784,10 @@ apply to.</p>
 <h3><code>app.gitleaks: secret/generic-api-key</code> Possible hard-coded secret (3 findings)</h3>
 <div><span class="sev sev-high">high</span> to review · gitleaks gitleaks version 8.30.1 · CWE 5.0 CWE-798</div>
 <ul>
-<li><code>app.gitleaks/1</code>: gitleaks rule &#39;generic-api-key&#39; matched POSTGRES_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+<li><code>app.gitleaks/1</code>: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 <ul>
 </ul></li>
-<li><code>app.gitleaks/2</code>: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+<li><code>app.gitleaks/2</code>: gitleaks rule &#39;generic-api-key&#39; matched POSTGRES_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 <ul>
 </ul></li>
 <li><code>app.gitleaks/3</code>: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.

@@ -2,14 +2,14 @@
 
 | | |
 |---|---|
-| Run | 20261220T174858Z-10f62156 |
+| Run | 20261220T181822Z-56073a04 |
 | Target kind | app |
-| Started | 2026-12-20T17:48:58.797382+00:00 |
-| Finished | 2026-12-20T17:49:08.413482+00:00 |
+| Started | 2026-12-20T18:18:22.886888+00:00 |
+| Finished | 2026-12-20T18:18:33.981720+00:00 |
 | Assayly | 0.3.0 |
 | Network allowed | yes |
 | Findings | 76 (52 confirmed, 24 to review) |
-| Measured accuracy | On the demo project, with network access, Assayly 0.2.0 found 51 of 51 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
+| Measured accuracy | On the demo project, with network access, Assayly 0.3.0 found 55 of 55 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
 
 ## Scope and limits
 
@@ -21,21 +21,21 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 
 | Check | Outcome | Files checked | Confirmed | To review | Tools | Note |
 |---|---|---|---|---|---|---|
-| ai.agent-config | found issues |  | 2 | 0 |  |  |
-| ai.automations | found issues |  | 0 | 3 |  |  |
-| ai.eval-gaps | found issues |  | 0 | 3 |  |  |
-| ai.mcp-config | found issues |  | 6 | 0 |  |  |
-| ai.model-lifecycle | found issues |  | 3 | 0 |  |  |
+| ai.agent-config | found issues | 13 | 2 | 0 |  |  |
+| ai.automations | found issues | 5 | 0 | 3 |  |  |
+| ai.eval-gaps | found issues | 7 | 0 | 3 |  |  |
+| ai.mcp-config | found issues | 4 | 6 | 0 |  |  |
+| ai.model-lifecycle | found issues | 8 | 3 | 0 |  |  |
 | ai.promptfoo | skipped |  | 0 | 0 | promptfoo 0.126.0 | No promptfoo block in the run configuration (endpoint and authorization\_note). |
-| app.ci-workflows | found issues |  | 5 | 1 |  |  |
-| app.config-credentials | found issues |  | 0 | 1 |  |  |
-| app.deps-exist | found issues |  | 2 | 0 |  |  |
-| app.gitlab-ci | found issues |  | 1 | 0 |  |  |
+| app.ci-workflows | found issues | 5 | 5 | 1 |  |  |
+| app.config-credentials | found issues | 3 | 0 | 1 |  |  |
+| app.deps-exist | found issues | 4 | 2 | 0 |  |  |
+| app.gitlab-ci | found issues | 2 | 1 | 0 |  |  |
 | app.gitleaks | found issues |  | 0 | 3 | gitleaks gitleaks version 8.30.1 |  |
 | app.osv | found issues |  | 25 | 0 | osv-scanner osv-scanner version: 2.7.1 |  |
-| app.project-hygiene | found issues |  | 2 | 2 |  |  |
-| app.semgrep | found issues |  | 5 | 10 | semgrep 1.187.0 |  |
-| app.supabase-rls | found issues |  | 1 | 1 |  |  |
+| app.project-hygiene | found issues | 6 | 2 | 2 |  |  |
+| app.semgrep | found issues | 22 | 5 | 10 | semgrep 1.187.0 |  |
+| app.supabase-rls | found issues | 1 | 1 | 1 |  |  |
 
 Files in the target by type (45 files; installed and generated folders such
 as .venv are left out). "Read" counts the files a check found it applies to; a check may look
@@ -43,17 +43,20 @@ for one narrow thing in them (model ids, say), so read is not the same as review
 
 | Type | Files | Read | Read by |
 |---|---|---|---|
-| .py | 10 | 0 |  |
-| .js | 8 | 0 |  |
-| .json | 7 | 0 |  |
-| .yml | 7 | 0 |  |
-| .toml | 2 | 0 |  |
-| .tsx | 2 | 0 |  |
-| .example | 1 | 0 |  |
+| .py | 10 | 10 | ai.eval-gaps, ai.model-lifecycle, app.semgrep |
+| .js | 8 | 8 | ai.eval-gaps, ai.model-lifecycle, app.semgrep |
+| .json | 7 | 6 | ai.agent-config, ai.mcp-config, app.deps-exist, app.project-hygiene |
+| .yml | 7 | 7 | ai.agent-config, ai.automations, app.ci-workflows, app.gitlab-ci |
+| .toml | 2 | 2 | ai.agent-config, ai.mcp-config, app.deps-exist, app.project-hygiene |
+| .tsx | 2 | 2 | app.semgrep |
+| .example | 1 | 1 | app.config-credentials, app.semgrep |
 | .md | 1 | 0 |  |
-| .nvmrc | 1 | 0 |  |
-| .production | 1 | 0 |  |
+| .nvmrc | 1 | 1 | app.project-hygiene |
+| .production | 1 | 1 | app.config-credentials, app.semgrep |
 | 5 more types | | | |
+
+Files of any type were also scanned by app.gitleaks, each with its own
+exclusions, for the one kind of problem it looks for.
 
 ## Scorecard
 
@@ -565,8 +568,8 @@ findings.json).
 
 - Status: to review; severity high; tool gitleaks gitleaks version 8.30.1
 - Classified as: CWE 5.0 CWE-798
-- app.gitleaks/1: gitleaks rule 'generic-api-key' matched POSTGRES\_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
-- app.gitleaks/2: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+- app.gitleaks/1: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+- app.gitleaks/2: gitleaks rule 'generic-api-key' matched POSTGRES\_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 - app.gitleaks/3: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 
 ### app.semgrep: missing-authorization: Authorization check may be missing (2 findings)

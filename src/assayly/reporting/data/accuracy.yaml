@@ -2,7 +2,7 @@
 # demo project, not on the audited target. Copy the values from docs/demo/benchmark.json when the
 # benchmark is refreshed: tests/test_demo.py checks that the two agree.
 assayly: "0.3.0"
-run_id: 20261220T174858Z-10f62156
+run_id: 20261220T181822Z-56073a04
 network: true
 expectations: 55
 found: 55
