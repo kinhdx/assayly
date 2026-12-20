@@ -156,7 +156,7 @@ What the Semgrep rules confirm, what they leave for review, and their known limi
 [docs/app-semgrep-rules.md](docs/app-semgrep-rules.md). The workflow rules, their sources and
 limits: [docs/app-ci-workflows.md](docs/app-ci-workflows.md) (GitHub Actions) and
 [docs/app-gitlab-ci.md](docs/app-gitlab-ci.md) (GitLab CI). Credentials in configuration files:
-[docs/app-config-literals.md](docs/app-config-literals.md). The project hygiene rules and
+[docs/app-config-credentials.md](docs/app-config-credentials.md). The project hygiene rules and
 their release data: [docs/app-project-hygiene.md](docs/app-project-hygiene.md).
 
 The target is untrusted and cannot hide findings: its `.gitleaks.toml`, `gitleaks:allow` comments,

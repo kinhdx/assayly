@@ -8,7 +8,7 @@ from pathlib import Path
 from assayly.checks import declared_rules
 from assayly.config import RunConfig
 from assayly.models import FindingStatus, Report
-from assayly.packs.app.config_literals import ConfigCredentialsCheck, credential_name, kind_of
+from assayly.packs.app.config_credentials import ConfigCredentialsCheck, credential_name, kind_of
 from assayly.reporters import JsonReporter, SarifReporter
 from assayly.reporting import HtmlReporter, MarkdownReporter
 from conftest import FakeRunner, run_checks

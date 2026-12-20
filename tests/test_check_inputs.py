@@ -17,7 +17,7 @@ from assayly.packs.ai.eval_gaps import EvalGapsCheck
 from assayly.packs.ai.mcp_config import McpConfigCheck
 from assayly.packs.ai.model_lifecycle import ModelLifecycleCheck
 from assayly.packs.app.ci_workflows import CiWorkflowsCheck
-from assayly.packs.app.config_literals import ConfigCredentialsCheck
+from assayly.packs.app.config_credentials import ConfigCredentialsCheck
 from assayly.packs.app.gitlab_ci import GitlabCiCheck
 from assayly.packs.app.project_hygiene import ProjectHygieneCheck
 from assayly.packs.app.supabase_rls import SupabaseRlsCheck
