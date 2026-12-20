@@ -291,7 +291,9 @@ def test_unclosed_quotes_are_read_in_linear_time(
     started = time.perf_counter()
     report = _run(config, clock)
     assert time.perf_counter() - started < 5
-    assert len(report.findings) == 1  # B_TOKEN, read on its own line; A_TOKEN's value is short
+    # B_TOKEN, read on its own line; A_TOKEN's value, read on its own line, is too short.
+    assert _found(report) == [(".env", 20_002)]
+    assert "B_TOKEN" in report.findings[0].message
 
 
 def test_file_kinds() -> None:
