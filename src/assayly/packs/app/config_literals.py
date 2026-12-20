@@ -72,6 +72,7 @@ _NAME = r"[A-Za-z_][A-Za-z0-9_.-]*"
 _ENV_LINE = re.compile(rf"^\s*(?:export\s+)?({_NAME})\s*=\s*(.*)$")
 _LIST_ITEM = re.compile(rf"^\s*({_NAME})=(.*)$", re.DOTALL)
 _SHOWN = 100  # longest name quoted in a message
+_VALUE_LINES = 100  # longest quoted env value read, in lines
 
 
 def _matches(name: str, patterns: tuple[str, ...]) -> bool:
@@ -218,17 +219,28 @@ def _root(text: str) -> yaml.MappingNode:
 # --- env files ----------------------------------------------------------------------------------
 
 
-def _closing(body: str, quote: str) -> int:
-    """Index of the quote that closes ``body`` (a backslash escapes in double quotes), or -1."""
-    index = 0
-    while index < len(body):
-        if quote == '"' and body[index] == "\\":
-            index += 2
-            continue
-        if body[index] == quote:
-            return index
-        index += 1
-    return -1
+def _quoted(lines: list[str], after: int, first: str, quote: str) -> tuple[str, int] | None:
+    """The value in quotes that starts with ``first`` (the text after the opening quote) and may go
+    on over the lines from ``after``, and the index of the line after it; None when no closing
+    quote comes within ``_VALUE_LINES`` lines. A backslash escapes a character in double quotes.
+    Each character is read once."""
+    parts: list[str] = []
+    current, taken = first, after
+    for _ in range(_VALUE_LINES):
+        escaped = False
+        for position, char in enumerate(current):
+            if escaped:
+                escaped = False
+            elif quote == '"' and char == "\\":
+                escaped = True
+            elif char == quote:
+                parts.append(current[:position])
+                return "\n".join(parts), taken
+        parts.append(current)
+        if taken >= len(lines):
+            break
+        current, taken = lines[taken], taken + 1
+    return None
 
 
 def _env_entries(text: str) -> Iterator[_Found]:
@@ -244,17 +256,12 @@ def _env_entries(text: str) -> Iterator[_Found]:
             continue
         raw = match.group(2).strip()
         if raw and raw[0] in "\"'":
-            quote, body = raw[0], raw[1:]
-            end, taken = _closing(body, quote), index
-            while end < 0 and taken < len(lines):
-                body += "\n" + lines[taken]
-                taken += 1
-                end = _closing(body, quote)
-            if end < 0:  # never closed: read the first line only
+            found = _quoted(lines, index, raw[1:], raw[0])
+            if found is None:  # never closed: read the first line only
                 given = raw[1:]
             else:
-                given, index = body[:end], taken
-            if quote == "'":
+                given, index = found
+            if raw[0] == "'":
                 given = given.replace("$", "_")
         else:
             given = re.split(r"\s+#", raw, maxsplit=1)[0].strip()

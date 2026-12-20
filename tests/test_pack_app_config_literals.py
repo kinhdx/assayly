@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -280,6 +281,17 @@ def test_env_values_read_as_written(config: RunConfig, clock: Iterator[datetime]
         (".env", 3), (".env", 4), (".env", 6), (".env", 9), (".env", 12), (".env", 13)
     ]  # fmt: skip
     _never_shown(report)
+
+
+def test_unclosed_quotes_are_read_in_linear_time(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = "A_TOKEN='x\n" + "LOG_LEVEL=info\n" * 20_000 + 'B_TOKEN="' + "y" * 200_000 + "\n"
+    _write(config.target, ".env", text)
+    started = time.perf_counter()
+    report = _run(config, clock)
+    assert time.perf_counter() - started < 5
+    assert len(report.findings) == 1  # B_TOKEN, read on its own line; A_TOKEN's value is short
 
 
 def test_file_kinds() -> None:
