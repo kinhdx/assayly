@@ -195,8 +195,13 @@ def test_the_benchmark_passes_offline_and_writes_its_results(
     )
     for name in ("benchmark.md", "findings.json", "report.md", "report.html"):
         assert (tmp_path / name).is_file()
-    proofs = json.loads((tmp_path / "findings.json").read_text(encoding="utf-8"))["proof_tests"]
+    findings = json.loads((tmp_path / "findings.json").read_text(encoding="utf-8"))
+    proofs = findings["proof_tests"]
     assert proofs and all((tmp_path / p["path"]).is_file() for p in proofs)
+    # The timing wrapper keeps the input census: checks that ran report the files they read.
+    inputs = {c["check_id"]: c["inputs"] for c in findings["run"]["checks"]}
+    assert inputs["ai.mcp-config"] and inputs["app.config-credentials"]
+    assert any(t["read"] for t in findings["run"]["coverage"]["file_types"])
 
 
 def test_the_accuracy_in_reports_is_the_published_benchmark() -> None:
