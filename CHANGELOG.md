@@ -6,6 +6,11 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `app.config-credentials` (CWE-798, to review): settings named as credentials whose value, or a
+  variable's default (`${NAME:-value}`, `env_var('NAME', 'value')`), is written in Docker Compose
+  files (`environment`, `build.args`, and the env files named by `env_file`), env files
+  (`.env`, `.env.*`, `*.env`) or dbt `profiles.yml`. Names and lines only, never values; see
+  `docs/app-config-literals.md`.
 - `app.gitlab-ci`: GitLab CI/CD pipelines (`.gitlab-ci.yml`, also in a sub-project) and the files
   they include with `include: local`. Confirmed: `include: project` without a `ref`, components
   without a version or by `~latest` or a partial version, `include: remote` without `integrity`.

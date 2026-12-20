@@ -148,13 +148,15 @@ reads as known, since nothing that depends on a secret value is kept.
 | `app.deps-exist` | npm/PyPI dependencies that do not exist in the public registry | network opt-in |
 | `app.ci-workflows` | GitHub Actions workflows: third-party actions and reusable workflows not pinned to a commit SHA and secrets passed to them, `pull_request_target` workflows that check out the pull request's code, `permissions: write-all`, token permissions left to the default (review), jobs without a timeout | nothing |
 | `app.gitlab-ci` | GitLab CI/CD pipelines and their local includes: other projects' files included without a commit SHA, components by a moving version, remote files without an integrity hash; images not pinned by digest (review), credentials written in variables (review, names only), jobs without a timeout (review) | nothing |
+| `app.config-credentials` | Docker Compose environment variables and build arguments, env files and dbt profiles: settings named as credentials with a value, or a variable's default, written in the file (review, names only) | nothing |
 | `app.supabase-rls` | Public tables in `supabase/migrations` without row level security; always-true policies (review) | nothing |
 | `app.project-hygiene` | Node.js and Python pins (version files, Dockerfile images, `engines`, `requires-python`) that allow only end-of-life versions; manifests without a lockfile and code without tests (review) | nothing |
 
 What the Semgrep rules confirm, what they leave for review, and their known limits:
 [docs/app-semgrep-rules.md](docs/app-semgrep-rules.md). The workflow rules, their sources and
 limits: [docs/app-ci-workflows.md](docs/app-ci-workflows.md) (GitHub Actions) and
-[docs/app-gitlab-ci.md](docs/app-gitlab-ci.md) (GitLab CI). The project hygiene rules and
+[docs/app-gitlab-ci.md](docs/app-gitlab-ci.md) (GitLab CI). Credentials in configuration files:
+[docs/app-config-literals.md](docs/app-config-literals.md). The project hygiene rules and
 their release data: [docs/app-project-hygiene.md](docs/app-project-hygiene.md).
 
 The target is untrusted and cannot hide findings: its `.gitleaks.toml`, `gitleaks:allow` comments,

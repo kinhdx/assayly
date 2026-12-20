@@ -71,6 +71,13 @@ app.gitlab-ci:
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-829, CWE-494, CWE-798, CWE-400]}
 
+app.config-credentials:
+  rules:
+    - {match: config-file-unreadable, coverage_gap: true}
+    - {match: config-literal-credential, dimension: security, effort: S}
+  covers:
+    - {taxonomy: CWE, version: "5.0", ids: [CWE-798]}
+
 app.project-hygiene:
   rules:
     - {match: project-files-unreadable, coverage_gap: true}

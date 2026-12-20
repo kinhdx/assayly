@@ -30,7 +30,15 @@ from assayly import __version__
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Evidence, Finding, Location, Severity, ToolInfo
 from assayly.packs.app._tools import cwe, iter_files
-from assayly.packs.app._yaml_nodes import expanded_size, get, items, line, scalar
+from assayly.packs.app._yaml_nodes import (
+    entries,
+    expanded_size,
+    get,
+    items,
+    line,
+    scalar,
+    value,
+)
 
 TOOL = ToolInfo(name="assayly", version=__version__)
 MAX_BYTES = 1_000_000
@@ -80,43 +88,6 @@ def _root(text: str) -> yaml.MappingNode:
     if not isinstance(node, yaml.MappingNode):
         raise _Unreadable("the top level is not a mapping")
     return node
-
-
-# --- YAML merge keys ----------------------------------------------------------------------------
-
-
-def _merged(node: yaml.Node | None) -> list[yaml.Node]:
-    """The mappings a ``<<`` merge key brings in, first one first."""
-    source = get(node, "<<")
-    if isinstance(source, yaml.SequenceNode):
-        return list(source.value)
-    return [source] if source is not None else []
-
-
-def value(node: yaml.Node | None, key: str, depth: int = 0) -> yaml.Node | None:
-    """``key`` in a mapping, also through ``<<`` merge keys (the mapping's own key wins, then the
-    first merged mapping that has it)."""
-    found = get(node, key)
-    if found is not None or depth > MAX_EXTENDS:
-        return found
-    for source in _merged(node):
-        found = value(source, key, depth + 1)
-        if found is not None:
-            return found
-    return None
-
-
-def entries(node: yaml.Node | None, depth: int = 0) -> dict[str, tuple[yaml.Node, yaml.Node]]:
-    """name -> (key node, value node) of a mapping, merge keys included."""
-    out: dict[str, tuple[yaml.Node, yaml.Node]] = {}
-    if depth > MAX_EXTENDS:
-        return out
-    for source in reversed(_merged(node)):  # an earlier merged mapping wins over a later one
-        out.update(entries(source, depth + 1))
-    for name, key, val in items(node):
-        if name != "<<":
-            out[name] = (key, val)
-    return out
 
 
 def _unset(node: yaml.Node | None) -> bool:
