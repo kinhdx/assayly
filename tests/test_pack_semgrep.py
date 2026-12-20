@@ -196,6 +196,8 @@ def test_scan_ignores_the_targets_suppressions_and_stays_local(
     assert args[args.index("--max-target-bytes") + 1] == "0"
     # A rule timeout fails the check, so the per-rule limit leaves room for large files.
     assert int(args[args.index("--timeout") + 1]) >= 30
+    # One job: parallel jobs drop taint matches from run to run.
+    assert args[args.index("--jobs") + 1] == "1"
     rules = Path(args[args.index("--config") + 1])
     assert rules.is_dir()
     assert not rules.is_relative_to(config.target)

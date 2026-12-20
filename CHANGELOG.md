@@ -64,6 +64,11 @@ versioning: [SemVer](https://semver.org/).
   password in a Compose file) and three decoys; the published benchmark and the accuracy line in
   reports are refreshed.
 
+### Fixed
+- `app.semgrep` runs Semgrep with one job: with several, a scan of the same files dropped some
+  taint matches (the SQL rule) from one run to the next without an error. Scans take a little
+  longer.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
