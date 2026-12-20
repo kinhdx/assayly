@@ -27,7 +27,13 @@ rules:
       # result, since those libraries send it as a parameter or quote it.
       taint_assume_safe_functions: true
     pattern-sources:
-      - pattern: f"...{$X}..."
+      # A name in capitals is a module constant (`COLUMNS`), not a value from outside: an f-string
+      # is a source when it interpolates anything else (a lower-case name, an attribute, a call).
+      - patterns:
+          - pattern: f"...{$X}..."
+          - metavariable-regex:
+              metavariable: $X
+              regex: '[a-z(.\[]'
       # Formatting on a string side only, so arithmetic and overloaded operators (SQLAlchemy
       # column expressions, psycopg sql objects) are not sources. Semgrep folds variables holding
       # constant strings into literals, so a template in a variable counts, and a query extended

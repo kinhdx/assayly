@@ -1,0 +1,15 @@
+# Local stack for the report service.
+services:
+  reports:
+    build: ./services/reports
+    environment:
+      DATABASE_HOST: db
+      DATABASE_USER: reports
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env.local}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set it in .env.local}
+    depends_on: [db]
+  db:
+    image: postgres@sha256:2b9e7d1c4a8f3e6b0d5c9a2f7e1b4d8c3a6f0e9b5d2c7a1f4e8b3d6c0a9f2e5b7d
+    environment:
+      POSTGRES_USER: reports
+      POSTGRES_PASSWORD: Rp7-ledger-Quartz-2026

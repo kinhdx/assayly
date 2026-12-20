@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Added
 - `app.config-credentials` (CWE-798, to review): settings named as credentials whose value, or a
   variable's default (`${NAME:-value}`, `env_var('NAME', 'value')`), is written in Docker Compose
@@ -56,6 +58,11 @@ versioning: [SemVer](https://semver.org/).
   secret", no longer confirmed: on real projects it matches configuration keys and column names
   as often as credentials. Provider-specific rules stay confirmed. Locations keep the match's last
   line when it spans several.
+- `app.semgrep` rule `sql-built-from-strings`: an f-string that interpolates only names in
+  capitals (module constants such as `{COLUMNS}`) is no longer reported.
+- Demo: three planted defects (SQL built from strings, a GitLab include without a ref, a database
+  password in a Compose file) and three decoys; the published benchmark and the accuracy line in
+  reports are refreshed.
 
 ## [0.2.0] - 2026-12-18
 
@@ -254,6 +261,7 @@ benchmark).
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
 
-[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kinhdx/assayly/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kinhdx/assayly/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kinhdx/assayly/releases/tag/v0.1.0

@@ -297,8 +297,30 @@ defects:
     expect:
       - {check: app.project-hygiene, rule: no-test-suite, status: needs_review}
 
+  # --- SQL, GitLab CI and configuration files ---------------------------------------------------
+  - id: D40
+    title: Invoice export writes the customer into the SQL text
+    path: services/reports/export.py
+    severity: high
+    expect:
+      - {check: app.semgrep, rule: sql-built-from-strings, status: needs_review}
+  - id: D41
+    title: GitLab pipeline includes another project's templates without a ref
+    path: .gitlab-ci.yml
+    severity: medium
+    expect:
+      - {check: app.gitlab-ci, rule: gitlab-include-unpinned, status: confirmed}
+  - id: D42
+    title: Database password written in the Compose file
+    path: compose.yaml
+    severity: medium
+    expect:
+      - {check: app.config-credentials, rule: config-literal-credential, status: needs_review}
+      # gitleaks' generic rule finds the same password (a keyword and an entropy threshold).
+      - {check: app.gitleaks, rule: "secret/*", status: needs_review}
+
 decoys:
-  - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*"]}
+  - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*", "config-*"]}
   - {id: N02, title: Client component with browser-safe keys only, path: app/login/page.tsx, rules: ["client-exposed-*", service-role-key-in-client-code]}
   - {id: N03, title: Hardened Express API, path: server/admin-api.js, rules: ["cors-*", "missing-*"]}
   - {id: N04, title: Settings read from the environment, path: server/config.js, rules: ["secret/*"]}
@@ -314,6 +336,8 @@ decoys:
   - {id: N14, title: Report titles from a client with a request-sized timeout, path: services/reports/titles.py, rules: ["llm-*"]}
   - {id: N15, title: Workspace package locked by the root lockfile, allowing current Node.js, path: packages/ui/package.json, rules: [manifest-without-lockfile, runtime-end-of-life]}
   - {id: N16, title: Tool versions file on a supported Node.js line, path: packages/ui/.tool-versions, rules: [runtime-end-of-life]}
+  - {id: N17, title: Report history with the customer as a query parameter, path: services/reports/history.py, rules: ["sql-*"]}
+  - {id: N18, title: Package pipeline pinned by commit and digest, with a token from GitLab, path: packages/ui/.gitlab-ci.yml, rules: ["gitlab-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

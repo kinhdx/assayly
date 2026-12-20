@@ -14,6 +14,24 @@ def by_fstring(conn: sqlite3.Connection, user_id: str) -> None:
     cur.execute(f"SELECT * FROM orders WHERE user_id = {user_id}")
 
 
+COLUMNS = "id, total"
+
+
+def constant_columns_and_a_parameter(cur, customer):
+    # ok: py-sql-built-from-strings
+    cur.execute(f"SELECT {COLUMNS} FROM invoices WHERE customer = ?", (customer,))
+
+
+def constant_columns_and_a_value(cur, customer):
+    # ruleid: py-sql-built-from-strings
+    cur.execute(f"SELECT {COLUMNS} FROM invoices WHERE customer = '{customer}'")
+
+
+def table_from_an_attribute(cur, settings):
+    # ruleid: py-sql-built-from-strings
+    cur.execute(f"SELECT * FROM {settings.TABLE}")
+
+
 def by_percent(cur, name):
     # ruleid: py-sql-built-from-strings
     cur.execute("SELECT * FROM users WHERE name = '%s'" % name)
