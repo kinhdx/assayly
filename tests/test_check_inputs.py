@@ -17,6 +17,7 @@ from assayly.packs.ai.eval_gaps import EvalGapsCheck
 from assayly.packs.ai.mcp_config import McpConfigCheck
 from assayly.packs.ai.model_lifecycle import ModelLifecycleCheck
 from assayly.packs.app.ci_workflows import CiWorkflowsCheck
+from assayly.packs.app.gitlab_ci import GitlabCiCheck
 from assayly.packs.app.project_hygiene import ProjectHygieneCheck
 from assayly.packs.app.supabase_rls import SupabaseRlsCheck
 from conftest import FakeRunner, run_checks
@@ -32,6 +33,7 @@ APPLIES = [
     (McpConfigCheck, ".mcp.json", '{"mcpServers": {}}\n'),
     (ModelLifecycleCheck, "app/chat.py", "MODEL = 'claude-sonnet-4-5'\n"),
     (CiWorkflowsCheck, ".github/workflows/ci.yml", "on: push\njobs: {}\n"),
+    (GitlabCiCheck, ".gitlab-ci.yml", "stages: [test]\n"),
     (ProjectHygieneCheck, "Dockerfile", "FROM python:3.12-slim\n"),
     (SupabaseRlsCheck, "supabase/migrations/0001_init.sql", "create table notes (id int);\n"),
 ]

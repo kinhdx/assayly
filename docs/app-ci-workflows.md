@@ -44,8 +44,8 @@ the audit does.
 - A `}}` inside a string literal ends the expression early. A guard is recognised by the head
   repository it compares, whichever way: `!=` (forks only) is also left for review.
 - A SHA written in upper case is reported as a tag: GitHub writes SHAs in lower case.
-- Only GitHub Actions workflows are read (not GitLab CI, composite actions' `action.yml`, or
-  Dependabot). Whether code checked out under `pull_request_target` is then built or run is not
+- Only GitHub Actions workflows are read (not composite actions' `action.yml` or Dependabot;
+  GitLab CI is read by [`app.gitlab-ci`](app-gitlab-ci.md)). Whether code checked out under `pull_request_target` is then built or run is not
   followed: the checkout alone is reported, as the GitHub page asks.
 - Repository and organisation settings (default token permissions, the default
   `pull_request_target` event policy GitHub applies to public repositories, required approvals)
