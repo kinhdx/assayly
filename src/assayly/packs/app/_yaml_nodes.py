@@ -64,3 +64,44 @@ def scalar(node: yaml.Node | None) -> str | None:
 
 def line(node: yaml.Node) -> int:
     return node.start_mark.line + 1
+
+
+# --- YAML merge keys (`<<: *anchor`) -------------------------------------------------------------
+
+MERGE_DEPTH = 11  # merge keys followed through at most this many mappings
+
+
+def _merged(node: yaml.Node | None) -> list[yaml.Node]:
+    """The mappings a ``<<`` merge key brings in, first one first."""
+    source = get(node, "<<")
+    if isinstance(source, yaml.SequenceNode):
+        return list(source.value)
+    return [source] if source is not None else []
+
+
+def value(node: yaml.Node | None, key: str, depth: int = 0) -> yaml.Node | None:
+    """``key`` in a mapping, also through ``<<`` merge keys (the mapping's own key wins, then the
+    first merged mapping that has it)."""
+    if depth > MERGE_DEPTH:  # the same boundary as entries()
+        return None
+    found = get(node, key)
+    if found is not None:
+        return found
+    for source in _merged(node):
+        found = value(source, key, depth + 1)
+        if found is not None:
+            return found
+    return None
+
+
+def entries(node: yaml.Node | None, depth: int = 0) -> dict[str, tuple[yaml.Node, yaml.Node]]:
+    """name -> (key node, value node) of a mapping, merge keys included."""
+    out: dict[str, tuple[yaml.Node, yaml.Node]] = {}
+    if depth > MERGE_DEPTH:
+        return out
+    for source in reversed(_merged(node)):  # an earlier merged mapping wins over a later one
+        out.update(entries(source, depth + 1))
+    for name, key, val in items(node):
+        if name != "<<":
+            out[name] = (key, val)
+    return out

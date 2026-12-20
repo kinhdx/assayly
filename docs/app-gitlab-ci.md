@@ -66,3 +66,7 @@ the audit does.
   is read for `default` images and services.
 - A job's `variables` set in one file do not resolve an image written for the same job in
   another file: each file's images are resolved with that file's job variables.
+- `trigger: null` in a job that extends a trigger job is not read: the job is still taken for a
+  trigger job and not checked for a timeout.
+- `inherit: variables` is not read: pipeline variables resolve a job's image even when the job
+  does not inherit them.
