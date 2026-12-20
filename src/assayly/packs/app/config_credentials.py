@@ -264,7 +264,8 @@ def _env_entries(text: str) -> Iterator[_Found]:
             if raw[0] == "'":
                 given = given.replace("$", "_")
         else:
-            given = re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+            # A value that starts with `#` is empty: the rest of the line is a comment.
+            given = "" if raw.startswith("#") else re.split(r"\s+#", raw, maxsplit=1)[0].strip()
         how = _written(given)
         if how and credential_name(match.group(1)):
             yield _Found(match.group(1), number, "an env file entry", how)

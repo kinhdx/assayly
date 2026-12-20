@@ -143,6 +143,7 @@ def test_env_files(config: RunConfig, clock: Iterator[datetime]) -> None:
         f"API_TOKEN='{SECRET_VALUE}' # a comment\n"  # 2
         "SECRET_KEY=${SECRET_KEY}\n"
         "GITHUB_TOKEN=\n"
+        "DEPLOY_TOKEN= # required in production\n"
         "AWS_SECRET_ACCESS_KEY=<your secret here>\n"
         "PASSWORD_LENGTH=32\n"
         "PASS_THROUGH_HEADERS=x-request-id,x-trace-id\n"
