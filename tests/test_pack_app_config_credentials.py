@@ -86,6 +86,9 @@ warehouse:
       type: bigquery
       keyfile_json:
         private_key: <your private key>
+    dollar:
+      type: postgres
+      password: 'ab$Cdefgh9'
 """
 
 
@@ -164,9 +167,9 @@ def test_dbt_profiles(config: RunConfig, clock: Iterator[datetime]) -> None:
     _write(config.target, "profiles.yml", PROFILES)
     report = _run(config, clock)
     assert _found(report) == [("profiles.yml", 8), ("profiles.yml", 13), ("profiles.yml", 18),
-                              ("profiles.yml", 21)]  # fmt: skip
+                              ("profiles.yml", 21), ("profiles.yml", 32)]  # fmt: skip
     names = sorted(f.message.split(" sets ")[1].split(",")[0] for f in report.findings)
-    assert names == ["client_secret", "keyfile_json", "password", "token"]
+    assert names == ["client_secret", "keyfile_json", "password", "password", "token"]
     assert "dbt profile 'warehouse', target 'dev'" in report.findings[0].message
     _never_shown(report)
 
@@ -269,6 +272,7 @@ def test_env_values_read_as_written(config: RunConfig, clock: Iterator[datetime]
         'DB_PASS="ab\\"cdefgh"\n'  # 12: an escaped quote
         "BROKEN_TOKEN='never closed\n"  # 13: read on its own line
         "OTHER_SECRET=fine\n"
+        f"HASH_TOKEN=#{SECRET_VALUE}\n"  # 15: `#` with no space before it is part of the value
     )
     _write(config.target, ".env", text)
     _write(
@@ -279,7 +283,7 @@ def test_env_values_read_as_written(config: RunConfig, clock: Iterator[datetime]
     )
     report = _run(config, clock)
     assert _found(report) == [
-        (".env", 3), (".env", 4), (".env", 6), (".env", 9), (".env", 12), (".env", 13)
+        (".env", 3), (".env", 4), (".env", 6), (".env", 9), (".env", 12), (".env", 13), (".env", 15)
     ]  # fmt: skip
     _never_shown(report)
 

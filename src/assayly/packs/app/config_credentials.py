@@ -264,8 +264,13 @@ def _env_entries(text: str) -> Iterator[_Found]:
             if raw[0] == "'":
                 given = given.replace("$", "_")
         else:
-            # A value that starts with `#` is empty: the rest of the line is a comment.
-            given = "" if raw.startswith("#") else re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+            # `#` after a space starts a comment, also right after `=` (an empty value).
+            spaced = lines[index - 1][match.start(2) - 1].isspace()
+            given = (
+                ""
+                if raw.startswith("#") and spaced
+                else re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+            )
         how = _written(given)
         if how and credential_name(match.group(1)):
             yield _Found(match.group(1), number, "an env file entry", how)
@@ -336,11 +341,11 @@ def _profiles(root: yaml.Node) -> Iterator[_Found]:
             where = _short(f"a setting of dbt profile {profile!r}, target {target!r}")
             for name, (key, val) in entries(settings).items():
                 if name == "keyfile_json" and isinstance(val, yaml.MappingNode):
-                    how = _written(scalar(value(val, "private_key")))
+                    how = _written((scalar(value(val, "private_key")) or "").replace("$", "_"))
                     if how:  # a service account key written inline
                         yield _Found(name, line(key), where, how)
                 elif credential_name(name):
-                    how = _written(scalar(val))
+                    how = _written((scalar(val) or "").replace("$", "_"))  # dbt reads no $NAME
                     if how:
                         yield _Found(name, line(key), where, how)
 
