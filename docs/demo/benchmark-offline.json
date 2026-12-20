@@ -1,16 +1,16 @@
 {
-  "assayly": "0.2.0",
+  "assayly": "0.3.0",
   "network": false,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261217T194838Z-e5785d3e",
-  "seconds": 8.02,
+  "run_id": "20261220T174846Z-4ba9011e",
+  "seconds": 5.97,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.03,
+      "seconds": 0.02,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -20,7 +20,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.07,
+      "seconds": 0.05,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.08,
+      "seconds": 0.07,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -76,6 +76,16 @@
       "not_run": 0,
       "false_positives": 0
     },
+    "app.config-credentials": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.0,
+      "expected": 1,
+      "found": 1,
+      "not_run": 0,
+      "false_positives": 0
+    },
     "app.deps-exist": {
       "outcome": "skipped",
       "message": "Needs network access; enable allow_network to run it.",
@@ -86,15 +96,25 @@
       "not_run": 2,
       "false_positives": 0
     },
+    "app.gitlab-ci": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.01,
+      "expected": 1,
+      "found": 1,
+      "not_run": 0,
+      "false_positives": 0
+    },
     "app.gitleaks": {
       "outcome": "failed",
       "message": null,
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.5,
-      "expected": 2,
-      "found": 2,
+      "seconds": 0.35,
+      "expected": 3,
+      "found": 3,
       "not_run": 0,
       "false_positives": 0
     },
@@ -124,9 +144,9 @@
       "tools": [
         "semgrep 1.187.0"
       ],
-      "seconds": 5.02,
-      "expected": 14,
-      "found": 14,
+      "seconds": 3.52,
+      "expected": 15,
+      "found": 15,
       "not_run": 0,
       "false_positives": 0
     },
@@ -142,10 +162,10 @@
     }
   },
   "summary": {
-    "expectations": 45,
-    "found": 45,
-    "found_confirmed": 26,
-    "found_review": 19,
+    "expectations": 49,
+    "found": 49,
+    "found_confirmed": 25,
+    "found_review": 24,
     "not_run": 6,
     "detection": 1.0,
     "false_positives": 0,
@@ -163,6 +183,8 @@
       "ai.mcp-config",
       "ai.model-lifecycle",
       "app.ci-workflows",
+      "app.config-credentials",
+      "app.gitlab-ci",
       "app.gitleaks",
       "app.project-hygiene",
       "app.semgrep",
@@ -189,9 +211,9 @@
       "check": "app.gitleaks",
       "rule": "secret/*",
       "path": ".env.production",
-      "status": "confirmed",
+      "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/3",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -201,7 +223,7 @@
       "check": "app.gitleaks",
       "rule": "secret/*",
       "path": "server/billing.js",
-      "status": "confirmed",
+      "status": "needs_review",
       "result": "found",
       "finding": "app.gitleaks/2",
       "proof_expected": false,
@@ -251,7 +273,7 @@
       "path": "services/reports/main.py",
       "status": "confirmed",
       "result": "found",
-      "finding": "app.semgrep/12",
+      "finding": "app.semgrep/13",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -299,7 +321,7 @@
       "path": "services/reports/main.py",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.semgrep/13",
+      "finding": "app.semgrep/14",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -323,7 +345,7 @@
       "path": "services/reports/main.py",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.semgrep/14",
+      "finding": "app.semgrep/15",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -780,6 +802,54 @@
       "status": "needs_review",
       "result": "found",
       "finding": "app.project-hygiene/4",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D40",
+      "check": "app.semgrep",
+      "rule": "sql-built-from-strings",
+      "path": "services/reports/export.py",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.semgrep/12",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D41",
+      "check": "app.gitlab-ci",
+      "rule": "gitlab-include-unpinned",
+      "path": ".gitlab-ci.yml",
+      "status": "confirmed",
+      "result": "found",
+      "finding": "app.gitlab-ci/1",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D42",
+      "check": "app.config-credentials",
+      "rule": "config-literal-credential",
+      "path": "compose.yaml",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.config-credentials/1",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D42",
+      "check": "app.gitleaks",
+      "rule": "secret/*",
+      "path": "compose.yaml",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
