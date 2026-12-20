@@ -387,6 +387,20 @@ def test_more_credential_names_and_values(config: RunConfig, clock: Iterator[dat
         assert literal not in message
 
 
+def test_a_value_that_does_not_expand_is_literal(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        "variables:\n"
+        "  DB_PASSWORD:\n    value: literal$pAssword\n    expand: false\n"
+        "  API_TOKEN:\n    value: $OTHER\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _other_than_timeouts(_run(config, clock))
+    assert "DB_PASSWORD" in finding.message and "API_TOKEN" not in finding.message
+    assert "pAssword" not in finding.message
+
+
 def test_credentials_in_rule_variables(config: RunConfig, clock: Iterator[datetime]) -> None:
     text = (
         "workflow:\n  rules:\n    - when: always\n      variables:\n"
@@ -531,6 +545,13 @@ def test_a_later_parent_decides_the_timeout(config: RunConfig, clock: Iterator[d
     _write(config.target, CI, text)
     (finding,) = _run(config, clock).findings
     assert "job(s) cleared set no" in finding.message
+
+
+def test_a_job_that_extends_a_trigger_is_not_reported(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = ".downstream:\n  trigger: group/project\nrelease:\n  extends: .downstream\n"
+    assert _rules(text, config, clock) == []
 
 
 def test_extends_that_loop_are_not_reported(config: RunConfig, clock: Iterator[datetime]) -> None:

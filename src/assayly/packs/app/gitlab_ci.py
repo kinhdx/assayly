@@ -416,13 +416,16 @@ def _jobs_and_templates(root: yaml.Node, rules: dict[str, Any]) -> list[tuple[st
     ]
 
 
-def _variables(node: yaml.Node | None) -> dict[str, tuple[yaml.Node, str | None]]:
-    """name -> (key node, literal value or None) of a `variables` mapping (also the
-    ``{value: ...}`` form)."""
-    out: dict[str, tuple[yaml.Node, str | None]] = {}
+def _variables(node: yaml.Node | None) -> dict[str, tuple[yaml.Node, str | None, bool]]:
+    """name -> (key node, literal value or None, whether `$` names expand) of a `variables`
+    mapping (also the ``{value: ..., expand: false}`` form)."""
+    out: dict[str, tuple[yaml.Node, str | None, bool]] = {}
     for name, (key, val) in entries(node).items():
-        text = scalar(value(val, "value") if isinstance(val, yaml.MappingNode) else val)
-        out[name] = (key, text)
+        if isinstance(val, yaml.MappingNode):
+            expands = (scalar(value(val, "expand")) or "true").strip().lower() != "false"
+            out[name] = (key, scalar(value(val, "value")), expands)
+        else:
+            out[name] = (key, scalar(val), True)
     return out
 
 
@@ -431,7 +434,7 @@ def _known_variables(pipeline: _Pipeline) -> dict[str, str]:
     merges the files (the pipeline file's own value wins over an included one)."""
     known: dict[str, str] = {}
     for file in pipeline.merge_order():
-        for name, (_, text) in _variables(value(file.root, "variables")).items():
+        for name, (_, text, _) in _variables(value(file.root, "variables")).items():
             if text is not None:
                 known[name] = text
     return known
@@ -472,7 +475,9 @@ def _image_findings(
     for name, job in _jobs_and_templates(file.root, rules):
         if value(job, "trigger") is not None:
             continue  # a trigger job runs no image
-        own = {k: v for k, (_, v) in _variables(value(job, "variables")).items() if v is not None}
+        own = {
+            k: v for k, (_, v, _) in _variables(value(job, "variables")).items() if v is not None
+        }
         variables = {**known, **own}  # a job's variable wins over the pipeline's
         owners.append((job, variables, _IMAGE_KEYS))
         inherited = [key for key in _IMAGE_KEYS if value(job, key) is None and _inherits(job, key)]
@@ -548,14 +553,14 @@ def _credential_findings(ctx: CheckContext, rules: dict[str, Any], file: _File) 
     seen: set[int] = set()
     named: dict[str, yaml.Node] = {}
     for mapping in mappings:
-        for name, (key, text) in _variables(mapping).items():
+        for name, (key, text, expands) in _variables(mapping).items():
             if id(key) in seen:
                 continue
             seen.add(id(key))
             literal = (text or "").strip()
             if (
                 literal
-                and not _VARIABLE.search(literal.replace(_ESCAPED, ""))
+                and not (expands and _VARIABLE.search(literal.replace(_ESCAPED, "")))
                 and not setting.fullmatch(literal)
                 and wanted.search(name)
                 and not excluded.search(name)
@@ -602,8 +607,8 @@ def _timeout_findings(
                 where.setdefault(name, (file.rel, key))
     untimed: dict[str, list[tuple[str, yaml.Node]]] = {}
     memo: dict[str, str | None] = {}
-    for name, defs in definitions.items():
-        if name.startswith(".") or _effective(defs, "trigger") is not None:
+    for name in definitions:
+        if name.startswith(".") or _triggers(name, definitions, set(), 0):
             continue  # a hidden template, or a trigger job (it has no timeout of its own)
         if _timed(name, definitions, memo, 0) in ("null", "absent"):
             rel, key = where[name]
@@ -648,6 +653,25 @@ def _effective(definitions: list[yaml.Node], key: str) -> yaml.Node | None:
     for definition in definitions:
         found = value(definition, key) or found
     return found
+
+
+def _triggers(
+    name: str, definitions: dict[str, list[yaml.Node]], seen: set[str], depth: int
+) -> bool:
+    """Whether the job, or a job it extends, sets `trigger` (each name read once)."""
+    if name in seen or name not in definitions or depth > MAX_EXTENDS:
+        return False
+    seen.add(name)
+    defs = definitions[name]
+    if _effective(defs, "trigger") is not None:
+        return True
+    parents = _effective(defs, "extends")
+    listed = parents.value if isinstance(parents, yaml.SequenceNode) else [parents]
+    return any(
+        _triggers(parent, definitions, seen, depth + 1)
+        for parent in (scalar(node) for node in listed)
+        if parent
+    )
 
 
 def _timed(
