@@ -63,5 +63,6 @@ the audit does.
   `workflow:` are not evaluated: a job that never runs is still read.
 - Variables are expanded once, from literal values; nested or predefined variables are not, and
   a job variable set with `!reference` is named as set elsewhere.
-- A key set to `null` in one file and to a mapping in a file merged after it is read as null
-  (GitLab keeps the mapping, and the job may then take the rest from `extends`).
+- An `image` or `inherit` set to `null` in one file and to a mapping in a file merged after it
+  is read as null (GitLab keeps the mapping, and the job may then take the rest, such as the
+  image's `name`, from `extends`).

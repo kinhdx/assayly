@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import yaml
 from pydantic import ValidationError
@@ -425,14 +425,22 @@ def _variables(node: yaml.Node | None) -> dict[str, tuple[yaml.Node, str | None,
 
 
 def _known_variables(pipeline: _Pipeline) -> dict[str, str]:
-    """Top-level variables with a literal value, from every file of the pipeline, merged as GitLab
-    merges the files (the pipeline file's own value wins over an included one)."""
+    """Top-level variables, from every file of the pipeline, merged as GitLab merges the files
+    (the pipeline file's own value wins over an included one); see ``_values``."""
     known: dict[str, str] = {}
     for file in pipeline.merge_order():
-        for name, (_, text, _) in _variables(value(file.root, "variables")).items():
-            if text is not None:
-                known[name] = text
+        known.update(_values(value(file.root, "variables")))
     return known
+
+
+def _values(node: yaml.Node | None) -> dict[str, str]:
+    """name -> value of a `variables` mapping, for resolving images. A value that is not a literal
+    (`!reference [...]`) is not known here: it stays ``${NAME}``, so it hides a value it
+    overrides and an image built from it is named as set elsewhere."""
+    return {
+        name: text if text is not None else f"${{{name}}}"
+        for name, (_, text, _) in _variables(node).items()
+    }
 
 
 _IMAGE_KEYS = ("image", "services")
@@ -545,34 +553,43 @@ def _at(node: yaml.Node | None, path: _Path) -> tuple[yaml.Node | None] | None:
     return (node,)
 
 
+# How a job's `variables` end up: not set, set to null, or a mapping.
+_VarState = Literal["absent", "null", "mapping"]
+
+
 def _job_variables(
-    name: str, definitions: _Definitions, memo: dict[str, tuple[dict[str, str], bool]], depth: int
-) -> tuple[dict[str, str], bool]:
-    """The job's own variables with a literal value, merged through `extends` (a later parent
-    wins, and the job's own definitions win over its parents) and across files, and whether a
-    `variables: null` on the way drops what came before it (also an earlier parent's)."""
+    name: str,
+    definitions: _Definitions,
+    memo: dict[str, tuple[dict[str, str], _VarState]],
+    depth: int,
+) -> tuple[dict[str, str], _VarState]:
+    """The job's own variables (see ``_values``), merged as GitLab merges mappings: through
+    `extends` (a later parent wins, the job's own definitions win over its parents) and across
+    files, where `variables: null` drops what came before it and a later mapping starts again
+    from there."""
     if name in memo:
         return memo[name]
     if name not in definitions or depth > MAX_EXTENDS:
-        return {}, False
-    memo[name] = ({}, False)  # in progress
+        return {}, "absent"
+    memo[name] = ({}, "absent")  # in progress
     out: dict[str, str] = {}
-    cleared = False
-    for parent in _parents(definitions[name]):
-        found, drops = _job_variables(parent, definitions, memo, depth + 1)
-        if drops:
-            out, cleared = {}, True
-        out.update(found)
+    state: _VarState = "absent"
+    steps = [
+        _job_variables(parent, definitions, memo, depth + 1)
+        for parent in _parents(definitions[name])
+    ]
     for _, definition in definitions[name]:
         given = value(definition, "variables")
-        if given is not None and _unset(given):
-            out, cleared = {}, True
-        for var, (_, text, _) in _variables(given).items():
-            # A value that is not a literal (`!reference [...]`) is not known here: it hides the
-            # inherited one, and an image built from it is named as set elsewhere.
-            out[var] = text if text is not None else f"${{{var}}}"
-    memo[name] = (out, cleared)
-    return out, cleared
+        if given is not None:
+            steps.append((_values(given), "null" if _unset(given) else "mapping"))
+    for found, step in steps:
+        if step == "null":
+            out, state = {}, "null"
+        elif step == "mapping":
+            out.update(found)
+            state = "mapping"
+    memo[name] = (out, state)
+    return out, state
 
 
 def _extended(name: str, definitions: _Definitions, reached: set[str], depth: int) -> None:
@@ -610,7 +627,7 @@ def _collect_images(
     job takes, are read as written, with the pipeline's variables."""
     definitions = _definitions(pipeline, rules)
     keys_memo: dict[tuple[str, _Path], _Resolved] = {}
-    vars_memo: dict[str, tuple[dict[str, str], bool]] = {}
+    vars_memo: dict[str, tuple[dict[str, str], _VarState]] = {}
     add = images.add
     default: dict[str, _Resolved] = {}  # key -> the `default` value that wins, merged key by key
     for key, path in _IMAGE_PATHS:
@@ -648,12 +665,8 @@ def _collect_images(
         add(file.rel, _image_nodes(value(file.root, "default"), keys), known)
         for name, template in _jobs_and_templates(file.root, rules):
             if name.startswith(".") and name not in reached:
-                own = {k: v for k, (_, v, _) in _variables(value(template, "variables")).items()}
-                add(file.rel, _image_nodes(template), {**known, **_literal(own)})
-
-
-def _literal(variables: dict[str, str | None]) -> dict[str, str]:
-    return {k: v for k, v in variables.items() if v is not None}
+                own = _values(value(template, "variables"))
+                add(file.rel, _image_nodes(template), {**known, **own})
 
 
 def _plain(definitions: _Definitions) -> dict[str, list[yaml.Node]]:

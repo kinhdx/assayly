@@ -465,6 +465,22 @@ def test_a_later_parents_null_variables_drop_an_earlier_parents(
     assert "$IMG (set by a variable not in the file)" in finding.message
 
 
+def test_a_later_mapping_after_null_variables_keeps_the_earlier_parents(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # `.restored` drops its template's variables and sets its own: a mapping, not null.
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\n"
+        ".first:\n  variables:\n    IMG: node:latest\n"
+        ".cleared:\n  variables: null\n"
+        ".restored:\n  extends: .cleared\n  variables:\n    OTHER: x\n"
+        "build:\n  extends: [.first, .restored]\n  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "node:latest" in finding.message
+
+
 def test_a_variable_that_is_not_a_literal_hides_the_inherited_one(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
