@@ -20,7 +20,7 @@ import fnmatch
 import itertools
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
@@ -109,15 +109,15 @@ def credential_name(name: str) -> bool:
 def _written(text: str | None) -> str | None:
     """'value' when the value holds the credential itself (not a reference, Jinja, placeholder,
     path or sops-encrypted value), 'default' when a reference in it has such a default, else
-    None. ``$$`` is a literal ``$``."""
+    None. ``$$`` is a literal ``$``, and so is ``%``: these formats have no ``%NAME%`` reference."""
     if text is None or _SOPS.match(text.strip()):
         return None
     text = text.replace("$$", "_")
-    if not _JINJA.search(text) and literal_value(text):
+    if not _JINJA.search(text) and literal_value(text.replace("%", "_")):
         return "value"
     defaults = [m.group(1) for m in _COMPOSE_DEFAULT.finditer(text)]
     defaults += [m.group(3) for m in _DBT_DEFAULT.finditer(text)]
-    return "default" if any(literal_value(d) for d in defaults) else None
+    return "default" if any(literal_value(d.replace("%", "_")) for d in defaults) else None
 
 
 @dataclass(frozen=True)
@@ -145,32 +145,43 @@ class ConfigCredentialsCheck(Check):
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         findings: list[Finding] = []
-        read: set[str] = set()
-        env_files: list[tuple[Path, str]] = []  # env files that Compose files name
+        # Env files are read last, once every Compose file has said how it reads them: found by
+        # name, or named by `env_file` (in walk order), each with the formats it is read in.
+        env_files: dict[str, tuple[Path, set[bool]]] = {}  # rel -> (path, {raw?})
+        named: list[tuple[Path, str, bool]] = []
         for path in iter_files(ctx.target):
             rel = path.relative_to(ctx.target).as_posix()
             kind = kind_of(rel)
             if kind is None or SKIP_DIRS & set(rel.split("/")[:-1]) or not _valid(rel):
                 continue
-            read.add(rel)
-            findings.extend(_file(ctx, path, rel, kind, env_files))
-        for path, rel in env_files:
-            if rel not in read:
-                read.add(rel)
-                findings.extend(_file(ctx, path, rel, "env", []))
+            if kind == "env":
+                env_files[rel] = (path, {False})
+            else:
+                findings.extend(_file(ctx, path, rel, kind, named))
+        for path, rel, raw in named:
+            env_files.setdefault(rel, (path, set()))[1].add(raw)
+        for rel, (path, formats) in env_files.items():
+            findings.extend(_file(ctx, path, rel, "env", [], formats))
         return findings
 
 
 def _file(
-    ctx: CheckContext, path: Path, rel: str, kind: str, env_files: list[tuple[Path, str]]
+    ctx: CheckContext,
+    path: Path,
+    rel: str,
+    kind: str,
+    env_files: list[tuple[Path, str, bool]],
+    formats: Collection[bool] = (False,),
 ) -> list[Finding]:
+    """Findings of one file; an env file is read in each of ``formats`` (True: Compose's ``raw``
+    format) and a setting found in both is reported once."""
     ctx.note_input(rel)
     try:
         if path.stat().st_size > MAX_BYTES:
             raise _Unreadable("larger than 1 MB")
         text = path.read_text(encoding="utf-8-sig")
         if kind == "env":
-            found = list(_env_entries(text))
+            found = [item for raw in sorted(formats) for item in _env_entries(text, raw)]
         else:
             root = _root(text)
             if kind == "compose":
@@ -243,9 +254,10 @@ def _quoted(lines: list[str], after: int, first: str, quote: str) -> tuple[str, 
     return None
 
 
-def _env_entries(text: str) -> Iterator[_Found]:
+def _env_entries(text: str, raw: bool = False) -> Iterator[_Found]:
     """Entries of an env file: a value in quotes may go on over several lines (single quotes keep
-    ``$`` literal); otherwise it ends at an inline `` #`` comment."""
+    ``$`` literal); otherwise it ends at an inline `` #`` comment. In Compose's ``raw`` format the
+    rest of the line is the value, as written: no quotes, comments or ``$`` references."""
     lines = text.splitlines()
     index = 0
     while index < len(lines):
@@ -254,22 +266,24 @@ def _env_entries(text: str) -> Iterator[_Found]:
         index += 1
         if not match:
             continue
-        raw = match.group(2).strip()
-        if raw and raw[0] in "\"'":
-            found = _quoted(lines, index, raw[1:], raw[0])
+        value = match.group(2).strip()
+        if raw:  # `$` is literal; a `${NAME}` written out is still no credential
+            given = re.sub(r"\$(?!\{)", "_", value)
+        elif value and value[0] in "\"'":
+            found = _quoted(lines, index, value[1:], value[0])
             if found is None:  # never closed: read the first line only
-                given = raw[1:]
+                given = value[1:]
             else:
                 given, index = found
-            if raw[0] == "'":
+            if value[0] == "'":
                 given = given.replace("$", "_")
         else:
             # `#` after a space starts a comment, also right after `=` (an empty value).
             spaced = lines[index - 1][match.start(2) - 1].isspace()
             given = (
                 ""
-                if raw.startswith("#") and spaced
-                else re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+                if value.startswith("#") and spaced
+                else re.split(r"\s+#", value, maxsplit=1)[0].strip()
             )
         how = _written(given)
         if how and credential_name(match.group(1)):
@@ -313,14 +327,19 @@ def _compose(root: yaml.Node) -> Iterator[_Found]:
                     yield _Found(name, line(node), _short(where), how)
 
 
-def _env_files(ctx: CheckContext, path: Path, root: yaml.Node) -> Iterator[tuple[Path, str]]:
-    """Env files the services name with `env_file` (a path, a list, or ``{path: ...}``), from the
-    Compose file's folder, inside the target and not in a skipped folder."""
+def _env_files(ctx: CheckContext, path: Path, root: yaml.Node) -> Iterator[tuple[Path, str, bool]]:
+    """Env files the services name with `env_file` (a path, a list, or ``{path: ..., format:
+    ...}``), from the Compose file's folder, inside the target and not in a skipped folder, and
+    whether they are read in the ``raw`` format."""
     for _, body in _services(root):
         listed = value(body, "env_file")
         nodes = listed.value if isinstance(listed, yaml.SequenceNode) else [listed]
         for node in nodes:
-            given = scalar(value(node, "path")) if isinstance(node, yaml.MappingNode) else None
+            raw = False
+            given = None
+            if isinstance(node, yaml.MappingNode):
+                given = scalar(value(node, "path"))
+                raw = scalar(value(node, "format")) == "raw"
             given = given or scalar(node)
             if not given or "$" in given:
                 continue
@@ -329,7 +348,7 @@ def _env_files(ctx: CheckContext, path: Path, root: yaml.Node) -> Iterator[tuple
                 continue
             rel = candidate.relative_to(os.path.normpath(ctx.target)).as_posix()
             if not SKIP_DIRS & set(rel.split("/")[:-1]) and _valid(rel):
-                yield candidate, rel
+                yield candidate, rel, raw
 
 
 # --- dbt profiles -------------------------------------------------------------------------------
