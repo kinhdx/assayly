@@ -546,27 +546,32 @@ def _at(node: yaml.Node | None, path: _Path) -> tuple[yaml.Node | None] | None:
 
 
 def _job_variables(
-    name: str, definitions: _Definitions, memo: dict[str, dict[str, str]], depth: int
-) -> dict[str, str]:
+    name: str, definitions: _Definitions, memo: dict[str, tuple[dict[str, str], bool]], depth: int
+) -> tuple[dict[str, str], bool]:
     """The job's own variables with a literal value, merged through `extends` (a later parent
-    wins, and the job's own definitions win over its parents) and across files."""
+    wins, and the job's own definitions win over its parents) and across files, and whether a
+    `variables: null` on the way drops what came before it (also an earlier parent's)."""
     if name in memo:
         return memo[name]
     if name not in definitions or depth > MAX_EXTENDS:
-        return {}
-    memo[name] = {}  # in progress
+        return {}, False
+    memo[name] = ({}, False)  # in progress
     out: dict[str, str] = {}
+    cleared = False
     for parent in _parents(definitions[name]):
-        out.update(_job_variables(parent, definitions, memo, depth + 1))
+        found, drops = _job_variables(parent, definitions, memo, depth + 1)
+        if drops:
+            out, cleared = {}, True
+        out.update(found)
     for _, definition in definitions[name]:
         given = value(definition, "variables")
-        if given is not None and _unset(given):  # `variables: null` drops the inherited ones
-            out = {}
+        if given is not None and _unset(given):
+            out, cleared = {}, True
         for var, (_, text, _) in _variables(given).items():
             if text is not None:
                 out[var] = text
-    memo[name] = out
-    return out
+    memo[name] = (out, cleared)
+    return out, cleared
 
 
 def _extended(name: str, definitions: _Definitions, reached: set[str], depth: int) -> None:
@@ -604,7 +609,7 @@ def _collect_images(
     job takes, are read as written, with the pipeline's variables."""
     definitions = _definitions(pipeline, rules)
     keys_memo: dict[tuple[str, _Path], _Resolved] = {}
-    vars_memo: dict[str, dict[str, str]] = {}
+    vars_memo: dict[str, tuple[dict[str, str], bool]] = {}
     add = images.add
     default: dict[str, _Resolved] = {}  # key -> the `default` value that wins, merged key by key
     for key, path in _IMAGE_PATHS:
@@ -625,7 +630,7 @@ def _collect_images(
         trigger = _triggers(name, plain, set(), 0)  # it runs no image, but uses what it extends
         variables = {
             **_inherited_variables(known, inherit_variables[1] if inherit_variables else None),
-            **_job_variables(name, definitions, vars_memo, 0),
+            **_job_variables(name, definitions, vars_memo, 0)[0],
         }
         for key, path in _IMAGE_PATHS:
             resolved = _job_key(name, path, definitions, keys_memo, 0)
