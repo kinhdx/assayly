@@ -380,6 +380,53 @@ def test_a_job_that_does_not_inherit_the_pipeline_variables(
     assert "$IMG (set by a variable not in the file)" in finding.message
 
 
+def test_an_image_mapping_is_merged_key_by_key(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # A job that sets only `entrypoint` still runs the image its template or another file names.
+    _write(
+        config.target,
+        CI,
+        "include:\n  - local: /ci/a.yml\n"
+        ".base:\n  image:\n    name: node:18\n"
+        "build:\n  extends: .base\n  image:\n    entrypoint: ['']\n  timeout: 5m\n  script: [a]\n"
+        "test:\n  image:\n    entrypoint: ['']\n",
+    )
+    _write(
+        config.target,
+        "ci/a.yml",
+        "test:\n  image:\n    name: tool:2\n  timeout: 5m\n  script: [t]\n",
+    )
+    findings = {f.locations[0].path: f for f in _run(config, clock).findings}
+    assert "node:18" in findings[CI].message and findings[CI].locations[0].start_line == 5
+    assert "tool:2" in findings["ci/a.yml"].message
+
+
+def test_inherit_settings_are_merged_key_by_key(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\n"
+        ".t:\n  inherit:\n    variables: false\n"
+        "build:\n  extends: .t\n  inherit:\n    default: false\n  image: $IMG\n"
+        "  timeout: 5m\n  script: [a]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "$IMG (set by a variable not in the file)" in finding.message
+
+
+def test_images_only_trigger_jobs_use_are_not_reported(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        "default:\n  timeout: 5m\n"
+        ".t:\n  image: tool:1\n"
+        "deploy:\n  extends: .t\n  trigger:\n    project: x/y\n"
+    )
+    assert _rules(text, config, clock) == []
+
+
 def test_a_file_included_again_takes_its_last_place(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:

@@ -486,33 +486,53 @@ def _parents(definitions: Sequence[tuple[str, yaml.Node]]) -> list[str]:
 _Resolved = tuple[str, yaml.Node | None] | None
 
 
+_Path = tuple[str, ...]
+
+
 def _job_key(
     name: str,
-    key: str,
+    path: _Path,
     definitions: _Definitions,
-    memo: dict[tuple[str, str], _Resolved],
+    memo: dict[tuple[str, _Path], _Resolved],
     depth: int,
 ) -> _Resolved:
-    """A key of a job as GitLab merges it: its own last definition that sets it, else the last
-    parent in `extends` that has it. Each (job, key) is resolved once; a loop or a chain longer
-    than GitLab allows gives None."""
-    if (name, key) in memo:
-        return memo[(name, key)]
+    """A key of a job as GitLab merges it, at a path into nested mappings (``("image", "name")``,
+    ``("inherit", "variables")``), since GitLab merges mappings key by key: its own last
+    definition that sets it, else the last parent in `extends` that has it. Each (job, path) is
+    resolved once; a loop or a chain longer than GitLab allows gives None."""
+    if (name, path) in memo:
+        return memo[(name, path)]
     if name not in definitions or depth > MAX_EXTENDS:
         return None
-    memo[(name, key)] = None  # in progress: a loop back to it finds nothing
+    memo[(name, path)] = None  # in progress: a loop back to it finds nothing
     found: _Resolved = None
-    for rel, definition in definitions[name]:
-        node = value(definition, key)
-        if node is not None:
-            found = (rel, None if _unset(node) else node)
+    for rel, definition in reversed(definitions[name]):
+        here = _at(definition, path)
+        if here is not None:
+            found = (rel, here[0])
+            break
     if found is None:
         for parent in reversed(_parents(definitions[name])):
-            found = _job_key(parent, key, definitions, memo, depth + 1)
+            found = _job_key(parent, path, definitions, memo, depth + 1)
             if found is not None:
                 break
-    memo[(name, key)] = found
+    memo[(name, path)] = found
     return found
+
+
+def _at(node: yaml.Node | None, path: _Path) -> tuple[yaml.Node | None] | None:
+    """What a definition sets at the path: (the value,), (None,) when it sets it to null, or None
+    when it does not set it. A scalar on the way sets the whole value (`image: node:18` is the
+    image's name)."""
+    for part in path:
+        node = value(node, part)
+        if node is None:
+            return None
+        if _unset(node):
+            return (None,)
+        if not isinstance(node, yaml.MappingNode):
+            return (node,)
+    return (node,)
 
 
 def _job_variables(
@@ -555,7 +575,7 @@ def _image_findings(
     extends, and the pipeline's it inherits). Templates no job extends, and `default` images no
     job takes, are read as written, with the pipeline's variables."""
     definitions = _definitions(pipeline, rules)
-    keys_memo: dict[tuple[str, str], _Resolved] = {}
+    keys_memo: dict[tuple[str, _Path], _Resolved] = {}
     vars_memo: dict[str, dict[str, str]] = {}
     found: dict[str, dict[str, tuple[yaml.Node, bool]]] = {}  # file -> image -> (node, unresolved)
     seen: set[tuple[int, str]] = set()
@@ -580,21 +600,24 @@ def _image_findings(
     taken: set[str] = set()  # `default` keys some running job takes
     plain = _plain(definitions)
     for name in definitions:
-        if name.startswith(".") or _triggers(name, plain, set(), 0):
-            continue  # a template, or a trigger job: it runs no image
+        if name.startswith("."):
+            continue  # a template: read through the jobs that extend it
         _extended(name, definitions, reached, 0)
-        inherit = _job_key(name, "inherit", definitions, keys_memo, 0)
-        setting = inherit[1] if inherit else None
+        inherit_default = _job_key(name, ("inherit", "default"), definitions, keys_memo, 0)
+        inherit_variables = _job_key(name, ("inherit", "variables"), definitions, keys_memo, 0)
+        trigger = _triggers(name, plain, set(), 0)  # it runs no image, but uses what it extends
         variables = {
-            **_inherited_variables(known, setting),
+            **_inherited_variables(known, inherit_variables[1] if inherit_variables else None),
             **_job_variables(name, definitions, vars_memo, 0),
         }
-        for key in _IMAGE_KEYS:
-            resolved = _job_key(name, key, definitions, keys_memo, 0)
-            if resolved is None and key in default and _inherits(setting, key):
+        for key, path in (("image", ("image", "name")), ("services", ("services",))):
+            resolved = _job_key(name, path, definitions, keys_memo, 0)
+            setting = inherit_default[1] if inherit_default else None
+            if resolved is None and key in default and _inherit_allows(setting, key):
                 resolved = default[key]
-                taken.add(key)
-            if resolved is not None and resolved[1] is not None:
+                if not trigger:  # jobs from includes not read may still run it
+                    taken.add(key)
+            if resolved is not None and resolved[1] is not None and not trigger:
                 add(resolved[0], _key_images(key, resolved[1]), variables)
     for file in pipeline.files:
         add(file.rel, _image_nodes(file.root), known)  # the old top-level `image` and `services`
@@ -639,23 +662,15 @@ def _image_finding(
     )
 
 
-def _inherits(setting: yaml.Node | None, key: str) -> bool:
-    """Whether a job with this `inherit` setting takes `key` from `default` (`default: false` or
-    a list without it turns that off)."""
-    return _inherit_allows(value(setting, "default"), key)
-
-
 def _inherited_variables(known: dict[str, str], setting: yaml.Node | None) -> dict[str, str]:
-    """The pipeline's variables a job with this `inherit` setting sees (`variables: false` drops
+    """The pipeline's variables a job with this `inherit: variables` setting sees (false drops
     them, a list keeps the names it gives)."""
-    return {
-        name: text
-        for name, text in known.items()
-        if _inherit_allows(value(setting, "variables"), name)
-    }
+    return {name: text for name, text in known.items() if _inherit_allows(setting, name)}
 
 
 def _inherit_allows(setting: yaml.Node | None, name: str) -> bool:
+    """Whether an `inherit: default` or `inherit: variables` setting keeps `name` (false drops
+    everything, a list keeps what it gives)."""
     if isinstance(setting, yaml.SequenceNode):
         return name in {scalar(item) for item in setting.value}
     return (scalar(setting) or "true").strip().lower() != "false"
