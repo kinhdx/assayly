@@ -72,6 +72,7 @@ _NAME = r"[A-Za-z_][A-Za-z0-9_.-]*"
 _ENV_LINE = re.compile(rf"^\s*(?:export\s+)?({_NAME})\s*=\s*(.*)$")
 _LIST_ITEM = re.compile(rf"^\s*({_NAME})=(.*)$", re.DOTALL)
 _SHOWN = 100  # longest name quoted in a message
+_LONE_REFERENCE = re.compile(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?")
 _VALUE_LINES = 100  # longest quoted env value read, in lines
 
 
@@ -267,8 +268,8 @@ def _env_entries(text: str, raw: bool = False) -> Iterator[_Found]:
         if not match:
             continue
         value = match.group(2).strip()
-        if raw:  # `$` is literal; a `${NAME}` written out is still no credential
-            given = re.sub(r"\$(?!\{)", "_", value)
+        if raw:  # `$` is literal; a value that is only `${NAME}` is still no credential
+            given = "" if _LONE_REFERENCE.fullmatch(value) else value.replace("$", "_")
         elif value and value[0] in "\"'":
             found = _quoted(lines, index, value[1:], value[0])
             if found is None:  # never closed: read the first line only

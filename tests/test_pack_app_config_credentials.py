@@ -317,7 +317,8 @@ def test_env_files_in_the_raw_format(config: RunConfig, clock: Iterator[datetime
         config.target,
         "raw.env",
         f"DB_PASSWORD={SECRET_VALUE}$HOME\n"  # 1
-        "API_TOKEN=${API_TOKEN}\n",
+        "API_TOKEN=${API_TOKEN}\n"
+        f"SESSION_SECRET={SECRET_VALUE}${{x}}\n",  # 3: `${x}` inside a value is written out too
     )
     _write(
         config.target,
@@ -327,7 +328,7 @@ def test_env_files_in_the_raw_format(config: RunConfig, clock: Iterator[datetime
     )
     _write(config.target, "plain.env", f"DB_PASSWORD={SECRET_VALUE}$HOME\n")  # a reference
     report = _run(config, clock)
-    assert _found(report) == [("both.env", 1), ("both.env", 2), ("raw.env", 1)]
+    assert _found(report) == [("both.env", 1), ("both.env", 2), ("raw.env", 1), ("raw.env", 3)]
     assert report.run.checks[0].inputs == 4
     _never_shown(report)
 
