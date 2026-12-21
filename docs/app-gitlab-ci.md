@@ -17,7 +17,7 @@ the [CI/CD YAML syntax reference](https://docs.gitlab.com/ci/yaml/),
 | `gitlab-include-unpinned` | confirmed | medium | `include: project` without `ref` (GitLab uses the project's `HEAD`; the pipeline security page calls versionless includes unsafe); a component without a version, or by `~latest` or a partial version (`1`, `1.2`) |
 | `gitlab-include-unpinned` | review | medium | `include: project` by a `ref` that is not a full commit SHA, or a component by a version that is neither a full release (`1.2.3`) nor a commit SHA: a branch or a tag, which cannot be told apart |
 | `gitlab-include-remote-unverified` | confirmed | medium | `include: remote` (or a bare `https://` include) without `integrity` |
-| `gitlab-image-not-pinned` | review | low | `image` or `services` (string or `name:`) not pinned by digest (`name@sha256:...`), once per file with each image named; a `$VARIABLE` is resolved from the job's literal `variables` in the same file, then the pipeline's (merged across files as GitLab merges includes: the including file wins), otherwise named as set elsewhere; a `default` image is also resolved with the variables of each job that runs it |
+| `gitlab-image-not-pinned` | review | low | `image` or `services` (string or `name:`) not pinned by digest (`name@sha256:...`), once per file that writes the image, with each image named. Each job is read as GitLab runs it: its definitions in every file and the templates it `extends` merged (a later file and a later parent win), and `default` unless `inherit: default` turns it off; a `$VARIABLE` is resolved from the job's literal `variables` (its own and its templates'), then the pipeline's it inherits (`inherit: variables`; merged across files, the including file wins), otherwise named as set elsewhere. Templates no job extends, and a `default` image no job takes, are read as written with the pipeline's variables |
 | `gitlab-variable-credential` | review | medium | a variable whose name says it holds a credential (`password`, `pass`, `pwd`, `passphrase`, `secret`, `token`, `api_key`, `private_key`, `access_key`, `credential`, `encryption_key`, `signing_key`, ...) is set to a value written in the file, in the pipeline's, a job's or a service's `variables` (also services under `default`, the `variables` of `workflow` and job `rules`, whose conditions are not evaluated, and the `value:` form; with `expand: false` a `$` is part of the value), once per file |
 | `gitlab-job-no-timeout` | review | low | jobs without `timeout`, through `extends` or YAML merge keys (a job defined in several files is merged as GitLab merges them: the including file's keys win); once per file (a `default: timeout` is named in the message, not relied on: see Limits) |
 | `gitlab-ci-unreadable` | review | low | not YAML, more than one document (other than a `spec:` header), not a mapping, empty, over 1 MB, not UTF-8, nested too deeply, or YAML aliases that expand past twice the file's size |
@@ -57,16 +57,6 @@ the audit does.
 - A pipeline file at another path set in the project settings is not found. `rules:` and
   `workflow:` are not evaluated: a job that never runs is still read.
 - Variables are expanded once, from literal values; nested or predefined variables are not.
-- An image written in a template (`.base: image: $IMG`) is resolved with the pipeline's variables,
-  not with those of each job that extends it.
-- A local file included more than once is read once, at its first place in the merge order
-  (GitLab applies the last occurrence).
-- `timeout: null` drops a timeout `extends` would bring in, and a later parent in `extends` wins,
-  as GitLab merges them; `inherit: default` (false, or a list without `image` or `services`)
-  is read for `default` images and services.
-- A job's `variables` set in one file do not resolve an image written for the same job in
-  another file: each file's images are resolved with that file's job variables.
-- `trigger: null` in a job that extends a trigger job is not read: the job is still taken for a
-  trigger job and not checked for a timeout.
-- `inherit: variables` is not read: pipeline variables resolve a job's image even when the job
-  does not inherit them.
+- `null` drops a key `extends` would bring in (`timeout: null`, `trigger: null`, `image: null`),
+  and a local file included more than once takes its last place in the merge order, as GitLab
+  does. `inherit: default` and `inherit: variables` (false, or a list) are read for images.

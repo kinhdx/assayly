@@ -5,6 +5,14 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `app.gitlab-ci`: each job's images are resolved as GitLab runs the job: an image written in a
+  template with the variables of each job that extends it, job variables set in another file,
+  and only the pipeline variables the job inherits (`inherit: variables`). A template whose jobs
+  all pin its image is no longer reported. `trigger: null` drops an inherited trigger, so the job
+  is checked for a timeout and images, and a local file included again takes its last place in
+  the merge order.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
