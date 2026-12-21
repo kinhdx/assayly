@@ -1,11 +1,11 @@
 # Benchmark: Assayly on the demo project
 
-Assayly 0.2.0, network allowed, Python 3.12.16 on Linux x86_64, run `20261217T194854Z-99591dca`.
+Assayly 0.3.0, network allowed, Python 3.12.16 on Linux x86_64, run `20261220T181822Z-56073a04`.
 
 | Measure | Result |
 |---|---|
-| Planted expectations of the checks that ran | 51 |
-| Found | 51 (100%): 32 confirmed, 19 for review |
+| Planted expectations of the checks that ran | 55 |
+| Found | 55 (100%): 31 confirmed, 24 for review |
 | Expectations of checks that did not run | 0 |
 | False positives (findings matching no planted defect) | 0 |
 | Decoys hit | 0 |
@@ -13,7 +13,7 @@ Assayly 0.2.0, network allowed, Python 3.12.16 on Linux x86_64, run `20261217T19
 | Proof tests verified fixed (`assayly verify`) | 16 of 16 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 26 |
-| Audit time | 12.14 s |
+| Audit time | 11.21 s |
 
 ## Per check
 
@@ -23,14 +23,16 @@ Assayly 0.2.0, network allowed, Python 3.12.16 on Linux x86_64, run `20261217T19
 | ai.automations | failed | - | 3 | 3 | 0 | 0.07 |
 | ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.01 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
-| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.08 |
+| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.1 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
 | app.ci-workflows | failed | - | 6 | 6 | 0 | 0.02 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.16 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 2 | 2 | 0 | 0.5 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 1.09 |
+| app.config-credentials | failed | - | 1 | 1 | 0 | 0.01 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.18 |
+| app.gitlab-ci | failed | - | 1 | 1 | 0 | 0.01 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.47 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 1.16 |
 | app.project-hygiene | failed | - | 4 | 4 | 0 | 0.01 |
-| app.semgrep | failed | semgrep 1.187.0 | 14 | 14 | 0 | 4.68 |
+| app.semgrep | failed | semgrep 1.187.0 | 15 | 15 | 0 | 4.06 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 
 ## Live-data findings, demo and fixed tree (packages not planted; one line per package and version, which may have several advisories)

@@ -98,6 +98,11 @@ class SemgrepCheck(Check):
                     # run stays bounded by the run configuration's tool timeout.
                     "--timeout",
                     str(_RULE_TIMEOUT_SECONDS),
+                    # One job: with several, a scan of the same files drops some taint matches
+                    # (the SQL rule) from one run to the next, with no error. A single job
+                    # gives the same results every run, for a modest cost in time.
+                    "--jobs",
+                    "1",
                     *excludes,
                     ".",
                 ],

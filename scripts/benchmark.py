@@ -64,6 +64,9 @@ class TimedCheck(Check):
         self.needs_network = inner.needs_network  # type: ignore[misc]
         self.report_rules = inner.report_rules  # type: ignore[misc]
         self.report_covers = inner.report_covers  # type: ignore[misc]
+        # Without these the run records no inputs and the coverage census reads nothing.
+        self.reports_inputs = inner.reports_inputs  # type: ignore[misc]
+        self.reads_all_types = inner.reads_all_types  # type: ignore[misc]
         self.seconds = 0.0
 
     def run(self, ctx: CheckContext) -> list[Finding]:

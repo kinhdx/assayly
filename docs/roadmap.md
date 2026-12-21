@@ -56,7 +56,9 @@ Released as 0.2.0 on 2026-12-18.
 | B3 | `app.semgrep` rule for SQL built from strings | done |
 | B4 | `app.gitlab-ci`: includes, images, credentials in variables, timeouts | done |
 | B5 | `app.config-credentials`: literal credentials in Compose files, env files and dbt profiles | done |
-| B6 | Release 0.3.0: demo and benchmark refreshed | planned |
+| B6 | Release 0.3.0: demo and benchmark refreshed | done |
+
+Released as 0.3.0 on 2026-12-21.
 
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.

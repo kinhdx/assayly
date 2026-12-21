@@ -9,7 +9,7 @@
 | Assayly | 0.0.0 |
 | Network allowed | no |
 | Findings | 4 (3 confirmed, 1 to review) |
-| Measured accuracy | On the demo project, with network access, Assayly 0.2.0 found 51 of 51 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
+| Measured accuracy | On the demo project, with network access, Assayly 0.3.0 found 55 of 55 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
 
 ## Scope and limits
 
