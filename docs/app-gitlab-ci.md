@@ -38,6 +38,11 @@ The timeout rule is for review because the project's timeout (60 minutes unless 
 setting outside the repository. A job that extends a template not in the files read (it may come
 from an include), whose `extends` loops, or whose chain is longer than the eleven levels GitLab allows, is not reported; each template is resolved once. Hidden jobs (`.name`) and trigger jobs (also through `extends`) are not jobs here.
 
+Jobs are read as GitLab merges them: `null` drops a key `extends` would bring in (`timeout: null`,
+`trigger: null`, `variables: null`, `image: null`), and a local file included more than once takes its
+last place in the merge order. `inherit: default` and `inherit: variables` (false, or a list)
+decide which `default` images and pipeline variables resolve a job's image.
+
 No proof tests: the standard library cannot read YAML, so a test could not read the pipeline as
 the audit does.
 
@@ -57,6 +62,3 @@ the audit does.
 - A pipeline file at another path set in the project settings is not found. `rules:` and
   `workflow:` are not evaluated: a job that never runs is still read.
 - Variables are expanded once, from literal values; nested or predefined variables are not.
-- `null` drops a key `extends` would bring in (`timeout: null`, `trigger: null`, `image: null`),
-  and a local file included more than once takes its last place in the merge order, as GitLab
-  does. `inherit: default` and `inherit: variables` (false, or a list) are read for images.

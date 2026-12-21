@@ -427,6 +427,59 @@ def test_images_only_trigger_jobs_use_are_not_reported(
     assert _rules(text, config, clock) == []
 
 
+def test_a_default_image_mapping_is_merged_across_files(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        CI,
+        "include:\n  - local: /ci/a.yml\ndefault:\n  image:\n    entrypoint: ['']\n"
+        "build:\n  timeout: 5m\n  script: [b]\n",
+    )
+    _write(config.target, "ci/a.yml", "default:\n  image:\n    name: node:latest\n")
+    (finding,) = _run(config, clock).findings
+    assert finding.locations[0].path == "ci/a.yml" and "node:latest" in finding.message
+
+
+def test_null_variables_drop_the_inherited_ones(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f".t:\n  variables:\n    IMG: node@{DIGEST}\n"
+        "build:\n  extends: .t\n  variables: null\n  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "$IMG (set by a variable not in the file)" in finding.message
+
+
+def test_a_shared_file_runs_the_images_of_each_pipeline(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    shared = "build:\n  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    _write(config.target, "sub/ci/shared.yml", shared)
+    _write(
+        config.target,
+        CI,
+        f"include:\n  - local: /sub/ci/shared.yml\nvariables:\n  IMG: node@{DIGEST}\n",
+    )
+    _write(
+        config.target,
+        "sub/.gitlab-ci.yml",
+        "include:\n  - local: /ci/shared.yml\nvariables:\n  IMG: node:latest\n",
+    )
+    (finding,) = _run(config, clock).findings
+    assert finding.locations[0].path == "sub/ci/shared.yml" and "node:latest" in finding.message
+
+
+def test_a_later_parents_null_trigger_wins(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = (
+        ".downstream:\n  trigger: group/project\n.local:\n  trigger: null\n"
+        "job:\n  extends: [.downstream, .local]\n  script: [a]\n"
+    )
+    assert _rules(text, config, clock) == ["gitlab-job-no-timeout"]
+
+
 def test_a_file_included_again_takes_its_last_place(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
