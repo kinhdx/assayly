@@ -568,8 +568,9 @@ def _job_variables(
         if given is not None and _unset(given):
             out, cleared = {}, True
         for var, (_, text, _) in _variables(given).items():
-            if text is not None:
-                out[var] = text
+            # A value that is not a literal (`!reference [...]`) is not known here: it hides the
+            # inherited one, and an image built from it is named as set elsewhere.
+            out[var] = text if text is not None else f"${{{var}}}"
     memo[name] = (out, cleared)
     return out, cleared
 

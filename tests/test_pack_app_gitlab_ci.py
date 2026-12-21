@@ -465,6 +465,19 @@ def test_a_later_parents_null_variables_drop_an_earlier_parents(
     assert "$IMG (set by a variable not in the file)" in finding.message
 
 
+def test_a_variable_that_is_not_a_literal_hides_the_inherited_one(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f".t:\n  variables:\n    IMG: node@{DIGEST}\n.vars:\n  variables:\n    IMG: node:latest\n"
+        "build:\n  extends: .t\n  variables:\n    IMG: !reference [.vars, variables, IMG]\n"
+        "  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "${IMG} (set by a variable not in the file)" in finding.message
+
+
 def test_a_shared_file_runs_the_images_of_each_pipeline(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
