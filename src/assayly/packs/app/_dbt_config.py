@@ -15,9 +15,13 @@ import re
 
 _CONFIG = re.compile(r"\{\{-?\s*config\s*\(")
 _OPTION = re.compile(r"\s*([A-Za-z_]\w*)\s*=(?!=)")
-# "key" alone is not here: `unique_key`, `sort_key` and the like name columns.
+# "key" alone is not here: `unique_key`, `sort_key` and the like name columns. Kinds of keys that
+# are credentials are.
 _CREDENTIAL_NAME = re.compile(
-    r"access|api|auth|cred|crypt|passphrase|passw|private|pwd|secret|sign|token", re.IGNORECASE
+    r"access|account|api|auth|bearer|cert|client|cred|crypt|hmac|host_?key|key_?file|licen[cs]e"
+    r"|master|passphrase|passw|pem|private|pwd|root|rsa|salt|secret|service|session|shared|sign"
+    r"|ssh|token|webhook",
+    re.IGNORECASE,
 )
 _WORD = re.compile(r"[^\s,()\[\]{}'\"]{8,}")
 _LONG_WORD = 20

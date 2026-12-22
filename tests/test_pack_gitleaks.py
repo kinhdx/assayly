@@ -294,6 +294,10 @@ def test_the_name_of_a_dbt_option_is_not_a_secret(
         # The option's name suggests a credential.
         ("{{ config(a='by_key', service_token='x') }}", "service_token", {}),
         ("{{ config(a='by_key', db_password='x') }}", "db_password", {}),
+        ("{{ config(a='by_key', license_key='x') }}", "license_key", {}),
+        ("{{ config(a='by_key', master_key='x') }}", "master_key", {}),
+        ("{{ config(a='by_key', client_key='x') }}", "client_key", {}),
+        ("{{ config(a='by_key', keyfile_json='x') }}", "keyfile_json", {}),
         # The value could be one.
         ("{{ config(a='by_key', row_key='ab12cd34ef56') }}", "row_key", {}),
         ("{{ config(a='by_key', row_key='abcdefghijklmnopqrstuvwx') }}", "row_key", {}),
@@ -305,6 +309,8 @@ def test_the_name_of_a_dbt_option_is_not_a_secret(
         ("{{ other(a='by_key', row_key='x') }}", "row_key", {}),
         ("select 1 where a='by_key', row_key='x'", "row_key", {}),
         ("{{ config(a='by_key', row_key='x'", "row_key", {}),
+        # A line longer than a gitleaks chunk: its columns are not reliable.
+        ("{{ config(a='by_key', row_key='x') }}" + " " * 100_001, "row_key", {}),
         # Another file type, a provider's rule, or a hit that ends elsewhere.
         ("{{ config(a='by_key', row_key='x') }}", "row_key", {"File": "model.txt"}),
         ("{{ config(a='by_key', row_key='x') }}", "row_key", {"RuleID": "github-pat"}),

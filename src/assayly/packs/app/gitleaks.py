@@ -249,9 +249,16 @@ class _OptionNames:
         try:
             if path.stat().st_size > _MAX_FILE_BYTES:
                 return set()
-            return harmless_option_ends(path.read_bytes())
+            source = path.read_bytes()
         except OSError:
             return set()
+        # On a line longer than a gitleaks chunk, its columns may not count from the line's start.
+        lines = source.split(b"\n")
+        return {
+            (line, column)
+            for line, column in harmless_option_ends(source)
+            if len(lines[line - 1]) <= _MAX_LINE_BYTES
+        }
 
 
 class _Names:
