@@ -64,6 +64,7 @@ SHIPPED_RULES = {
         "manifest-without-lockfile",
         "no-test-suite",
     ],
+    "app.test-isolation": ["test-files-unreadable", "destructive-test-on-shared-settings"],
     "app.semgrep": [
         "semgrep-files-not-analysed",
         "client-exposed-secret",

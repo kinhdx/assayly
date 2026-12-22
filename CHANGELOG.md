@@ -5,6 +5,11 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `app.test-isolation`: Python tests that drop or empty database objects through connection
+  settings taken from the environment, with no sign of a local or test-only target (medium, for
+  review). See `docs/app-test-isolation.md`.
+
 ## [0.3.1] - 2026-12-23
 
 ### Fixed

@@ -60,6 +60,23 @@ Released as 0.2.0 on 2026-12-18.
 
 Released as 0.3.0 on 2026-12-21.
 
+## v0.4: fewer false alarms, verifiable releases
+
+| # | Item | Status |
+|---|---|---|
+| E1 | `app.gitleaks`: hits on the names of dbt `config()` options left out | in review |
+| E2 | `app.semgrep`: SQL built from strings is low severity in test code | in review |
+| E3 | Actions and images pinned by digest, dependencies locked, releases with signed provenance and SBOM, CodeQL and OpenSSF Scorecard | in review |
+| E4 | `app.test-isolation`: tests that destroy data through shared connection settings | in review |
+| E5 | SQL and dbt checks: survey of what to report, then the checks | planned |
+| E6 | Release 0.4.0: demo and benchmark refreshed | planned |
+
+Done when:
+- the demo benchmark finds every planted defect, with no false positive and no decoy hit;
+- the 0.4.0 images' provenance and SBOM verify with the commands in [`docs/ci.md`](ci.md);
+- CodeQL has no open alert in product code, and each open Scorecard finding is fixed or explained;
+- SARIF output validates against the OASIS 2.1.0 schema (tested in CI).
+
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.
 - Map to CWE and OWASP IDs with the list version recorded.
