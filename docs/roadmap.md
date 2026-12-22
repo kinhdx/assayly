@@ -69,7 +69,7 @@ Released as 0.3.0 on 2026-12-21.
 | E3 | Actions and images pinned by digest, dependencies locked, releases with signed provenance and SBOM, CodeQL and OpenSSF Scorecard | done |
 | E4 | `app.test-isolation`: tests that destroy data through shared connection settings | done |
 | E5 | SQL and dbt checks: a survey of real SQL files found too little to report; to be revisited | deferred |
-| E6 | Release 0.4.0: demo and benchmark refreshed | planned |
+| E6 | Release 0.4.0: demo and benchmark refreshed | done |
 
 Done when:
 - every action, base image and Python dependency of the images is pinned by commit, digest or hash,

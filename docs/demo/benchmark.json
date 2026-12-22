@@ -1,16 +1,16 @@
 {
-  "assayly": "0.3.1",
+  "assayly": "0.4.0",
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261222T173200Z-1efe8b04",
-  "seconds": 8.05,
+  "run_id": "20261222T193734Z-cc5d70ab",
+  "seconds": 10.03,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.02,
+      "seconds": 0.03,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -30,7 +30,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.0,
+      "seconds": 0.01,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.07,
+      "seconds": 0.08,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -92,7 +92,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.12,
+      "seconds": 0.17,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -114,7 +114,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.35,
+      "seconds": 0.38,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -126,7 +126,7 @@
       "tools": [
         "osv-scanner osv-scanner version: 2.7.1"
       ],
-      "seconds": 0.87,
+      "seconds": 1.61,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -146,9 +146,9 @@
       "outcome": "failed",
       "message": null,
       "tools": [
-        "semgrep 1.187.0"
+        "semgrep 1.190.0"
       ],
-      "seconds": 2.81,
+      "seconds": 3.37,
       "expected": 15,
       "found": 15,
       "not_run": 0,
@@ -163,13 +163,23 @@
       "found": 2,
       "not_run": 0,
       "false_positives": 0
+    },
+    "app.test-isolation": {
+      "outcome": "failed",
+      "message": null,
+      "tools": [],
+      "seconds": 0.0,
+      "expected": 1,
+      "found": 1,
+      "not_run": 0,
+      "false_positives": 0
     }
   },
   "summary": {
-    "expectations": 55,
-    "found": 55,
+    "expectations": 56,
+    "found": 56,
     "found_confirmed": 31,
-    "found_review": 24,
+    "found_review": 25,
     "not_run": 0,
     "detection": 1.0,
     "false_positives": 0,
@@ -194,7 +204,8 @@
       "app.osv",
       "app.project-hygiene",
       "app.semgrep",
-      "app.supabase-rls"
+      "app.supabase-rls",
+      "app.test-isolation"
     ],
     "fixed_tree_checks_not_ran": []
   },
@@ -856,6 +867,18 @@
       "status": "needs_review",
       "result": "found",
       "finding": "app.gitleaks/3",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D43",
+      "check": "app.test-isolation",
+      "rule": "destructive-test-on-shared-settings",
+      "path": "services/reports/conftest.py",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "app.test-isolation/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null

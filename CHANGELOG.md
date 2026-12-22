@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 - `app.test-isolation`: Python tests that drop or empty database objects through connection
   settings taken from the environment, with no sign of a local or test-only target (medium, for
@@ -299,7 +301,8 @@ benchmark).
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
 
-[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kinhdx/assayly/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/kinhdx/assayly/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kinhdx/assayly/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kinhdx/assayly/compare/v0.1.0...v0.2.0
