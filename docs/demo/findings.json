@@ -1,11 +1,11 @@
 {
   "schema_version": "0.3.0",
   "tenant_id": "demo",
-  "run_id": "20261222T173200Z-1efe8b04",
+  "run_id": "20261222T193230Z-07f5eb18",
   "run": {
     "schema_version": "0.3.0",
     "tenant_id": "demo",
-    "run_id": "20261222T173200Z-1efe8b04",
+    "run_id": "20261222T193230Z-07f5eb18",
     "project": {
       "tenant_id": "demo",
       "name": "assayly-demo"
@@ -15,9 +15,9 @@
       "name": "ledgerly",
       "kind": "app"
     },
-    "assayly_version": "0.3.1",
-    "started_at": "2026-12-22T17:32:00.279731Z",
-    "finished_at": "2026-12-22T17:32:08.252512Z",
+    "assayly_version": "0.4.0",
+    "started_at": "2026-12-22T19:32:30.204571Z",
+    "finished_at": "2026-12-22T19:32:37.520981Z",
     "allow_network": true,
     "checks": [
       {
@@ -726,7 +726,7 @@
         "tools": [
           {
             "name": "semgrep",
-            "version": "1.187.0"
+            "version": "1.190.0"
           }
         ],
         "rules": [
@@ -798,7 +798,7 @@
           }
         ],
         "covers": [],
-        "inputs": 22
+        "inputs": 24
       },
       {
         "check_id": "app.supabase-rls",
@@ -833,19 +833,43 @@
           }
         ],
         "inputs": 1
+      },
+      {
+        "check_id": "app.test-isolation",
+        "outcome": "failed",
+        "message": null,
+        "finding_count": 1,
+        "tools": [],
+        "rules": [
+          {
+            "match": "test-files-unreadable",
+            "dimension": null,
+            "effort": null,
+            "coverage_gap": true
+          },
+          {
+            "match": "destructive-test-on-shared-settings",
+            "dimension": "reliability",
+            "effort": "S",
+            "coverage_gap": false
+          }
+        ],
+        "covers": [],
+        "inputs": 2
       }
     ],
     "coverage": {
-      "files": 45,
+      "files": 47,
       "file_types": [
         {
           "type": ".py",
-          "files": 10,
-          "read": 10,
+          "files": 12,
+          "read": 12,
           "read_by": [
             "ai.eval-gaps",
             "ai.model-lifecycle",
-            "app.semgrep"
+            "app.semgrep",
+            "app.test-isolation"
           ]
         },
         {
@@ -982,7 +1006,7 @@
   "findings": [
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.agent-config/1",
       "check_id": "ai.agent-config",
       "rule_id": "agent-shell-preapproved",
@@ -992,7 +1016,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1004,7 +1028,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Setting",
           "location": {
             "path": ".claude/settings.json",
@@ -1041,7 +1065,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.agent-config/2",
       "check_id": "ai.agent-config",
       "rule_id": "agent-unattended-flag",
@@ -1051,7 +1075,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1063,7 +1087,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Setting",
           "location": {
             "path": ".github/workflows/agent-fix.yml",
@@ -1105,7 +1129,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.automations/1",
       "check_id": "ai.automations",
       "rule_id": "automation-frontier-model-frequent",
@@ -1115,7 +1139,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1136,7 +1160,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.automations/2",
       "check_id": "ai.automations",
       "rule_id": "automation-frontier-model-frequent",
@@ -1146,7 +1170,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1167,7 +1191,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.automations/3",
       "check_id": "ai.automations",
       "rule_id": "automation-overlap",
@@ -1177,7 +1201,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1203,7 +1227,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.eval-gaps/1",
       "check_id": "ai.eval-gaps",
       "rule_id": "eval/no-evals",
@@ -1213,7 +1237,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1258,7 +1282,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.eval-gaps/2",
       "check_id": "ai.eval-gaps",
       "rule_id": "eval/no-prompt-versioning",
@@ -1268,7 +1292,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1313,7 +1337,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.eval-gaps/3",
       "check_id": "ai.eval-gaps",
       "rule_id": "eval/no-golden-dataset",
@@ -1323,7 +1347,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1368,7 +1392,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.mcp-config/1",
       "check_id": "ai.mcp-config",
       "rule_id": "mcp-literal-credential",
@@ -1378,7 +1402,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1390,7 +1414,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Credential-like setting with a literal value (value not stored).",
           "location": {
             "path": ".cursor/mcp.json",
@@ -1422,7 +1446,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.mcp-config/2",
       "check_id": "ai.mcp-config",
       "rule_id": "mcp-unpinned-package",
@@ -1432,7 +1456,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1444,7 +1468,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Package spec",
           "location": {
             "path": ".cursor/mcp.json",
@@ -1476,7 +1500,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.mcp-config/3",
       "check_id": "ai.mcp-config",
       "rule_id": "mcp-archived-package",
@@ -1486,7 +1510,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1498,7 +1522,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Package",
           "location": {
             "path": ".cursor/mcp.json",
@@ -1530,7 +1554,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.mcp-config/4",
       "check_id": "ai.mcp-config",
       "rule_id": "mcp-plain-http",
@@ -1540,7 +1564,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1552,7 +1576,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Server URL scheme and host",
           "location": {
             "path": ".cursor/mcp.json",
@@ -1579,7 +1603,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.mcp-config/5",
       "check_id": "ai.mcp-config",
       "rule_id": "mcp-toxic-flow",
@@ -1589,7 +1613,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1601,7 +1625,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Servers and the capabilities recorded in the catalog",
           "location": {
             "path": ".cursor/mcp.json",
@@ -1638,7 +1662,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.mcp-config/6",
       "check_id": "ai.mcp-config",
       "rule_id": "mcp-confirmations-skipped",
@@ -1648,7 +1672,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1660,7 +1684,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Setting",
           "location": {
             "path": ".gemini/settings.json",
@@ -1687,7 +1711,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.model-lifecycle/1",
       "check_id": "ai.model-lifecycle",
       "rule_id": "model-retired",
@@ -1697,7 +1721,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1709,7 +1733,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Model id; status per https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-11)",
           "location": {
             "path": "server/assistant.js",
@@ -1736,7 +1760,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.model-lifecycle/2",
       "check_id": "ai.model-lifecycle",
       "rule_id": "model-deprecated",
@@ -1746,7 +1770,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1758,7 +1782,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Model id; status per https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-11)",
           "location": {
             "path": "server/assistant.js",
@@ -1785,7 +1809,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "ai.model-lifecycle/3",
       "check_id": "ai.model-lifecycle",
       "rule_id": "model-floating-alias",
@@ -1795,7 +1819,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1807,7 +1831,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Floating alias ('-latest'); see https://aistudio.google.com/docs/models",
           "location": {
             "path": "server/assistant.js",
@@ -1829,7 +1853,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.ci-workflows/1",
       "check_id": "app.ci-workflows",
       "rule_id": "ci-permissions-write-all",
@@ -1839,7 +1863,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1851,7 +1875,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Workflow value; rule per https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax (read 2026-12-11)",
           "location": {
             "path": ".github/workflows/pr-label.yml",
@@ -1873,7 +1897,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.ci-workflows/2",
       "check_id": "app.ci-workflows",
       "rule_id": "ci-permissions-default",
@@ -1883,7 +1907,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1904,7 +1928,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.ci-workflows/3",
       "check_id": "app.ci-workflows",
       "rule_id": "ci-secret-to-unpinned-action",
@@ -1914,7 +1938,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1926,7 +1950,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Workflow value; rule per https://docs.github.com/en/actions/reference/security/secure-use (read 2026-12-11)",
           "location": {
             "path": ".github/workflows/pr-label.yml",
@@ -1948,7 +1972,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.ci-workflows/4",
       "check_id": "app.ci-workflows",
       "rule_id": "ci-action-unpinned",
@@ -1958,7 +1982,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -1970,7 +1994,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Workflow value; rule per https://docs.github.com/en/actions/reference/security/secure-use (read 2026-12-11)",
           "location": {
             "path": ".github/workflows/pr-label.yml",
@@ -1992,7 +2016,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.ci-workflows/5",
       "check_id": "app.ci-workflows",
       "rule_id": "ci-untrusted-checkout",
@@ -2002,7 +2026,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -2014,7 +2038,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Workflow value; rule per https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target (read 2026-12-11)",
           "location": {
             "path": ".github/workflows/pr-label.yml",
@@ -2036,7 +2060,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.ci-workflows/6",
       "check_id": "app.ci-workflows",
       "rule_id": "ci-job-no-timeout",
@@ -2046,7 +2070,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -2058,7 +2082,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Workflow value; rule per https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax (read 2026-12-11)",
           "location": {
             "path": ".github/workflows/pr-label.yml",
@@ -2080,7 +2104,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.config-credentials/1",
       "check_id": "app.config-credentials",
       "rule_id": "config-literal-credential",
@@ -2090,7 +2114,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -2111,7 +2135,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.deps-exist/1",
       "check_id": "app.deps-exist",
       "rule_id": "dependency-not-in-registry",
@@ -2121,7 +2145,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -2133,7 +2157,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "HEAD https://registry.npmjs.org/express-session-guardian-plus returned HTTP 404",
           "location": {
             "path": "package.json",
@@ -2155,7 +2179,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.deps-exist/2",
       "check_id": "app.deps-exist",
       "rule_id": "dependency-not-in-registry",
@@ -2165,7 +2189,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -2177,7 +2201,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "HEAD https://pypi.org/pypi/fastapi-tenant-guard-utils/json returned HTTP 404",
           "location": {
             "path": "requirements.txt",
@@ -2199,7 +2223,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.gitlab-ci/1",
       "check_id": "app.gitlab-ci",
       "rule_id": "gitlab-include-unpinned",
@@ -2209,7 +2233,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -2221,7 +2245,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Pipeline value; rule per https://docs.gitlab.com/ci/pipeline_security/ (read 2026-12-20)",
           "location": {
             "path": ".gitlab-ci.yml",
@@ -2243,70 +2267,8 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.gitleaks/1",
-      "check_id": "app.gitleaks",
-      "rule_id": "secret/generic-api-key",
-      "title": "Possible hard-coded secret",
-      "message": "gitleaks rule 'generic-api-key' matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.",
-      "severity": "high",
-      "status": "needs_review",
-      "tool": {
-        "name": "gitleaks",
-        "version": "gitleaks version 8.30.1"
-      },
-      "locations": [
-        {
-          "path": ".env.production",
-          "start_line": 3,
-          "end_line": 3
-        }
-      ],
-      "evidence": [],
-      "classifications": [
-        {
-          "taxonomy": "CWE",
-          "taxonomy_version": "5.0",
-          "id": "CWE-798"
-        }
-      ],
-      "remediation": "If the value is a credential: revoke and rotate it, load it from the environment or a secret manager, and remove it from the repository history."
-    },
-    {
-      "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
-      "id": "app.gitleaks/2",
-      "check_id": "app.gitleaks",
-      "rule_id": "secret/generic-api-key",
-      "title": "Possible hard-coded secret",
-      "message": "gitleaks rule 'generic-api-key' matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.",
-      "severity": "high",
-      "status": "needs_review",
-      "tool": {
-        "name": "gitleaks",
-        "version": "gitleaks version 8.30.1"
-      },
-      "locations": [
-        {
-          "path": "server/billing.js",
-          "start_line": 2,
-          "end_line": 2
-        }
-      ],
-      "evidence": [],
-      "classifications": [
-        {
-          "taxonomy": "CWE",
-          "taxonomy_version": "5.0",
-          "id": "CWE-798"
-        }
-      ],
-      "remediation": "If the value is a credential: revoke and rotate it, load it from the environment or a secret manager, and remove it from the repository history."
-    },
-    {
-      "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
-      "id": "app.gitleaks/3",
       "check_id": "app.gitleaks",
       "rule_id": "secret/generic-api-key",
       "title": "Possible hard-coded secret",
@@ -2336,7 +2298,69 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
+      "id": "app.gitleaks/2",
+      "check_id": "app.gitleaks",
+      "rule_id": "secret/generic-api-key",
+      "title": "Possible hard-coded secret",
+      "message": "gitleaks rule 'generic-api-key' matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.",
+      "severity": "high",
+      "status": "needs_review",
+      "tool": {
+        "name": "gitleaks",
+        "version": "gitleaks version 8.30.1"
+      },
+      "locations": [
+        {
+          "path": ".env.production",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-798"
+        }
+      ],
+      "remediation": "If the value is a credential: revoke and rotate it, load it from the environment or a secret manager, and remove it from the repository history."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261222T193230Z-07f5eb18",
+      "id": "app.gitleaks/3",
+      "check_id": "app.gitleaks",
+      "rule_id": "secret/generic-api-key",
+      "title": "Possible hard-coded secret",
+      "message": "gitleaks rule 'generic-api-key' matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.",
+      "severity": "high",
+      "status": "needs_review",
+      "tool": {
+        "name": "gitleaks",
+        "version": "gitleaks version 8.30.1"
+      },
+      "locations": [
+        {
+          "path": "server/billing.js",
+          "start_line": 2,
+          "end_line": 2
+        }
+      ],
+      "evidence": [],
+      "classifications": [
+        {
+          "taxonomy": "CWE",
+          "taxonomy_version": "5.0",
+          "id": "CWE-798"
+        }
+      ],
+      "remediation": "If the value is a credential: revoke and rotate it, load it from the environment or a secret manager, and remove it from the repository history."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/1",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2358,7 +2382,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-29mw-wpgm-hmr9",
           "location": {
             "path": "package-lock.json",
@@ -2380,7 +2404,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/2",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2402,7 +2426,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-35jh-r3h4-6jhm",
           "location": {
             "path": "package-lock.json",
@@ -2424,7 +2448,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/3",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2446,7 +2470,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-p6mc-m468-83gw",
           "location": {
             "path": "package-lock.json",
@@ -2468,7 +2492,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/4",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2490,7 +2514,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-r5fr-rjxr-66jc",
           "location": {
             "path": "package-lock.json",
@@ -2512,7 +2536,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/5",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2534,7 +2558,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched lodash@4.17.15 in package-lock.json to GHSA-xxjr-mmjv-4gpg",
           "location": {
             "path": "package-lock.json",
@@ -2556,7 +2580,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/6",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2578,7 +2602,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched minimist@1.2.5 in package-lock.json to GHSA-xvch-5gv4-984h",
           "location": {
             "path": "package-lock.json",
@@ -2600,7 +2624,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/7",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2622,7 +2646,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2019-217, GHSA-462w-v97r-4m45",
           "location": {
             "path": "requirements.txt",
@@ -2644,7 +2668,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/8",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2666,7 +2690,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2021-66, GHSA-g3rq-g295-4j3m",
           "location": {
             "path": "requirements.txt",
@@ -2688,7 +2712,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/9",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2710,7 +2734,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1471, GHSA-cpwx-vrp4-4pq7",
           "location": {
             "path": "requirements.txt",
@@ -2732,7 +2756,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/10",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2754,7 +2778,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1473, GHSA-h5c8-rqwp-cp95",
           "location": {
             "path": "requirements.txt",
@@ -2776,7 +2800,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/11",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2798,7 +2822,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1474, GHSA-h75v-3vvj-5mfj",
           "location": {
             "path": "requirements.txt",
@@ -2820,7 +2844,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/12",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2842,7 +2866,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched jinja2@2.10 in requirements.txt to PYSEC-2026-1475, GHSA-q2x7-8rv6-6q7h",
           "location": {
             "path": "requirements.txt",
@@ -2864,7 +2888,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/13",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2886,7 +2910,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-132, GHSA-r64q-w8jr-g9qp",
           "location": {
             "path": "requirements.txt",
@@ -2908,7 +2932,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/14",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2930,7 +2954,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2019-133, GHSA-mh33-7rrq-662w",
           "location": {
             "path": "requirements.txt",
@@ -2952,7 +2976,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/15",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -2974,7 +2998,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2020-148, GHSA-wqvq-5m8c-6g24",
           "location": {
             "path": "requirements.txt",
@@ -2996,7 +3020,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/16",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3018,7 +3042,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-192, GHSA-v845-jxx5-vc9f",
           "location": {
             "path": "requirements.txt",
@@ -3040,7 +3064,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/17",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3062,7 +3086,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-207, GHSA-gwvm-45gx-3cf8",
           "location": {
             "path": "requirements.txt",
@@ -3084,7 +3108,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/18",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3106,7 +3130,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2023-212, GHSA-g4mx-q9vg-27p4",
           "location": {
             "path": "requirements.txt",
@@ -3128,7 +3152,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/19",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3150,7 +3174,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-141, GHSA-qccp-gfcp-xxvc",
           "location": {
             "path": "requirements.txt",
@@ -3172,7 +3196,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/20",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3194,7 +3218,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1994, GHSA-2xpw-w6gg-jr37",
           "location": {
             "path": "requirements.txt",
@@ -3216,7 +3240,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/21",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3238,7 +3262,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1995, GHSA-34jh-p97f-mpxf",
           "location": {
             "path": "requirements.txt",
@@ -3260,7 +3284,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/22",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3282,7 +3306,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1996, GHSA-38jv-5279-wg99",
           "location": {
             "path": "requirements.txt",
@@ -3304,7 +3328,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/23",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3326,7 +3350,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1998, GHSA-gm62-xv2j-4w53",
           "location": {
             "path": "requirements.txt",
@@ -3348,7 +3372,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/24",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3370,7 +3394,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-1999, GHSA-pq67-6m6q-mj2v",
           "location": {
             "path": "requirements.txt",
@@ -3392,7 +3416,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.osv/25",
       "check_id": "app.osv",
       "rule_id": "vulnerable-dependency",
@@ -3414,7 +3438,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "osv-scanner matched urllib3@1.24.1 in requirements.txt to PYSEC-2026-4177, GHSA-vxq7-64xx-v4gw",
           "location": {
             "path": "requirements.txt",
@@ -3436,7 +3460,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.project-hygiene/1",
       "check_id": "app.project-hygiene",
       "rule_id": "manifest-without-lockfile",
@@ -3446,7 +3470,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -3467,7 +3491,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.project-hygiene/2",
       "check_id": "app.project-hygiene",
       "rule_id": "runtime-end-of-life",
@@ -3477,7 +3501,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -3489,7 +3513,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Runtime pin; end of life per https://github.com/nodejs/Release/blob/main/schedule.json (read 2026-12-18)",
           "location": {
             "path": ".nvmrc",
@@ -3511,7 +3535,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.project-hygiene/3",
       "check_id": "app.project-hygiene",
       "rule_id": "runtime-end-of-life",
@@ -3521,7 +3545,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -3533,7 +3557,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Runtime pin; end of life per https://peps.python.org/api/release-cycle.json (read 2026-12-18)",
           "location": {
             "path": "services/reports/Dockerfile",
@@ -3555,17 +3579,17 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.project-hygiene/4",
       "check_id": "app.project-hygiene",
       "rule_id": "no-test-suite",
       "title": "No test suite found",
-      "message": "20 source files were found, but no test files (tests/ folders, test_*.py, *.test.*, *.spec.*) and no package.json test script. Tests kept in another repository are not seen, so this needs review.",
+      "message": "22 source files were found, but no test files (tests/ folders, test_*.py, *.test.*, *.spec.*) and no package.json test script. Tests kept in another repository are not seen, so this needs review.",
       "severity": "low",
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -3590,7 +3614,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/1",
       "check_id": "app.semgrep",
       "rule_id": "client-exposed-secret",
@@ -3600,7 +3624,7 @@
       "status": "confirmed",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3612,7 +3636,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Semgrep rule 'client-exposed-secret' matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (snippet withheld)",
           "location": {
             "path": ".env.production",
@@ -3639,7 +3663,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/2",
       "check_id": "app.semgrep",
       "rule_id": "service-role-key-in-client-code",
@@ -3649,7 +3673,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3675,7 +3699,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/3",
       "check_id": "app.semgrep",
       "rule_id": "client-exposed-secret",
@@ -3685,7 +3709,7 @@
       "status": "confirmed",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3697,7 +3721,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Semgrep rule 'client-exposed-secret' matched NEXT_PUBLIC_STRIPE_SECRET_KEY at app/dashboard/page.tsx:7 (snippet withheld)",
           "location": {
             "path": "app/dashboard/page.tsx",
@@ -3724,7 +3748,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/4",
       "check_id": "app.semgrep",
       "rule_id": "missing-security-headers",
@@ -3734,7 +3758,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3760,7 +3784,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/5",
       "check_id": "app.semgrep",
       "rule_id": "cors-credentials-any-origin",
@@ -3770,7 +3794,7 @@
       "status": "confirmed",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3782,7 +3806,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Semgrep rule 'cors-credentials-any-origin' matched at server/api.js:8",
           "location": {
             "path": "server/api.js",
@@ -3809,7 +3833,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/6",
       "check_id": "app.semgrep",
       "rule_id": "missing-csrf-protection",
@@ -3819,7 +3843,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3845,7 +3869,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/7",
       "check_id": "app.semgrep",
       "rule_id": "missing-rate-limit",
@@ -3855,7 +3879,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3881,7 +3905,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/8",
       "check_id": "app.semgrep",
       "rule_id": "missing-authorization",
@@ -3891,7 +3915,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3917,7 +3941,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/9",
       "check_id": "app.semgrep",
       "rule_id": "llm-retries-disabled",
@@ -3927,7 +3951,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3948,7 +3972,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/10",
       "check_id": "app.semgrep",
       "rule_id": "llm-call-default-timeout",
@@ -3958,7 +3982,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -3979,7 +4003,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/11",
       "check_id": "app.semgrep",
       "rule_id": "llm-timeout-disabled",
@@ -3989,7 +4013,7 @@
       "status": "confirmed",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -4001,7 +4025,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Semgrep rule 'llm-timeout-disabled' matched at services/reports/ask.py:7",
           "location": {
             "path": "services/reports/ask.py",
@@ -4023,7 +4047,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/12",
       "check_id": "app.semgrep",
       "rule_id": "sql-built-from-strings",
@@ -4033,7 +4057,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -4059,7 +4083,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/13",
       "check_id": "app.semgrep",
       "rule_id": "cors-credentials-any-origin",
@@ -4069,7 +4093,7 @@
       "status": "confirmed",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -4081,7 +4105,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "Semgrep rule 'cors-credentials-any-origin' matched at services/reports/main.py:10",
           "location": {
             "path": "services/reports/main.py",
@@ -4108,7 +4132,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/14",
       "check_id": "app.semgrep",
       "rule_id": "missing-rate-limit",
@@ -4118,7 +4142,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -4144,7 +4168,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.semgrep/15",
       "check_id": "app.semgrep",
       "rule_id": "missing-authorization",
@@ -4154,7 +4178,7 @@
       "status": "needs_review",
       "tool": {
         "name": "semgrep",
-        "version": "1.187.0"
+        "version": "1.190.0"
       },
       "locations": [
         {
@@ -4180,7 +4204,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.supabase-rls/1",
       "check_id": "app.supabase-rls",
       "rule_id": "supabase-table-without-rls",
@@ -4190,7 +4214,7 @@
       "status": "confirmed",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -4202,7 +4226,7 @@
       "evidence": [
         {
           "tenant_id": "demo",
-          "run_id": "20261222T173200Z-1efe8b04",
+          "run_id": "20261222T193230Z-07f5eb18",
           "description": "public.invoices created at supabase/migrations/20260101000000_init.sql:10; no migration enables row level security on it",
           "location": {
             "path": "supabase/migrations/20260101000000_init.sql",
@@ -4224,7 +4248,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "id": "app.supabase-rls/2",
       "check_id": "app.supabase-rls",
       "rule_id": "supabase-policy-allows-all-rows",
@@ -4234,7 +4258,7 @@
       "status": "needs_review",
       "tool": {
         "name": "assayly",
-        "version": "0.3.1"
+        "version": "0.4.0"
       },
       "locations": [
         {
@@ -4252,13 +4276,38 @@
         }
       ],
       "remediation": "Restrict the policy, for example 'using (auth.uid() = user_id)'."
+    },
+    {
+      "tenant_id": "demo",
+      "run_id": "20261222T193230Z-07f5eb18",
+      "id": "app.test-isolation/1",
+      "check_id": "app.test-isolation",
+      "rule_id": "destructive-test-on-shared-settings",
+      "title": "Test destroys data on the server the environment points to",
+      "message": "services/reports/conftest.py runs TRUNCATE TABLE on a connection that follows environment variables (DATABASE_URL). Nothing in the test or its conftest.py limits it to a local or test database, so running it where those settings name a shared server destroys data there.",
+      "severity": "medium",
+      "status": "needs_review",
+      "tool": {
+        "name": "assayly",
+        "version": "0.4.0"
+      },
+      "locations": [
+        {
+          "path": "services/reports/conftest.py",
+          "start_line": 12,
+          "end_line": 12
+        }
+      ],
+      "evidence": [],
+      "classifications": [],
+      "remediation": "Give tests settings of their own (for example TEST_DATABASE_URL), and stop the run when the host is not local or the database is not a test one. Use credentials without rights to drop or truncate in shared environments."
     }
   ],
   "inventories": [
     {
       "kind": "automations",
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "check_id": "ai.automations",
       "pricing_version": "2026-12-01",
       "automations": [
@@ -4354,7 +4403,7 @@
     {
       "kind": "connectors",
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "check_id": "ai.mcp-config",
       "catalog_version": "2026-11-30",
       "connectors": [
@@ -4454,7 +4503,7 @@
   "proof_tests": [
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/6",
       "framework": "unittest",
       "path": "proof-001-vulnerable-version-removed.py",
@@ -4463,7 +4512,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.agent-config/1",
       "framework": "unittest",
       "path": "proof-002-agent-setting-removed.py",
@@ -4472,7 +4521,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.agent-config/2",
       "framework": "unittest",
       "path": "proof-003-agent-flag-removed.py",
@@ -4481,7 +4530,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.mcp-config/1",
       "framework": "unittest",
       "path": "proof-004-mcp-credential-reference.py",
@@ -4490,7 +4539,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.model-lifecycle/1",
       "framework": "unittest",
       "path": "proof-005-model-id-removed.py",
@@ -4499,7 +4548,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.deps-exist/1",
       "framework": "unittest",
       "path": "proof-006-dependency-removed.py",
@@ -4508,7 +4557,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.deps-exist/2",
       "framework": "unittest",
       "path": "proof-007-dependency-removed.py",
@@ -4517,7 +4566,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/2",
       "framework": "unittest",
       "path": "proof-008-vulnerable-version-removed.py",
@@ -4526,7 +4575,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/3",
       "framework": "unittest",
       "path": "proof-009-vulnerable-version-removed.py",
@@ -4535,7 +4584,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/4",
       "framework": "unittest",
       "path": "proof-010-vulnerable-version-removed.py",
@@ -4544,7 +4593,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/7",
       "framework": "unittest",
       "path": "proof-011-vulnerable-version-removed.py",
@@ -4553,7 +4602,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/12",
       "framework": "unittest",
       "path": "proof-012-vulnerable-version-removed.py",
@@ -4562,7 +4611,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/14",
       "framework": "unittest",
       "path": "proof-013-vulnerable-version-removed.py",
@@ -4571,7 +4620,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/16",
       "framework": "unittest",
       "path": "proof-014-vulnerable-version-removed.py",
@@ -4580,7 +4629,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/19",
       "framework": "unittest",
       "path": "proof-015-vulnerable-version-removed.py",
@@ -4589,7 +4638,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/20",
       "framework": "unittest",
       "path": "proof-016-vulnerable-version-removed.py",
@@ -4598,7 +4647,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/22",
       "framework": "unittest",
       "path": "proof-017-vulnerable-version-removed.py",
@@ -4607,7 +4656,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/23",
       "framework": "unittest",
       "path": "proof-018-vulnerable-version-removed.py",
@@ -4616,7 +4665,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/25",
       "framework": "unittest",
       "path": "proof-019-vulnerable-version-removed.py",
@@ -4625,7 +4674,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.supabase-rls/1",
       "framework": "unittest",
       "path": "proof-020-supabase-rls-enabled.py",
@@ -4634,7 +4683,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.mcp-config/2",
       "framework": "unittest",
       "path": "proof-021-mcp-package-pinned.py",
@@ -4643,7 +4692,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.mcp-config/4",
       "framework": "unittest",
       "path": "proof-022-mcp-url-https.py",
@@ -4652,7 +4701,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.mcp-config/6",
       "framework": "unittest",
       "path": "proof-023-mcp-trust-removed.py",
@@ -4661,7 +4710,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.model-lifecycle/2",
       "framework": "unittest",
       "path": "proof-024-model-id-removed.py",
@@ -4670,7 +4719,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/1",
       "framework": "unittest",
       "path": "proof-025-vulnerable-version-removed.py",
@@ -4679,7 +4728,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/5",
       "framework": "unittest",
       "path": "proof-026-vulnerable-version-removed.py",
@@ -4688,7 +4737,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/8",
       "framework": "unittest",
       "path": "proof-027-vulnerable-version-removed.py",
@@ -4697,7 +4746,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/9",
       "framework": "unittest",
       "path": "proof-028-vulnerable-version-removed.py",
@@ -4706,7 +4755,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/10",
       "framework": "unittest",
       "path": "proof-029-vulnerable-version-removed.py",
@@ -4715,7 +4764,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/11",
       "framework": "unittest",
       "path": "proof-030-vulnerable-version-removed.py",
@@ -4724,7 +4773,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/13",
       "framework": "unittest",
       "path": "proof-031-vulnerable-version-removed.py",
@@ -4733,7 +4782,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/15",
       "framework": "unittest",
       "path": "proof-032-vulnerable-version-removed.py",
@@ -4742,7 +4791,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/17",
       "framework": "unittest",
       "path": "proof-033-vulnerable-version-removed.py",
@@ -4751,7 +4800,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/18",
       "framework": "unittest",
       "path": "proof-034-vulnerable-version-removed.py",
@@ -4760,7 +4809,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/21",
       "framework": "unittest",
       "path": "proof-035-vulnerable-version-removed.py",
@@ -4769,7 +4818,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "app.osv/24",
       "framework": "unittest",
       "path": "proof-036-vulnerable-version-removed.py",
@@ -4778,7 +4827,7 @@
     },
     {
       "tenant_id": "demo",
-      "run_id": "20261222T173200Z-1efe8b04",
+      "run_id": "20261222T193230Z-07f5eb18",
       "finding_id": "ai.model-lifecycle/3",
       "framework": "unittest",
       "path": "proof-037-model-id-removed.py",
