@@ -13,7 +13,10 @@ WORKFLOWS = [*sorted((ROOT / ".github" / "workflows").glob("*.y*ml")), ROOT / "a
 
 def _unpinned_images(dockerfile: str) -> list[str]:
     flags = re.MULTILINE | re.IGNORECASE
-    stages = {name.lower() for name in re.findall(r"^\s*FROM\s.*\sAS\s+(\S+)", dockerfile, flags)}
+    # scratch is the empty base: there is nothing to pin.
+    stages = {"scratch"} | {
+        name.lower() for name in re.findall(r"^\s*FROM\s.*\sAS\s+(\S+)", dockerfile, flags)
+    }
     used = re.findall(r"^\s*FROM\s+(?:--\S+\s+)*(\S+)", dockerfile, flags)
     used += re.findall(r"^\s*(?:COPY|ADD)\s.*?--from=(\S+)", dockerfile, flags)
     used += re.findall(r"--mount=\S*?\bfrom=([^\s,]+)", dockerfile, flags)
@@ -35,6 +38,10 @@ def test_actions_are_pinned_to_a_commit_with_its_version(path: Path) -> None:
     ]
     assert used
     assert unpinned == []
+
+
+def test_the_empty_base_needs_no_digest() -> None:
+    assert _unpinned_images("FROM scratch\n") == []
 
 
 def test_images_are_pinned_by_digest() -> None:
