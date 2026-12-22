@@ -5,6 +5,7 @@ Rules carry their assayly meaning in ``metadata.assayly``:
 - ``id``, ``title``, ``severity``;
 - ``status``: ``confirmed`` (a pattern that is present) or ``needs_review`` (for example a control
   that seems to be absent);
+- ``test_severity``: the severity of a ``needs_review`` match in test code, when lower;
 - ``redact``: never store a snippet (the match may contain a credential);
 - ``name``: with ``redact``, the metavariable (for example ``$NAME``) that holds the variable
   or key name, kept so that two matches in one file stay apart; a value is never named. Semgrep
@@ -151,6 +152,10 @@ class SemgrepCheck(Check):
         if confirmed and TEST_PATH.search(where.path):
             confirmed = False
             message += " This is test code; confirm whether it ships."
+        severity = str(rule.get("severity", "medium"))
+        if rule.get("test_severity") and TEST_PATH.search(where.path):
+            severity = str(rule["test_severity"])
+            message += " This is test code, where the text usually comes from the test itself."
         evidence = []
         if confirmed:
             redact = bool(rule.get("redact"))
@@ -172,7 +177,7 @@ class SemgrepCheck(Check):
             rule_id=str(rule["id"]),
             title=str(rule.get("title") or rule["id"]),
             message=message,
-            severity=Severity(str(rule.get("severity", "medium"))),
+            severity=Severity(severity),
             tool=tool,
             locations=[where],
             evidence=evidence,

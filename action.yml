@@ -29,7 +29,7 @@ inputs:
     default: "false"
   image:
     description: >-
-      Container image to run, for example a released full image (ghcr.io/kinhdx/assayly:0.2.0-full).
+      Container image to run, for example a released full image (ghcr.io/kinhdx/assayly:0.3.1-full).
       Empty: build the full image from this action's Dockerfile (a few minutes on a hosted runner).
     default: ""
   upload-sarif:
@@ -127,14 +127,14 @@ runs:
 
     - name: Upload SARIF to code scanning
       if: inputs.upload-sarif == 'true' && steps.audit.outputs.run-dir != ''
-      uses: github/codeql-action/upload-sarif@v4
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         # Categories come from each run's automationDetails.id in the file.
         sarif_file: ${{ steps.audit.outputs.sarif }}
 
     - name: Upload the reports
       if: inputs.artifact-name != '' && steps.audit.outputs.run-dir != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ steps.audit.outputs.run-dir }}

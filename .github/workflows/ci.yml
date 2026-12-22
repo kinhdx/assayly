@@ -17,7 +17,9 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -25,7 +27,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest
+      - run: uv run pytest --cov-fail-under=94
 
   docker:
     runs-on: ubuntu-latest
@@ -34,7 +36,9 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - run: docker build -t assayly:ci .
       - run: docker run --rm assayly:ci --version
       # End to end in the image: audit the demo from a read-only mount and check the outputs.
@@ -109,7 +113,9 @@ jobs:
       PROMPTFOO_DISABLE_UPDATE: "1"
       ASSAYLY_REQUIRE_TOOLS: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.12"
@@ -126,9 +132,13 @@ jobs:
           echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum -c -
           install -m 0755 osv-scanner "$HOME/.local/bin/osv-scanner"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # The same locked dependencies as the full image.
       - name: Install pinned Semgrep
-        run: uv tool install "semgrep==${SEMGREP_VERSION}"
-      - uses: actions/setup-node@v4
+        run: |
+          uv venv --python 3.12 "$HOME/semgrep"
+          uv pip install --python "$HOME/semgrep" --require-hashes -r ci/semgrep/requirements.txt
+          ln -s "$HOME/semgrep/bin/semgrep" "$HOME/.local/bin/semgrep"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
       # promptfoo needs Node.js 22.22 or later; ai.promptfoo supports exactly this version. The
@@ -149,7 +159,7 @@ jobs:
         run: uv run python scripts/benchmark.py --out bench/offline
       - name: Benchmark on the demo (with network)
         run: uv run python scripts/benchmark.py --out bench/network --network
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: demo-benchmark

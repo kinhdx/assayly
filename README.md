@@ -143,7 +143,7 @@ reads as known, since nothing that depends on a secret value is kept.
 | Check | What it reports | Needs |
 |---|---|---|
 | `app.semgrep` | Own rules: credentials exposed to client code, permissive CORS (confirmed); missing authorization, CSRF protection, security headers, rate limiting (review) | Semgrep |
-| `app.gitleaks` | Hard-coded secrets in the target's files (not git history); values are redacted. Provider token formats are confirmed; gitleaks' generic keyword-and-entropy rule is for review | gitleaks |
+| `app.gitleaks` | Hard-coded secrets in the target's files (not git history); values are redacted. Provider token formats are confirmed; gitleaks' generic keyword-and-entropy rule is for review, and its hits on the names of dbt `config()` options are left out unless the name or the option's value could be a credential. In such a call gitleaks can also miss a credential in the option after a value ending in "key" | gitleaks |
 | `app.osv` | Dependencies with known vulnerabilities, from lockfiles and manifests | osv-scanner, network opt-in |
 | `app.deps-exist` | npm/PyPI dependencies that do not exist in the public registry | network opt-in |
 | `app.ci-workflows` | GitHub Actions workflows: third-party actions and reusable workflows not pinned to a commit SHA and secrets passed to them, `pull_request_target` workflows that check out the pull request's code, `permissions: write-all`, token permissions left to the default (review), jobs without a timeout | nothing |

@@ -64,10 +64,10 @@ Released as 0.3.0 on 2026-12-21.
 
 | # | Item | Status |
 |---|---|---|
-| E1 | `app.gitleaks`: hits on the names of dbt `config()` options left out | in review |
-| E2 | `app.semgrep`: SQL built from strings is low severity in test code | in review |
-| E3 | Actions and images pinned by digest, dependencies locked, releases with signed provenance and SBOM, CodeQL and OpenSSF Scorecard | in review |
-| E4 | `app.test-isolation`: tests that destroy data through shared connection settings | in review |
+| E1 | `app.gitleaks`: hits on the names of dbt `config()` options left out | done |
+| E2 | `app.semgrep`: SQL built from strings is low severity in test code | done |
+| E3 | Actions and images pinned by digest, dependencies locked, releases with signed provenance and SBOM, CodeQL and OpenSSF Scorecard | done |
+| E4 | `app.test-isolation`: tests that destroy data through shared connection settings | done |
 | E5 | SQL and dbt checks: a survey of real SQL files found too little to report; to be revisited | deferred |
 | E6 | Release 0.4.0: demo and benchmark refreshed | planned |
 

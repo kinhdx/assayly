@@ -3,15 +3,14 @@ name: Release images
 # Publishes the slim and full images to GitHub Container Registry for each release tag:
 #   ghcr.io/<owner>/assayly:<version>        slim (Assayly only), also :latest
 #   ghcr.io/<owner>/assayly:<version>-full   with the analysers in ci/analyser-versions.sh, also :full
-# A run by hand publishes an existing tag (for tags pushed before this workflow existed).
+# Each image gets a signed build provenance and an SBOM (SPDX), stored next to it in the registry;
+# docs/ci.md shows how to verify them.
+# A run by hand must be started on the tag itself (`gh workflow run release.yml --ref v0.4.0`): the
+# signed provenance names the ref and commit the run started from, so they must be the ones built.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to publish (for example v0.2.0)
-        required: true
 
 permissions:
   contents: read
@@ -23,14 +22,17 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # signs the attestations (Sigstore, keyless)
+      attestations: write
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ env.TAG }}
+          persist-credentials: false
       - name: Build and check the images
         run: |
+          test "$GITHUB_REF_TYPE" = tag || { echo "not started on a tag: $GITHUB_REF" >&2; exit 1; }
           case "$TAG" in v[0-9]*) ;; *) echo "not a release tag: $TAG" >&2; exit 1 ;; esac
           version="${TAG#v}"
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -43,9 +45,57 @@ jobs:
           test "$(docker run --rm "$image:$version" --version)" = "assayly $version"
           test "$(docker run --rm "$image:$version-full" --version)" = "assayly $version"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
-      - name: Push to GitHub Container Registry
+      # Before anything is public, so a failure here publishes nothing.
+      - name: Write the SBOMs
+        run: |
+          . ci/analyser-versions.sh
+          curl -fsSL -o /tmp/syft.tar.gz \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  /tmp/syft.tar.gz" | sha256sum -c -
+          mkdir /tmp/syft && tar -xzf /tmp/syft.tar.gz -C /tmp/syft syft
+          /tmp/syft/syft scan "docker:$IMAGE:${TAG#v}" -o spdx-json=/tmp/slim.spdx.json
+          /tmp/syft/syft scan "docker:$IMAGE:${TAG#v}-full" -o spdx-json=/tmp/full.spdx.json
+      - name: Push the version to GitHub Container Registry
+        id: push
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push --all-tags "$IMAGE"
+          for target in slim full; do
+            suffix=""; if [ "$target" = full ]; then suffix="-full"; fi
+            docker push "$IMAGE:${TAG#v}$suffix"
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${TAG#v}$suffix")
+            case "$digest" in "$IMAGE@sha256:"*) ;; *) echo "no digest for $target" >&2; exit 1 ;; esac
+            echo "$target=${digest#*@}" >> "$GITHUB_OUTPUT"
+          done
+      - name: Provenance of the slim image
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.slim }}
+          push-to-registry: true
+      - name: SBOM attestation of the slim image
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.slim }}
+          sbom-path: /tmp/slim.spdx.json
+          push-to-registry: true
+      - name: Provenance of the full image
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.full }}
+          push-to-registry: true
+      - name: SBOM attestation of the full image
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.full }}
+          sbom-path: /tmp/full.spdx.json
+          push-to-registry: true
+      # Last: these tags only ever name an image that has its attestations.
+      - name: Move latest and full
+        run: |
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:full"

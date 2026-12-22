@@ -14,6 +14,7 @@ rules:
         id: sql-built-from-strings
         title: SQL built from strings
         severity: high
+        test_severity: low
         status: needs_review
       cwe: [CWE-89]
       owasp: ["A03:2021"]
