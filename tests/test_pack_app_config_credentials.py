@@ -288,6 +288,51 @@ def test_env_values_read_as_written(config: RunConfig, clock: Iterator[datetime]
     _never_shown(report)
 
 
+def test_percent_signs_are_literal(config: RunConfig, clock: Iterator[datetime]) -> None:
+    # Compose, env files and dbt have no `%NAME%` reference; `{% ... %}` is still Jinja.
+    _write(config.target, ".env", f"DB_PASSWORD={SECRET_VALUE}%PASS%word\n")
+    _write(
+        config.target,
+        "profiles.yml",
+        "p:\n  outputs:\n    dev:\n"
+        f"      password: {SECRET_VALUE}%A%\n"  # 4
+        "      token: \"{% if prod %}{{ env_var('T') }}{% endif %}\"\n",
+    )
+    report = _run(config, clock)
+    assert _found(report) == [(".env", 1), ("profiles.yml", 4)]
+    _never_shown(report)
+
+
+def test_env_files_in_the_raw_format(config: RunConfig, clock: Iterator[datetime]) -> None:
+    # `format: raw` turns off interpolation: `$` is part of the value. A file named both ways is
+    # read both ways and a setting found in both is reported once.
+    _write(
+        config.target,
+        "compose.yaml",
+        "services:\n"
+        "  a:\n    env_file:\n      - path: raw.env\n        format: raw\n      - both.env\n"
+        "  b:\n    env_file:\n      - path: both.env\n        format: raw\n",
+    )
+    _write(
+        config.target,
+        "raw.env",
+        f"DB_PASSWORD={SECRET_VALUE}$HOME\n"  # 1
+        "API_TOKEN=${API_TOKEN}\n"
+        f"SESSION_SECRET={SECRET_VALUE}${{x}}\n",  # 3: `${x}` inside a value is written out too
+    )
+    _write(
+        config.target,
+        "both.env",
+        f"SECRET_KEY={SECRET_VALUE}\n"  # 1: in both formats, reported once
+        f"API_TOKEN={SECRET_VALUE}$x\n",  # 2: only as raw
+    )
+    _write(config.target, "plain.env", f"DB_PASSWORD={SECRET_VALUE}$HOME\n")  # a reference
+    report = _run(config, clock)
+    assert _found(report) == [("both.env", 1), ("both.env", 2), ("raw.env", 1), ("raw.env", 3)]
+    assert report.run.checks[0].inputs == 4
+    _never_shown(report)
+
+
 def test_unclosed_quotes_are_read_in_linear_time(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:

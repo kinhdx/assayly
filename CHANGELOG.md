@@ -5,6 +5,11 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `app.config-credentials`: a value with `%` signs (`Str0ng%PASS%word`) is read as written, not as
+  a `%NAME%` reference, which these formats do not have; env files a Compose service names with
+  `format: raw` are read without interpolation, so a `$` in a written value no longer hides it.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

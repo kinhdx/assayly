@@ -8,7 +8,8 @@ Reads, as YAML or text (nothing is run and no network is used, and files under `
   service's `environment` and `build.args`, as a mapping or a list of `NAME=value`, through YAML
   merge keys (`<<: *anchor`), and the env
   files a service names with `env_file` (a path, a list, or `path:` entries, from the Compose
-  file's folder and inside the audited folder);
+  file's folder and inside the audited folder; with `format: raw` the rest of each line is the
+  value, `$` included, and a file named both ways is read both ways);
 - env files: `.env`, `.env.<name>` (example files included) and `<name>.env`, one `NAME=value`
   per line (`export`, quotes and ` #` comments read; a quoted value may go on over several
   lines, and `\"` escapes a quote inside double quotes);
@@ -30,7 +31,8 @@ names about a credential rather than the credential: a word such as `file`, `pat
 `user`, `length`, `type`, `enabled` or `header` after the credential word (`PASSWORD_FILE`,
 `TOKEN_URL`; before it, as in `DB_USER_PASSWORD`, the name still counts). `auth`, `cookie` and
 `bearer` alone do not make a credential name (`AUTH_BACKENDS`, `COOKIE_SAMESITE`). `$$` is read as
-a literal `$`, and so is `$` inside single quotes in an env file.
+a literal `$`, and so is `$` inside single quotes in an env file. `%` is literal too: these formats
+have no `%NAME%` reference.
 
 Credentials are named, never quoted: a finding carries the setting's name, the file and the line,
 and no value, hash or code snippet, in every report format. Every finding is for review: a
