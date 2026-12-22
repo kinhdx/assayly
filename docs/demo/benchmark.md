@@ -1,6 +1,6 @@
 # Benchmark: Assayly on the demo project
 
-Assayly 0.3.1, network allowed, Python 3.12.16 on Linux x86_64, run `20261222T172846Z-5c1a0c8e`.
+Assayly 0.3.1, network allowed, Python 3.12.16 on Linux x86_64, run `20261222T173200Z-1efe8b04`.
 
 | Measure | Result |
 |---|---|
@@ -13,26 +13,26 @@ Assayly 0.3.1, network allowed, Python 3.12.16 on Linux x86_64, run `20261222T17
 | Proof tests verified fixed (`assayly verify`) | 16 of 16 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 26 |
-| Audit time | 9.46 s |
+| Audit time | 8.05 s |
 
 ## Per check
 
 | Check | Outcome | Tools | Planted | Found | False positives | Seconds |
 |---|---|---|---|---|---|---|
 | ai.agent-config | failed | - | 2 | 2 | 0 | 0.02 |
-| ai.automations | failed | - | 3 | 3 | 0 | 0.04 |
+| ai.automations | failed | - | 3 | 3 | 0 | 0.05 |
 | ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.0 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
-| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.06 |
+| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.07 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
 | app.ci-workflows | failed | - | 6 | 6 | 0 | 0.01 |
-| app.config-credentials | failed | - | 1 | 1 | 0 | 0.0 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.18 |
+| app.config-credentials | failed | - | 1 | 1 | 0 | 0.01 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.12 |
 | app.gitlab-ci | failed | - | 1 | 1 | 0 | 0.01 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.29 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 1.88 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.35 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 0.87 |
 | app.project-hygiene | failed | - | 4 | 4 | 0 | 0.01 |
-| app.semgrep | failed | semgrep 1.187.0 | 15 | 15 | 0 | 3.11 |
+| app.semgrep | failed | semgrep 1.187.0 | 15 | 15 | 0 | 2.81 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 
 ## Live-data findings, demo and fixed tree (packages not planted; one line per package and version, which may have several advisories)
