@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import string
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -204,7 +205,7 @@ def test_real_gitleaks_finds_the_secret_and_never_stores_it(
 
 @pytest.mark.tools
 @needs_tool("gitleaks")
-def test_real_gitleaks_generic_match_over_a_config_is_left_for_review(
+def test_real_gitleaks_match_on_a_dbt_option_name_is_not_reported(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
     # A model config: "key" inside one value, a comma, and the next setting's name read as a
@@ -225,10 +226,125 @@ def test_real_gitleaks_generic_match_over_a_config_is_left_for_review(
 
     report = run_checks(config, clock, runner, GitleaksCheck())
 
+    assert report.run.checks[0].outcome is CheckOutcome.PASSED
+    assert report.findings == []
+
+
+@pytest.mark.tools
+@needs_tool("gitleaks")
+def test_real_gitleaks_hit_on_an_option_name_stays_when_its_value_could_be_a_secret(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # gitleaks reads "unique_row_key=" as the secret and never looks at the value after it.
+    (config.target / "model.sql").write_text(
+        "{{ config(\n    strategy='merge_by_key',\n"
+        f"    unique_row_key='{secrets.token_hex(16)}'\n) }}}}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    report = run_checks(config, clock, LocalRunner(env=dict(os.environ)), GitleaksCheck())
+
     [finding] = report.findings
     assert finding.rule_id == "secret/generic-api-key"
     assert finding.status is FindingStatus.NEEDS_REVIEW
-    assert (finding.locations[0].start_line, finding.locations[0].end_line) == (3, 4)
+
+
+def test_dbt_options_are_located_in_linear_time_and_on_the_right_line() -> None:
+    from assayly.packs.app._dbt_config import harmless_option_ends
+
+    assert harmless_option_ends(b"\n\n{{ config(\n\n a='x', b='y',\n c='z') }}\n", 100) == {
+        (5, 3),
+        (5, 10),
+        (6, 3),
+    }
+    # One line with many options, and many short lines: both took minutes or gigabytes if each
+    # option or line were handled on its own.
+    options = b", ".join(b"a='x'" for _ in range(200_000))
+    start = time.perf_counter()
+    assert len(harmless_option_ends(b"{{ config(" + options + b") }}", 10_000_000)) == 200_000
+    assert harmless_option_ends(b"\n" * 9_000_000 + b"{{ config(a='x') }}", 100) == {
+        (9_000_001, 12)
+    }
+    assert time.perf_counter() - start < 20
+
+
+def _config_hit(
+    config: RunConfig, clock: Iterator[datetime], text: str, name: str, **leak: Any
+) -> list[Finding]:
+    """Findings for a generic hit that ends at the quote after ``name=`` in ``model.sql``."""
+    path = str(leak.pop("File", "model.sql"))
+    (config.target / path).write_bytes(text.encode())
+    before = text[: text.index(f"{name}=") + len(name) + 2].encode()
+    line = before.count(b"\n") + 1
+    column = len(before) - (before.rfind(b"\n") + 1) + (1 if line > 1 else 0)
+    hit = _leak(
+        RuleID="generic-api-key",
+        File=path,
+        StartLine=1,
+        EndLine=line,
+        StartColumn=1,
+        EndColumn=column,
+        Match="key', REDACTED'",
+    )
+    runner = _runner(stdout=json.dumps([{**hit, **leak}]))
+    return run_checks(config, clock, runner, GitleaksCheck()).findings
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{{ config(a='by_key', partition_expr='date_trunc(day, order_date)') }}",
+        "-- é\n{{ config(\n  a='by_key',\n  partition_expr='x'\n) }}",
+        "{{- config(a='é by_key', partition_expr='x', tags=['a', 'b']) -}}",
+        "{{ config(\r\n  a='by_key',\r\n  partition_expr='x'\r\n) }}",
+        "{{ config(b=1) }}\n{{ config(a='it\\'s a, key', partition_expr='f(a, \"b\")') }}",
+        "{{ config(a='by_key', partition_expr='customer_order_reference_id') }}",
+    ],
+)
+def test_the_name_of_a_dbt_option_is_not_a_secret(
+    config: RunConfig, clock: Iterator[datetime], text: str
+) -> None:
+    assert _config_hit(config, clock, text, "partition_expr") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "leak"),
+    [
+        # The option's name suggests a credential.
+        ("{{ config(a='by_key', service_token='x') }}", "service_token", {}),
+        ("{{ config(a='by_key', db_password='x') }}", "db_password", {}),
+        ("{{ config(a='by_key', license_key='x') }}", "license_key", {}),
+        ("{{ config(a='by_key', master_key='x') }}", "master_key", {}),
+        ("{{ config(a='by_key', client_key='x') }}", "client_key", {}),
+        ("{{ config(a='by_key', keyfile_json='x') }}", "keyfile_json", {}),
+        # The name itself looks like a token.
+        ("{{ config(a='by_key', Zx9Qm4Lp7Rt2Vb8Nc3Ws='') }}", "Zx9Qm4Lp7Rt2Vb8Nc3Ws", {}),
+        ("{{ config(a='by_key', qwertyuiopasdfghjklzxc='') }}", "qwertyuiopasdfghjklzxc", {}),
+        # The value could be one.
+        ("{{ config(a='by_key', row_key='ab12cd34ef56') }}", "row_key", {}),
+        ("{{ config(a='by_key', row_key='abcdefghijklmnopqrstuvwx') }}", "row_key", {}),
+        ("{{ config(a='by_key', row_key=['x', 'ab12cd34ef56']) }}", "row_key", {}),
+        ("{{ config(a='by_key', row_key='pa!ss@w0rd') }}", "row_key", {}),
+        # Not an option name: inside a string, another call, no call, or one that never closes.
+        ("{{ config(a=\"by_key, row_key='x'\") }}", "row_key", {}),
+        ("{{ config(a=f(b='by_key', row_key='x')) }}", "row_key", {}),
+        ("{{ other(a='by_key', row_key='x') }}", "row_key", {}),
+        ("select 1 where a='by_key', row_key='x'", "row_key", {}),
+        ("{{ config(a='by_key', row_key='x'", "row_key", {}),
+        # A line longer than a gitleaks chunk: its columns are not reliable.
+        ("{{ config(a='by_key', row_key='x') }}" + " " * 100_001, "row_key", {}),
+        # Another file type, a provider's rule, or a hit that ends elsewhere.
+        ("{{ config(a='by_key', row_key='x') }}", "row_key", {"File": "model.txt"}),
+        ("{{ config(a='by_key', row_key='x') }}", "row_key", {"RuleID": "github-pat"}),
+        ("{{ config(a='by_key', row_key='x') }}", "row_key", {"EndColumn": 36}),
+        ("{{ config(a='by_key', row_key='x') }}", "row_key", {"EndColumn": None}),
+    ],
+)
+def test_other_generic_hits_in_and_around_dbt_configs_are_still_reported(
+    config: RunConfig, clock: Iterator[datetime], text: str, name: str, leak: dict[str, Any]
+) -> None:
+    assert len(_config_hit(config, clock, text, name, **leak)) == 1
 
 
 @pytest.mark.tools
