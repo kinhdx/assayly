@@ -12,7 +12,7 @@ Assayly reviews two kinds of targets:
 Every finding carries reproducible evidence, and where possible a generated test that fails until the issue
 is fixed.
 
-> Status: alpha (0.3.0). Core, app and AI-system check packs, proof tests, reports, a benchmarked
+> Status: alpha (0.3.1). Core, app and AI-system check packs, proof tests, reports, a benchmarked
 > demo, and CI adoption (container image, GitHub Action, baselines). See [roadmap](#roadmap) and the [benchmark](docs/benchmark.md).
 
 ## Principles
@@ -41,7 +41,7 @@ is fixed.
 Python 3.11 or later, from a release tag of this repository:
 
 ```bash
-pip install "git+https://github.com/kinhdx/assayly@v0.3.0"
+pip install "git+https://github.com/kinhdx/assayly@v0.3.1"
 assayly --version
 assayly doctor          # shows which optional analysers are installed
 ```
@@ -53,7 +53,7 @@ report. `--target full` builds the image with those analysers; [docs/ci.md](docs
 the GitHub Action and GitLab CI.
 
 ```bash
-docker build -t assayly "https://github.com/kinhdx/assayly.git#v0.3.0"
+docker build -t assayly "https://github.com/kinhdx/assayly.git#v0.3.1"
 mkdir -p runs
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/my-app:/target:ro" -v "$PWD/runs:/out" \
   assayly run /target --out /out
