@@ -86,3 +86,8 @@ app.project-hygiene:
     - {match: no-test-suite, dimension: maintainability, effort: L}
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-1104, CWE-1357]}
+
+app.test-isolation:
+  rules:
+    - {match: test-files-unreadable, coverage_gap: true}
+    - {match: destructive-test-on-shared-settings, dimension: reliability, effort: S}

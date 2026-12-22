@@ -26,6 +26,7 @@ from typing import Any, ClassVar
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Classification, Finding, Location, Severity, ToolInfo
 from assayly.packs.app._tools import (
+    TEST_PATH,
     VENDORED_DIRS,
     ToolError,
     cwe,
@@ -41,12 +42,6 @@ from assayly.packs.app._tools import (
 OWASP_TOP_10 = "OWASP Top 10"
 _SNIPPET_CHARS = 200
 _EXCLUDED_DIRS = sorted(VENDORED_DIRS | {"vendor"})
-# Test code is not served to users, so a match there is reported for review, not as confirmed.
-_TEST_PATH = re.compile(
-    r"(^|/)(tests?|__tests__|spec|e2e|fixtures?)/|\.(test|spec)\.[cm]?[jt]sx?$"
-    r"|(^|/)test_[^/]*\.py$|_test\.py$"
-)
-
 _NAME_MARKER = "[assayly-name: "
 _RULE_TIMEOUT_SECONDS = 30
 # Semgrep error types for a file it could not parse (e.g. "Syntax error", "Lexical error",
@@ -153,11 +148,12 @@ class SemgrepCheck(Check):
         confirmed = rule.get("status") == "confirmed"
         text, bound = _split_name(extra.get("message"))
         message = f"{text or rule['id']} ({where.path})"
-        if confirmed and _TEST_PATH.search(where.path):
+        # Test code is not served to users, so a match there is for review.
+        if confirmed and TEST_PATH.search(where.path):
             confirmed = False
             message += " This is test code; confirm whether it ships."
         severity = str(rule.get("severity", "medium"))
-        if rule.get("test_severity") and _TEST_PATH.search(where.path):
+        if rule.get("test_severity") and TEST_PATH.search(where.path):
             severity = str(rule["test_severity"])
             message += " This is test code, where the text usually comes from the test itself."
         evidence = []

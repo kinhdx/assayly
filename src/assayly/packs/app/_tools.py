@@ -23,6 +23,12 @@ from assayly.packs.app._walk import is_reparse_point
 from assayly.packs.app._walk import iter_files as iter_files
 from assayly.runner import ProcessResult
 
+# Paths of test code.
+TEST_PATH = re.compile(
+    r"(^|/)(tests?|__tests__|spec|e2e|fixtures?)/|\.(test|spec)\.[cm]?[jt]sx?$"
+    r"|(^|/)(test_[^/]*|tests)\.py$|_test\.py$"
+)
+
 CWE_VERSION = "5.0"
 
 

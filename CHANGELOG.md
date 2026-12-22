@@ -6,6 +6,9 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `app.test-isolation`: Python tests that drop or empty database objects through connection
+  settings taken from the environment, with no sign of a local or test-only target (medium, for
+  review). See `docs/app-test-isolation.md`.
 - Release images get a signed build provenance and an SBOM (SPDX) in the registry; `docs/ci.md`
   shows how to verify them.
 
