@@ -75,6 +75,7 @@ def test_a_test_that_drops_tables_through_the_apps_connection(
         "conn.execute('CREATE SCHEMA IF NOT EXISTS sales; DROP SCHEMA sales')",
         # The WHERE is not the statement's own.
         "conn.execute(\"DELETE FROM orders RETURNING 'where'\")",
+        "conn.execute('DELETE FROM orders RETURNING $$where$$')",
         "conn.execute('DELETE FROM orders RETURNING (SELECT 1 FROM t WHERE a = 1)')",
         # Accounts belong to the server.
         "conn.execute('CREATE SCHEMA scratch; DROP ROLE \"scratch.admin\"')",
@@ -106,6 +107,7 @@ def test_destructive_statements(
         "cache.drop_all()",
         "conn.execute(\"SELECT '; DROP TABLE orders'\")",
         "conn.execute('SELECT 1 -- ; DROP TABLE orders')",
+        "conn.execute('SELECT $q$; DROP TABLE orders$q$')",
         "conn.execute('CREATE DATABASE scratch'); conn.execute('DROP DATABASE scratch')",
         "conn.execute('CREATE DATABASE scratch'); conn.execute('TRUNCATE `scratch`.`orders`')",
         "conn.execute(f'CREATE SCHEMA {name}'); conn.execute(f'DROP SCHEMA {name}')",
@@ -129,6 +131,7 @@ def test_statements_that_leave_shared_data_alone(
         "import os, psycopg\n"
         "conn = psycopg.connect(host='localhost', password=os.environ['DB_PASSWORD'])\n",
         "import sqlite3\nconn = sqlite3.connect(':memory:')\n",
+        "import os\nimport sqlite3 as db\nconn = db.connect(os.environ['DATABASE'])\n",
         "import os\nfrom sqlite3 import connect\nconn = connect(os.environ['DATABASE'])\n",
         # A throwaway server.
         "from testcontainers.postgres import PostgresContainer\n" + CONNECT,

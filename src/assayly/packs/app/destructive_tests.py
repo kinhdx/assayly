@@ -45,10 +45,13 @@ _SQL_ARGUMENTS = frozenset({"statement", "sql", "query", "operation"})
 _DROP_ALL = re.compile(r"(?i)(^|\.)(metadata|db)\.drop_all$")
 # Without IF NOT EXISTS, which keeps a database that was there before the test.
 _CREATE_DATABASE = re.compile(r"(?i)^\s*create\s+(?:database|schema)\s+(?!if\s)([^\s;(]+)")
-# Comments, quoted text and separators; one left open runs to the end.
+# Quoted text, PostgreSQL's $$...$$ included; one left open runs to the end.
+_QUOTED = (
+    r"""'[^']*(?:'|\Z) | "[^"]*(?:"|\Z) | `[^`]*(?:`|\Z) | \$(?P<tag>\w*)\$.*?(?:\$(?P=tag)\$|\Z)"""
+)
 _SQL_TOKEN = re.compile(
-    r"""(?sx) (?P<comment>--[^\n]*|/\*.*?(?:\*/|\Z)) | '[^']*(?:'|\Z) | "[^"]*(?:"|\Z)
-    | `[^`]*(?:`|\Z) | (?P<end>;) | [^;'"`/-]+ | ."""
+    rf"""(?sx) (?P<comment>--[^\n]*|/\*.*?(?:\*/|\Z)) | {_QUOTED}
+    | (?P<end>;) | [^;'"`$/-]+ | ."""
 )
 # Stands for an interpolated value in SQL text; a variable is shown by its name, `{name}`.
 _HOLE = "{}"
@@ -77,9 +80,7 @@ _THROWAWAY_MODULES = frozenset(
 # Drivers whose connections are files or memory, not servers.
 _LOCAL_DRIVERS = ("sqlite3", "aiosqlite", "duckdb")
 # WHERE outside quotes and parentheses; `_filtered` counts the latter.
-_WHERE = re.compile(
-    r"""(?isx) '[^']*(?:'|\Z) | "[^"]*(?:"|\Z) | `[^`]*(?:`|\Z) | [()] | \bwhere\b"""
-)
+_WHERE = re.compile(rf"(?isx) {_QUOTED} | [()] | \bwhere\b")
 
 
 @dataclass
@@ -87,6 +88,7 @@ class _Module:
     """What one parsed file does, as far as this check cares."""
 
     imports: set[str] = field(default_factory=set)
+    names: dict[str, str] = field(default_factory=dict)  # local name -> what was imported
     variables: set[str] = field(default_factory=set)  # environment variables that name a target
     reads_environment: bool = False
     connects: bool = False
@@ -306,11 +308,13 @@ def _parse(path: Path, rel: str) -> _Module | None:
 def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
     if isinstance(node, ast.Import):
         module.imports.update(alias.name for alias in node.names)
+        module.names.update({alias.asname: alias.name for alias in node.names if alias.asname})
     elif isinstance(node, ast.ImportFrom):
         base = package[: len(package) - node.level + 1] if node.level else []
         name = ".".join([*base, *([node.module] if node.module else [])])
         if name:
             module.imports.add(name)
+        module.names.update({a.asname or a.name: f"{name}.{a.name}" for a in node.names})
         # `from app import db`: db may be a module.
         module.imports.update(f"{name}.{a.name}".lstrip(".") for a in node.names if a.name != "*")
     elif isinstance(node, ast.Subscript) and _name(node.value).endswith("environ"):
@@ -418,10 +422,8 @@ def _filtered(rest: str) -> bool:
 
 
 def _on_local_driver(name: str, module: _Module) -> bool:
-    driver, _, function = name.rpartition(".")
-    return driver in _LOCAL_DRIVERS or (
-        not driver and any(f"{d}.{function}" in module.imports for d in _LOCAL_DRIVERS)
-    )
+    first, _, rest = name.partition(".")
+    return f"{module.names.get(first, first)}.{rest}".split(".")[0] in _LOCAL_DRIVERS
 
 
 def _bare(name: str) -> str:
