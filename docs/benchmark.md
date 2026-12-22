@@ -50,7 +50,7 @@ uv run python scripts/benchmark.py --out bench --network  # also app.osv and app
 
 ## Results
 
-From the CI `tools` job, [run 50661968235](https://github.com/kinhdx/assayly/actions/runs/50661968235) (Linux, Python 3.12, Semgrep 1.187.0, gitleaks
+From the CI `tools` job, [run 51123633183](https://github.com/kinhdx/assayly/actions/runs/51123633183) (Linux, Python 3.12, Semgrep 1.187.0, gitleaks
 8.30.1, osv-scanner 2.7.1). The full outputs are in [docs/demo](demo/).
 
 With network access (every check except `ai.promptfoo`):
@@ -66,24 +66,24 @@ With network access (every check except `ai.promptfoo`):
 | Proof tests verified fixed (`assayly verify`) | 16 of 16 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 26 |
-| Audit time | 11.21 s |
+| Audit time | 8.05 s |
 
 | Check | Outcome | Tools | Planted | Found | False positives | Seconds |
 |---|---|---|---|---|---|---|
-| ai.agent-config | failed | - | 2 | 2 | 0 | 0.03 |
-| ai.automations | failed | - | 3 | 3 | 0 | 0.07 |
-| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.01 |
+| ai.agent-config | failed | - | 2 | 2 | 0 | 0.02 |
+| ai.automations | failed | - | 3 | 3 | 0 | 0.05 |
+| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.0 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
-| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.1 |
+| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.07 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
-| app.ci-workflows | failed | - | 6 | 6 | 0 | 0.02 |
+| app.ci-workflows | failed | - | 6 | 6 | 0 | 0.01 |
 | app.config-credentials | failed | - | 1 | 1 | 0 | 0.01 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.18 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.12 |
 | app.gitlab-ci | failed | - | 1 | 1 | 0 | 0.01 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.47 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 1.16 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.35 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 0.87 |
 | app.project-hygiene | failed | - | 4 | 4 | 0 | 0.01 |
-| app.semgrep | failed | semgrep 1.187.0 | 15 | 15 | 0 | 4.06 |
+| app.semgrep | failed | semgrep 1.187.0 | 15 | 15 | 0 | 2.81 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 
 With local files and analysers only (`app.osv` and `app.deps-exist` do not run):
@@ -99,7 +99,7 @@ With local files and analysers only (`app.osv` and `app.deps-exist` do not run):
 | Proof tests verified fixed (`assayly verify`) | 10 of 10 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 0 |
-| Audit time | 7.06 s |
+| Audit time | 4.87 s |
 
 The live-data findings of the network run are vulnerable transitive dependencies that osv-scanner
 resolves for the fixed tree's requirements files (anyio, certifi, idna, starlette, tqdm): real
