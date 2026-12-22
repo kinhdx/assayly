@@ -2,12 +2,16 @@
 #   docker build .                -> slim: Assayly only; checks that need an analyser are skipped
 #   docker build --target full .  -> full: with gitleaks, osv-scanner and Semgrep at the versions
 #                                    pinned in ci/analyser-versions.sh (linux/amd64 only)
+# A stage of its own, so that Dependabot (which reads FROM lines) updates it.
+FROM ghcr.io/astral-sh/uv:0.5@sha256:7bff3c3776ec467fc1437960f2c469d8beb30f536a6465a3350c647ccd260ec2 AS uv
+
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
-COPY --from=ghcr.io/astral-sh/uv:0.5@sha256:7bff3c3776ec467fc1437960f2c469d8beb30f536a6465a3350c647ccd260ec2 /uv /usr/local/bin/uv
+COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
-RUN uv build --wheel --out-dir /dist
+COPY ci/hatchling/requirements.txt ./build-requirements.txt
+RUN uv build --wheel --out-dir /dist --build-constraint build-requirements.txt --require-hashes
 # The versions in uv.lock, with their hashes: an image built again gets the same dependencies.
 RUN uv export --frozen --no-dev --no-emit-project --output-file /dist/requirements.txt >/dev/null
 

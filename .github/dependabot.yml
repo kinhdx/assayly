@@ -23,6 +23,15 @@ updates:
     groups:
       images:
         patterns: ["*"]
+    ignore:
+      # Stay on Python 3.12, which the lockfiles in ci/ are made for: newer digests only.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: pip
+    directory: "/ci/hatchling"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
   - package-ecosystem: pip
     directory: "/ci/semgrep"
     schedule:

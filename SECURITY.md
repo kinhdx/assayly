@@ -27,9 +27,10 @@ Assayly is designed to process confidential code and configuration:
 
 ## How releases are built
 
-- Release images are built by GitHub Actions from the release tag. Actions and base images are
-  pinned by digest, Python dependencies are installed from lockfiles and checked by hash, and the
-  analysers' binaries by SHA-256.
+- Release images are built by GitHub Actions from the release tag. Actions are pinned to commits and
+  base images by digest; Python dependencies and the build backend are installed from lockfiles
+  and checked by hash, and downloaded binaries by SHA-256. What a pinned action downloads itself is
+  outside these pins.
 - From 0.4.0 on, each release image has a signed build provenance and an SBOM (SPDX):
   [how to verify them](docs/ci.md#verify-a-release-image).
 - Assayly's own code is scanned by CodeQL, and the repository by OpenSSF Scorecard.

@@ -151,9 +151,11 @@ identity (Sigstore, no long-lived key) and checked with the [GitHub CLI](https:/
 version=0.4.0
 image="oci://ghcr.io/kinhdx/assayly:$version-full"
 gh attestation verify "$image" --repo kinhdx/assayly \
-  --signer-workflow kinhdx/assayly/.github/workflows/release.yml
+  --signer-workflow kinhdx/assayly/.github/workflows/release.yml \
+  --source-ref "refs/tags/v$version"
 gh attestation verify "$image" --repo kinhdx/assayly \
   --signer-workflow kinhdx/assayly/.github/workflows/release.yml \
+  --source-ref "refs/tags/v$version" \
   --predicate-type https://spdx.dev/Document/v2.3 \
   --format json --jq '.[0].verificationResult.statement.predicate' > sbom.spdx.json
 ```
@@ -164,4 +166,5 @@ A tag can be moved; to keep the image you verified, use it by digest (`...@sha25
 
 Change the version and checksum in `ci/analyser-versions.sh`. For Semgrep, also change
 `ci/semgrep/requirements.in` and lock it again with the command at the top of
-`ci/semgrep/requirements.txt`; `tests/test_supply_chain.py` checks that they agree.
+`ci/semgrep/requirements.txt`; `tests/test_supply_chain.py` checks that they agree. The build
+backend is locked the same way in `ci/hatchling/`.
