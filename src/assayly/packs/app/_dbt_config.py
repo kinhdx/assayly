@@ -49,7 +49,10 @@ def harmless_option_ends(source: bytes, max_line_bytes: int) -> set[tuple[int, i
                 line_end = _line_end(text, equals)
             if line_end - line_start > max_line_bytes:
                 continue
-            if not _CREDENTIAL_NAME.search(name) and not _may_hold_secret(value):
+            # The name is what gitleaks matched, so it is held to the same test as the value.
+            if not (
+                _CREDENTIAL_NAME.search(name) or _may_hold_secret(name) or _may_hold_secret(value)
+            ):
                 ends.add((line, equals - line_start + 1))
         position = end
     return ends
@@ -84,12 +87,12 @@ def _options(text: str, start: int) -> tuple[list[tuple[str, int, str]], int | N
     return options, None
 
 
-def _may_hold_secret(value: str) -> bool:
+def _may_hold_secret(text: str) -> bool:
     """True when a word of eight characters or more has a digit, or is very long and in one piece.
 
     Column names and SQL expressions are made of short words, or of words joined by underscores.
     """
     return any(
         re.search(r"\d", word) or max(map(len, word.split("_"))) >= _LONG_WORD
-        for word in _WORD.findall(value)
+        for word in _WORD.findall(text)
     )

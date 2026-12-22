@@ -318,6 +318,9 @@ def test_the_name_of_a_dbt_option_is_not_a_secret(
         ("{{ config(a='by_key', master_key='x') }}", "master_key", {}),
         ("{{ config(a='by_key', client_key='x') }}", "client_key", {}),
         ("{{ config(a='by_key', keyfile_json='x') }}", "keyfile_json", {}),
+        # The name itself looks like a token.
+        ("{{ config(a='by_key', Zx9Qm4Lp7Rt2Vb8Nc3Ws='') }}", "Zx9Qm4Lp7Rt2Vb8Nc3Ws", {}),
+        ("{{ config(a='by_key', qwertyuiopasdfghjklzxc='') }}", "qwertyuiopasdfghjklzxc", {}),
         # The value could be one.
         ("{{ config(a='by_key', row_key='ab12cd34ef56') }}", "row_key", {}),
         ("{{ config(a='by_key', row_key='abcdefghijklmnopqrstuvwx') }}", "row_key", {}),
