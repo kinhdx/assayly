@@ -185,7 +185,7 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
     destroys = [
         (line, action)
         for line, action, name in module.destroys
-        if not (_THROWAWAY.search(name) or name in created or name.split(".")[0] in created)
+        if not (_THROWAWAY.search(name) or _own(action, name, created))
     ]
     if not destroys:
         return None
@@ -193,7 +193,7 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
     if (
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
         or _test_settings(unit)
-        or {name.split(".")[0] for name in imports} & _THROWAWAY_MODULES
+        or _throwaway(imports)
     ):
         return None
     source = _environment_source(project, unit, imports)
@@ -220,6 +220,17 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
     )
 
 
+def _own(action: str, name: str, created: set[str]) -> bool:
+    """Whether a statement stays in a database the file creates: drops it, or names it."""
+    if action in {"DROP DATABASE", "DROP SCHEMA"}:
+        return name in created
+    return "." in name and name.split(".")[0] in created
+
+
+def _throwaway(imports: set[str]) -> bool:
+    return bool({name.split(".")[0] for name in imports} & _THROWAWAY_MODULES)
+
+
 def _test_settings(parts: list[_Module]) -> bool:
     """Whether the target comes from a variable for tests, with no ordinary one to fall back on."""
     return any(part.test_target for part in parts) and not any(part.variables for part in parts)
@@ -235,14 +246,15 @@ def _environment_source(project: _Project, unit: list[_Module], imports: set[str
             replaced.update(modules)
         elif owner and not modules and _CONNECT.match(attribute):
             return None  # the driver's own connect(), whoever calls it
-    for part in unit:
-        if part.variables and part.connects:
-            return f"environment variables ({', '.join(sorted(part.variables))})"
+    # A conftest.py often reads the variable in a fixture and the test connects with it.
+    variables = set().union(*(part.variables for part in unit))
+    if variables and any(part.connects for part in unit):
+        return f"environment variables ({', '.join(sorted(variables))})"
     for rel in project.first_party(imports):
         module = project.module(rel)
         if rel in replaced or module is None or not module.connects or TEST_PATH.search(rel):
             continue
-        if module.guarded or module.literal_target:
+        if module.guarded or module.literal_target or _throwaway(module.imports):
             continue
         used = [module, *filter(None, map(project.module, project.first_party(module.imports)))]
         if any(part.reads_environment for part in used) and not _test_settings(used):

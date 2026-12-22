@@ -73,6 +73,8 @@ def test_a_test_that_drops_tables_through_the_apps_connection(
         "conn.execute('/* a; b */ DROP TABLE orders')",
         # The schema may have been there before.
         "conn.execute('CREATE SCHEMA IF NOT EXISTS sales; DROP SCHEMA sales')",
+        # A schema is not the table of the same name.
+        "conn.execute('CREATE SCHEMA orders'); conn.execute('DROP TABLE orders')",
         # One of the tables is not a temporary one.
         "conn.execute('TRUNCATE TABLE tmp_orders, orders')",
         # A name built at run time says nothing about another one.
@@ -192,6 +194,23 @@ def test_a_variable_for_tests_in_an_imported_module(
     report = _run(config, clock, {"shop/db.py": module, "tests/test_a.py": test})
 
     assert bool(_reported(report)) is reported
+
+
+def test_a_url_fixture_in_conftest(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "tests/conftest.py": "import os\ndef url():\n    return os.environ['DATABASE_URL']\n",
+        "tests/test_a.py": "import psycopg\ndef test_x(url):\n"
+        "    psycopg.connect(url).execute('TRUNCATE orders')\n",
+    }
+
+    assert _reported(_run(config, clock, files)) == ["tests/test_a.py"]
+
+
+def test_an_imported_module_on_sqlite(config: RunConfig, clock: Iterator[datetime]) -> None:
+    module = "import os, sqlite3\ndef connect():\n    return sqlite3.connect(os.environ['DB'])\n"
+    test = "from shop import db\nconn = db.connect()\n" + DROP
+
+    assert _run(config, clock, {"shop/db.py": module, "tests/test_a.py": test}).findings == []
 
 
 def test_only_the_target_of_a_connection_makes_it_local(

@@ -29,8 +29,8 @@ For the whole file:
 - a variable of its own for tests, such as `TEST_DATABASE_URL`, with no fallback to an ordinary one;
 - a host or URL written in the test, as a named argument (`host=`, `url=`, `dsn=`, ...) or as a URL or
   connection string in the first one;
-- an import of `sqlite3`, `duckdb`, `testcontainers`, `pytest_postgresql`, `pytest_mysql` or
-  `pytest_docker`;
+- an import, in the test or in the module that connects, of `sqlite3`, `duckdb`,
+  `testcontainers`, `pytest_postgresql`, `pytest_mysql` or `pytest_docker`;
 - a comparison with a local host, or with `test` or a `_test` ending;
 - the test sets the variable (`monkeypatch.setenv`, `os.environ[...] = ...`) or patches the
   connection.
