@@ -5,6 +5,14 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `app.gitleaks`: a hit of the generic rule on the name of an option in a dbt `{{ config(...) }}`
+  call (`strategy='merge_by_key', partition_by_expr=...`: the rule reads the next option's name as
+  the secret) is no longer reported, unless that option's name suggests a credential or its value
+  could be one.
+- `app.semgrep` rule `sql-built-from-strings`: findings in test code have severity low, not high.
+  Severity is part of a finding's fingerprint, so a baseline made earlier shows them as new once.
+
 ## [0.3.1] - 2026-12-23
 
 ### Fixed

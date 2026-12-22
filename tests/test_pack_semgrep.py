@@ -130,6 +130,22 @@ def test_confirmed_matches_in_test_code_need_review(
 
 
 @pytest.mark.parametrize(
+    ("path", "severity"), [("tests/server.test.js", Severity.LOW), ("src/server.js", Severity.HIGH)]
+)
+def test_a_rule_can_lower_its_severity_in_test_code(
+    config: RunConfig, clock: Iterator[datetime], path: str, severity: Severity
+) -> None:
+    _write_code(config.target, path)
+    match = _match(path, status="needs_review", severity="high", test_severity="low")
+
+    [finding] = run_checks(config, clock, _runner(_report(match)), SemgrepCheck()).findings
+
+    assert finding.severity is severity
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+    assert ("test code" in finding.message) is (severity is Severity.LOW)
+
+
+@pytest.mark.parametrize(
     ("code", "reported"),
     [
         (b"app.post('/login', h);\n", True),
