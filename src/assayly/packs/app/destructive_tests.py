@@ -361,7 +361,8 @@ def _call(node: ast.Call, module: _Module) -> None:
                 if _HOLE not in database and "%" not in database:  # a name that can be matched
                     module.created.add(database)
             module.destroys += [(node.lineno, *found) for found in _destructive(statement)]
-    if _CONNECT.match(method) and not _on_local_driver(name, module):
+    called = _imported(name, module)
+    if _CONNECT.match(called.rsplit(".", 1)[-1]) and called.split(".")[0] not in _LOCAL_DRIVERS:
         module.connects = True
         # A host given by name is a target whatever it says; a first argument may be anything.
         named = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]
@@ -421,9 +422,10 @@ def _filtered(rest: str) -> bool:
     return False
 
 
-def _on_local_driver(name: str, module: _Module) -> bool:
-    first, _, rest = name.partition(".")
-    return f"{module.names.get(first, first)}.{rest}".split(".")[0] in _LOCAL_DRIVERS
+def _imported(name: str, module: _Module) -> str:
+    """A dotted name with its first part as imported: `pg.connect` is `psycopg.connect`."""
+    first, dot, rest = name.partition(".")
+    return module.names.get(first, first) + dot + rest
 
 
 def _bare(name: str) -> str:

@@ -132,6 +132,7 @@ def test_statements_that_leave_shared_data_alone(
         "conn = psycopg.connect(host='localhost', password=os.environ['DB_PASSWORD'])\n",
         "import sqlite3\nconn = sqlite3.connect(':memory:')\n",
         "import os\nimport sqlite3 as db\nconn = db.connect(os.environ['DATABASE'])\n",
+        "import os\nfrom sqlite3 import connect as lite\nconn = lite(os.environ['DATABASE'])\n",
         "import os\nfrom sqlite3 import connect\nconn = connect(os.environ['DATABASE'])\n",
         # A throwaway server.
         "from testcontainers.postgres import PostgresContainer\n" + CONNECT,
@@ -227,6 +228,7 @@ def test_an_imported_module_on_sqlite(config: RunConfig, clock: Iterator[datetim
     "setup",
     [
         "import os, psycopg\nconn = psycopg.connect(host=os.environ['PGHOST'])\n",
+        "import os\nfrom psycopg import connect as pg\nconn = pg(os.environ['DATABASE_URL'])\n",
         # SQLite is used too, for something else.
         "import sqlite3\ncache = sqlite3.connect(':memory:')\n" + CONNECT,
     ],
