@@ -20,7 +20,7 @@ from assayly.packs.app.semgrep import SemgrepCheck, without_comments
 from assayly.runner import LocalRunner, ProcessResult
 from conftest import FakeRunner, needs_tool, run_checks, tool_path
 
-SEMGREP = {"semgrep": "1.187.0"}
+SEMGREP = {"semgrep": "1.190.0"}
 RULE_TESTS = Path(__file__).parent / "semgrep"
 # Rules limited by paths.include cannot match a tests/semgrep fixture; they are covered below.
 PATH_LIMITED_RULES = {
