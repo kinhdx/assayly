@@ -5,15 +5,12 @@ name: Release images
 #   ghcr.io/<owner>/assayly:<version>-full   with the analysers in ci/analyser-versions.sh, also :full
 # Each image gets a signed build provenance and an SBOM (SPDX), stored next to it in the registry;
 # docs/ci.md shows how to verify them.
-# A run by hand publishes an existing tag (for tags pushed before this workflow existed).
+# A run by hand must be started on the tag itself (`gh workflow run release.yml --ref v0.4.0`): the
+# signed provenance names the ref and commit the run started from, so they must be the ones built.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to publish (for example v0.2.0)
-        required: true
 
 permissions:
   contents: read
@@ -28,14 +25,14 @@ jobs:
       id-token: write # signs the attestations (Sigstore, keyless)
       attestations: write
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          ref: ${{ env.TAG }}
       - name: Build and check the images
         run: |
+          test "$GITHUB_REF_TYPE" = tag || { echo "not started on a tag: $GITHUB_REF" >&2; exit 1; }
           case "$TAG" in v[0-9]*) ;; *) echo "not a release tag: $TAG" >&2; exit 1 ;; esac
           version="${TAG#v}"
           image="ghcr.io/${GITHUB_REPOSITORY,,}"

@@ -148,10 +148,12 @@ tag and commit built it) and an SBOM in SPDX format. Both are signed with the re
 identity (Sigstore, no long-lived key) and checked with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-image=oci://ghcr.io/kinhdx/assayly:<version>-full
+version=0.4.0
+image="oci://ghcr.io/kinhdx/assayly:$version-full"
 gh attestation verify "$image" --repo kinhdx/assayly \
   --signer-workflow kinhdx/assayly/.github/workflows/release.yml
 gh attestation verify "$image" --repo kinhdx/assayly \
+  --signer-workflow kinhdx/assayly/.github/workflows/release.yml \
   --predicate-type https://spdx.dev/Document/v2.3 \
   --format json --jq '.[0].verificationResult.statement.predicate' > sbom.spdx.json
 ```
