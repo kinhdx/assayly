@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import yaml
 from pydantic import ValidationError
@@ -50,6 +50,7 @@ _ESCAPED = "$$"  # a literal dollar sign in a GitLab variable value
 _NULL = {"", "~", "null", "Null", "NULL"}
 _SHOWN = 200  # longest value quoted in a message
 _LISTED = 10  # names listed in a message
+_MAX_VISITS = 10_000  # steps through repeated includes when working out the merge order
 
 
 @cache
@@ -112,19 +113,29 @@ class _Pipeline:
 
     def merge_order(self) -> list[_File]:
         """Files in GitLab's merge order: a file's includes first (in order, nested ones before
-        the file that includes them), then the file itself, so a later file overrides."""
+        the file that includes them), then the file itself, so a later file overrides. A file
+        included more than once takes its last place; an include back into a file that is being
+        read is skipped, and so are includes past ``_MAX_VISITS`` steps."""
         by_rel = {file.rel: file for file in self.files}
-        order: list[_File] = []
-        stack: list[tuple[str, bool]] = [(self.rel, False)]
+        visits: list[str] = []
+        stack: list[tuple[str, bool, frozenset[str]]] = [(self.rel, False, frozenset())]
+        steps = 0
         while stack:
-            rel, expanded = stack.pop()
+            rel, expanded, above = stack.pop()
             if expanded:
-                if rel in by_rel:
-                    order.append(by_rel[rel])
+                visits.append(rel)
                 continue
-            stack.append((rel, True))
-            stack.extend((child, False) for child in reversed(self.children.get(rel, [])))
-        return order
+            stack.append((rel, True, above))
+            steps += 1
+            if steps > _MAX_VISITS:
+                continue
+            inside = above | {rel}
+            children = self.children.get(rel, [])
+            stack.extend((c, False, inside) for c in reversed(children) if c not in inside)
+        last = {rel: index for index, rel in enumerate(visits)}
+        return [
+            by_rel[rel] for index, rel in enumerate(visits) if last[rel] == index and rel in by_rel
+        ]
 
 
 class GitlabCiCheck(Check):
@@ -147,30 +158,36 @@ class GitlabCiCheck(Check):
         skip = set(rules["skip_dirs"])
         done: set[str] = set()  # files already reported (a sub-project may include a shared one)
         timed: set[str] = set()
+        # Every pipeline is read first: a file shared by several pipelines runs the images of each.
+        pipelines: list[tuple[_Pipeline, list[Finding]]] = []
+        images = _Images()
         for path in iter_files(ctx.target):
             rel = path.relative_to(ctx.target).as_posix()
             if not is_pipeline(rel, rules["files"]) or skip & set(rel.split("/")[:-1]):
                 continue
             pipeline = _Pipeline(rel)
-            for file_rel, node, parent in _read_pipeline(ctx, rules, path, rel):
-                if parent is not None:
-                    pipeline.children.setdefault(parent, []).append(file_rel)
+            unreadable: list[Finding] = []
+            for file_rel, node in _read_pipeline(ctx, rules, path, rel, pipeline.children):
                 if isinstance(node, Finding):
                     if file_rel not in done:
-                        findings.append(node)
+                        unreadable.append(node)
                     done.add(file_rel)
                     continue
                 pipeline.files.append(_File(file_rel, node))
             pipeline.remote = any(
                 kind != "local" for f in pipeline.files for kind, _, _ in _includes(f.root)
             )
-            known = _known_variables(pipeline)
+            _collect_images(rules, pipeline, _known_variables(pipeline), images)
+            pipelines.append((pipeline, unreadable))
+        for pipeline, unreadable in pipelines:
+            findings.extend(unreadable)
             for file in pipeline.files:
                 if file.rel in done:
                     continue
                 done.add(file.rel)
                 findings.extend(_include_findings(ctx, rules, file))
-                findings.extend(_image_findings(ctx, rules, file, known))
+                if file.rel in images.found:
+                    findings.append(_image_finding(ctx, file.rel, images.found[file.rel]))
                 findings.extend(_credential_findings(ctx, rules, file))
             findings.extend(_timeout_findings(ctx, rules, pipeline, timed))
         return findings
@@ -189,24 +206,29 @@ def _read(ctx: CheckContext, path: Path, rel: str) -> yaml.MappingNode | Finding
 
 
 def _read_pipeline(
-    ctx: CheckContext, rules: dict[str, Any], path: Path, rel: str
-) -> Iterator[tuple[str, yaml.MappingNode | Finding, str | None]]:
+    ctx: CheckContext,
+    rules: dict[str, Any],
+    path: Path,
+    rel: str,
+    children: dict[str, list[str]],
+) -> Iterator[tuple[str, yaml.MappingNode | Finding]]:
     """The pipeline file, then the files it includes with ``include: local`` (also through other
-    local files), each once, with the file that included it. Local paths start at the pipeline's
-    project folder."""
+    local files), each read once. ``children`` gets every local include of each file in order,
+    repeated ones too: they decide the merge order. Local paths start at the pipeline's project
+    folder."""
     try:
         Location(path=rel)
     except ValidationError:  # a name the report cannot hold
         return
     target = ctx.target.resolve()
     base = path.parent
-    queue: list[tuple[Path, str, str | None]] = [(path, rel, None)]
+    queue: list[tuple[Path, str]] = [(path, rel)]
     seen = {rel}
     budget = rules["max_local_files"]
     while queue:
-        current, current_rel, parent = queue.pop(0)
+        current, current_rel = queue.pop(0)
         node = _read(ctx, current, current_rel)
-        yield current_rel, node, parent
+        yield current_rel, node
         if isinstance(node, Finding):
             continue
         for kind, _, entry in _includes(node):
@@ -219,10 +241,12 @@ def _read_pipeline(
                     Location(path=found_rel)
                 except (OSError, ValueError, ValidationError):  # outside the target, or a bad name
                     continue
-                if found_rel in seen or len(seen) > budget:
-                    continue
-                seen.add(found_rel)
-                queue.append((found, found_rel, current_rel))
+                if found_rel not in seen:
+                    if len(seen) > budget:
+                        continue
+                    seen.add(found_rel)
+                    queue.append((found, found_rel))
+                children.setdefault(current_rel, []).append(found_rel)
 
 
 def _local(base: Path, pattern: str) -> list[Path]:
@@ -401,30 +425,50 @@ def _variables(node: yaml.Node | None) -> dict[str, tuple[yaml.Node, str | None,
 
 
 def _known_variables(pipeline: _Pipeline) -> dict[str, str]:
-    """Top-level variables with a literal value, from every file of the pipeline, merged as GitLab
-    merges the files (the pipeline file's own value wins over an included one)."""
+    """Top-level variables, from every file of the pipeline, merged as GitLab merges the files
+    (the pipeline file's own value wins over an included one); see ``_values``."""
     known: dict[str, str] = {}
     for file in pipeline.merge_order():
-        for name, (_, text, _) in _variables(value(file.root, "variables")).items():
-            if text is not None:
-                known[name] = text
+        known.update(_values(value(file.root, "variables")))
     return known
 
 
+def _values(node: yaml.Node | None) -> dict[str, str]:
+    """name -> value of a `variables` mapping, for resolving images. A value that is not a literal
+    (`!reference [...]`) is not known here: it stays ``${NAME}``, so it hides a value it
+    overrides and an image built from it is named as set elsewhere."""
+    return {
+        name: text if text is not None else f"${{{name}}}"
+        for name, (_, text, _) in _variables(node).items()
+    }
+
+
 _IMAGE_KEYS = ("image", "services")
+# Where a job's image is read: an image's mapping is merged key by key, `services` is a list.
+_IMAGE_PATHS = (("image", ("image", "name")), ("services", ("services",)))
+
+
+def _image_nodes(owner: yaml.Node | None, keys: Sequence[str] = _IMAGE_KEYS) -> list[yaml.Node]:
+    """The `image` and `services` entries of a mapping (a job, a template, `default`)."""
+    nodes: list[yaml.Node] = []
+    for key in keys:
+        nodes.extend(_key_images(key, value(owner, key)))
+    return nodes
+
+
+def _key_images(key: str, node: yaml.Node | None) -> list[yaml.Node]:
+    """The image entries of an `image` value (one) or a `services` value (a list)."""
+    if node is None or _unset(node):
+        return []
+    if key == "image":
+        return [node]
+    return list(node.value) if isinstance(node, yaml.SequenceNode) else []
 
 
 def _image_refs(
-    owner: yaml.Node, variables: dict[str, str], keys: Sequence[str] = _IMAGE_KEYS
+    nodes: Sequence[yaml.Node], variables: dict[str, str]
 ) -> Iterator[tuple[yaml.Node, str, bool]]:
     """(node, image as written or resolved, whether a variable could not be resolved)."""
-    nodes: list[yaml.Node] = []
-    image = value(owner, "image") if "image" in keys else None
-    if image is not None:
-        nodes.append(image)
-    services = value(owner, "services") if "services" in keys else None
-    if isinstance(services, yaml.SequenceNode):
-        nodes.extend(services.value)
     for node in nodes:
         name = node if isinstance(node, yaml.ScalarNode) else value(node, "name")
         text = (scalar(name) or "").strip()
@@ -434,37 +478,204 @@ def _image_refs(
         yield name, resolved.strip(), "$" in resolved
 
 
-def _image_findings(
-    ctx: CheckContext, rules: dict[str, Any], file: _File, known: dict[str, str]
-) -> list[Finding]:
-    owners: list[tuple[yaml.Node, dict[str, str], Sequence[str]]] = [
-        (file.root, known, _IMAGE_KEYS)
+# A job defined in several files: (file, definition) in merge order.
+_Definitions = dict[str, list[tuple[str, yaml.Node]]]
+
+
+def _definitions(pipeline: _Pipeline, rules: dict[str, Any]) -> _Definitions:
+    """Jobs and templates of the pipeline, each with its definitions in merge order (a later one
+    overrides the keys it sets)."""
+    out: _Definitions = {}
+    for file in pipeline.merge_order():
+        for name, val in _jobs_and_templates(file.root, rules):
+            out.setdefault(name, []).append((file.rel, val))
+    return out
+
+
+def _parents(definitions: Sequence[tuple[str, yaml.Node]]) -> list[str]:
+    """The names a job extends, in order."""
+    node = _effective([d for _, d in definitions], "extends")
+    listed = node.value if isinstance(node, yaml.SequenceNode) else [node]
+    return [name for name in (scalar(item) for item in listed) if name]
+
+
+# What a job's key resolves to: (file, value; None when set to null), or None when no definition
+# in its `extends` chain sets it.
+_Resolved = tuple[str, yaml.Node | None] | None
+
+
+_Path = tuple[str, ...]
+
+
+def _job_key(
+    name: str,
+    path: _Path,
+    definitions: _Definitions,
+    memo: dict[tuple[str, _Path], _Resolved],
+    depth: int,
+) -> _Resolved:
+    """A key of a job as GitLab merges it, at a path into nested mappings (``("image", "name")``,
+    ``("inherit", "variables")``), since GitLab merges mappings key by key: its own last
+    definition that sets it, else the last parent in `extends` that has it. Each (job, path) is
+    resolved once; a loop or a chain longer than GitLab allows gives None."""
+    if (name, path) in memo:
+        return memo[(name, path)]
+    if name not in definitions or depth > MAX_EXTENDS:
+        return None
+    memo[(name, path)] = None  # in progress: a loop back to it finds nothing
+    found: _Resolved = None
+    for rel, definition in reversed(definitions[name]):
+        here = _at(definition, path)
+        if here is not None:
+            found = (rel, here[0])
+            break
+    if found is None:
+        for parent in reversed(_parents(definitions[name])):
+            found = _job_key(parent, path, definitions, memo, depth + 1)
+            if found is not None:
+                break
+    memo[(name, path)] = found
+    return found
+
+
+def _at(node: yaml.Node | None, path: _Path) -> tuple[yaml.Node | None] | None:
+    """What a definition sets at the path: (the value,), (None,) when it sets it to null, or None
+    when it does not set it. A scalar on the way sets the whole value (`image: node:18` is the
+    image's name)."""
+    for part in path:
+        node = value(node, part)
+        if node is None:
+            return None
+        if _unset(node):
+            return (None,)
+        if not isinstance(node, yaml.MappingNode):
+            return (node,)
+    return (node,)
+
+
+# How a job's `variables` end up: not set, set to null, or a mapping.
+_VarState = Literal["absent", "null", "mapping"]
+
+
+def _job_variables(
+    name: str,
+    definitions: _Definitions,
+    memo: dict[str, tuple[dict[str, str], _VarState]],
+    depth: int,
+) -> tuple[dict[str, str], _VarState]:
+    """The job's own variables (see ``_values``), merged as GitLab merges mappings: through
+    `extends` (a later parent wins, the job's own definitions win over its parents) and across
+    files, where `variables: null` drops what came before it and a later mapping starts again
+    from there."""
+    if name in memo:
+        return memo[name]
+    if name not in definitions or depth > MAX_EXTENDS:
+        return {}, "absent"
+    memo[name] = ({}, "absent")  # in progress
+    out: dict[str, str] = {}
+    state: _VarState = "absent"
+    steps = [
+        _job_variables(parent, definitions, memo, depth + 1)
+        for parent in _parents(definitions[name])
     ]
-    default = value(file.root, "default")
-    if default is not None:
-        owners.append((default, known, _IMAGE_KEYS))
-    for name, job in _jobs_and_templates(file.root, rules):
-        if value(job, "trigger") is not None:
-            continue  # a trigger job runs no image
-        own = {
-            k: v for k, (_, v, _) in _variables(value(job, "variables")).items() if v is not None
-        }
-        variables = {**known, **own}  # a job's variable wins over the pipeline's
-        owners.append((job, variables, _IMAGE_KEYS))
-        inherited = [key for key in _IMAGE_KEYS if value(job, key) is None and _inherits(job, key)]
-        if default is not None and inherited and not name.startswith("."):
-            owners.append((default, variables, inherited))  # the default image, as this job runs it
-    seen: set[tuple[int, str]] = set()
-    shown: dict[str, tuple[yaml.Node, bool]] = {}
-    for owner, variables, keys in owners:
-        for node, image, unresolved in _image_refs(owner, variables, keys):
-            if (id(node), image) in seen:
-                continue
-            seen.add((id(node), image))
+    for _, definition in definitions[name]:
+        given = value(definition, "variables")
+        if given is not None:
+            steps.append((_values(given), "null" if _unset(given) else "mapping"))
+    for found, step in steps:
+        if step == "null":
+            out, state = {}, "null"
+        elif step == "mapping":
+            out.update(found)
+            state = "mapping"
+    memo[name] = (out, state)
+    return out, state
+
+
+def _extended(name: str, definitions: _Definitions, reached: set[str], depth: int) -> None:
+    """Add the names a job extends, directly or not, to ``reached``."""
+    if depth > MAX_EXTENDS or name not in definitions:
+        return
+    for parent in _parents(definitions[name]):
+        if parent not in reached:
+            reached.add(parent)
+            _extended(parent, definitions, reached, depth + 1)
+
+
+@dataclass
+class _Images:
+    """Images not pinned by digest, gathered over every pipeline: file -> image -> (its first node
+    in that file, whether a variable could not be resolved)."""
+
+    found: dict[str, dict[str, tuple[yaml.Node, bool]]] = field(default_factory=dict)
+
+    def add(self, rel: str, nodes: Sequence[yaml.Node], variables: dict[str, str]) -> None:
+        for node, image, unresolved in _image_refs(nodes, variables):
             if unresolved or not _DIGEST.search(image):
-                shown.setdefault(image, (node, unresolved))
-    if not shown:
-        return []
+                shown = self.found.setdefault(rel, {})
+                if image not in shown or line(node) < line(shown[image][0]):
+                    shown[image] = (node, unresolved)
+
+
+def _collect_images(
+    rules: dict[str, Any], pipeline: _Pipeline, known: dict[str, str], images: _Images
+) -> None:
+    """Images the pipeline runs, by the file that writes them. Each job that runs is resolved as
+    GitLab merges it: its definitions in every file, the templates it extends, and `default`
+    unless it does not inherit it, with the variables it sees (its own, those of the templates it
+    extends, and the pipeline's it inherits). Templates no job extends, and `default` images no
+    job takes, are read as written, with the pipeline's variables."""
+    definitions = _definitions(pipeline, rules)
+    keys_memo: dict[tuple[str, _Path], _Resolved] = {}
+    vars_memo: dict[str, tuple[dict[str, str], _VarState]] = {}
+    add = images.add
+    default: dict[str, _Resolved] = {}  # key -> the `default` value that wins, merged key by key
+    for key, path in _IMAGE_PATHS:
+        for file in reversed(pipeline.merge_order()):
+            here = _at(value(file.root, "default"), path)
+            if here is not None:
+                default[key] = (file.rel, here[0])
+                break
+    reached: set[str] = set()  # templates and jobs some running job extends
+    taken: set[str] = set()  # `default` keys some running job takes
+    plain = _plain(definitions)
+    for name in definitions:
+        if name.startswith("."):
+            continue  # a template: read through the jobs that extend it
+        _extended(name, definitions, reached, 0)
+        inherit_default = _job_key(name, ("inherit", "default"), definitions, keys_memo, 0)
+        inherit_variables = _job_key(name, ("inherit", "variables"), definitions, keys_memo, 0)
+        trigger = _triggers(name, plain, set(), 0)  # it runs no image, but uses what it extends
+        variables = {
+            **_inherited_variables(known, inherit_variables[1] if inherit_variables else None),
+            **_job_variables(name, definitions, vars_memo, 0)[0],
+        }
+        for key, path in _IMAGE_PATHS:
+            resolved = _job_key(name, path, definitions, keys_memo, 0)
+            setting = inherit_default[1] if inherit_default else None
+            if resolved is None and default.get(key) and _inherit_allows(setting, key):
+                resolved = default[key]
+                if not trigger:  # jobs from includes not read may still run it
+                    taken.add(key)
+            if resolved is not None and resolved[1] is not None and not trigger:
+                add(resolved[0], _key_images(key, resolved[1]), variables)
+    for file in pipeline.files:
+        add(file.rel, _image_nodes(file.root), known)  # the old top-level `image` and `services`
+        keys = [key for key in _IMAGE_KEYS if key not in taken]
+        add(file.rel, _image_nodes(value(file.root, "default"), keys), known)
+        for name, template in _jobs_and_templates(file.root, rules):
+            if name.startswith(".") and name not in reached:
+                own = _values(value(template, "variables"))
+                add(file.rel, _image_nodes(template), {**known, **own})
+
+
+def _plain(definitions: _Definitions) -> dict[str, list[yaml.Node]]:
+    return {name: [d for _, d in defs] for name, defs in definitions.items()}
+
+
+def _image_finding(
+    ctx: CheckContext, rel: str, shown: dict[str, tuple[yaml.Node, bool]]
+) -> Finding:
     first = min((node for node, _ in shown.values()), key=line)
     names = [
         f"{name} (set by a variable not in the file)" if unresolved else name
@@ -472,28 +683,31 @@ def _image_findings(
     ]
     floating = sum(1 for name in shown if _floating(name))
     also = f" {floating} of them use `latest` or no tag." if floating else ""
-    return [
-        ctx.finding(
-            rule_id="gitlab-image-not-pinned",
-            title="Container images not pinned by digest",
-            message=f"{file.rel} runs image(s) {_names(names)} by tag, not by digest: a tag can "
-            f"be pushed again with other contents, and the job then runs them.{also}",
-            severity=Severity.LOW,
-            tool=TOOL,
-            locations=[Location(path=file.rel, start_line=line(first))],
-            classifications=[cwe(829)],
-            remediation="Pin each image as `name@sha256:<digest>` (keep the tag in a comment) and "
-            "update the digest deliberately; avoid image names built from variables.",
-        )
-    ]
+    return ctx.finding(
+        rule_id="gitlab-image-not-pinned",
+        title="Container images not pinned by digest",
+        message=f"{rel} runs image(s) {_names(names)} by tag, not by digest: a tag can "
+        f"be pushed again with other contents, and the job then runs them.{also}",
+        severity=Severity.LOW,
+        tool=TOOL,
+        locations=[Location(path=rel, start_line=line(first))],
+        classifications=[cwe(829)],
+        remediation="Pin each image as `name@sha256:<digest>` (keep the tag in a comment) and "
+        "update the digest deliberately; avoid image names built from variables.",
+    )
 
 
-def _inherits(job: yaml.Node, key: str) -> bool:
-    """Whether the job takes `key` from `default` (`inherit: default: false` or a list without it
-    turns that off)."""
-    setting = value(value(job, "inherit"), "default")
+def _inherited_variables(known: dict[str, str], setting: yaml.Node | None) -> dict[str, str]:
+    """The pipeline's variables a job with this `inherit: variables` setting sees (false drops
+    them, a list keeps the names it gives)."""
+    return {name: text for name, text in known.items() if _inherit_allows(setting, name)}
+
+
+def _inherit_allows(setting: yaml.Node | None, name: str) -> bool:
+    """Whether an `inherit: default` or `inherit: variables` setting keeps `name` (false drops
+    everything, a list keeps what it gives)."""
     if isinstance(setting, yaml.SequenceNode):
-        return key in {scalar(item) for item in setting.value}
+        return name in {scalar(item) for item in setting.value}
     return (scalar(setting) or "true").strip().lower() != "false"
 
 
@@ -629,20 +843,30 @@ def _effective(definitions: list[yaml.Node], key: str) -> yaml.Node | None:
 def _triggers(
     name: str, definitions: dict[str, list[yaml.Node]], seen: set[str], depth: int
 ) -> bool:
-    """Whether the job, or a job it extends, sets `trigger` (each name read once)."""
+    """Whether the job is a trigger job: it sets `trigger`, or the last parent in `extends` that
+    decides it does (`trigger: null` drops one an earlier parent brings in)."""
+    return bool(_trigger(name, definitions, seen, depth))
+
+
+def _trigger(
+    name: str, definitions: dict[str, list[yaml.Node]], seen: set[str], depth: int
+) -> bool | None:
+    """True or False when the job or a parent sets `trigger` (null is False), None when none does
+    (each name read once)."""
     if name in seen or name not in definitions or depth > MAX_EXTENDS:
-        return False
+        return None
     seen.add(name)
     defs = definitions[name]
-    if _effective(defs, "trigger") is not None:
-        return True
+    own = _effective(defs, "trigger")
+    if own is not None:
+        return not _unset(own)
     parents = _effective(defs, "extends")
     listed = parents.value if isinstance(parents, yaml.SequenceNode) else [parents]
-    return any(
-        _triggers(parent, definitions, seen, depth + 1)
-        for parent in (scalar(node) for node in listed)
-        if parent
-    )
+    for parent in reversed([scalar(node) for node in listed]):
+        found = _trigger(parent, definitions, seen, depth + 1) if parent else None
+        if found is not None:
+            return found
+    return None
 
 
 def _timed(

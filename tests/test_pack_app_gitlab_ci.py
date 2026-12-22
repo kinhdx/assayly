@@ -320,6 +320,233 @@ def test_a_job_variable_resolves_an_image(config: RunConfig, clock: Iterator[dat
     assert _rules(text, config, clock) == []
 
 
+def test_a_template_image_is_resolved_with_each_extending_jobs_variables(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\n"
+        ".base:\n  image: $IMG\n  timeout: 5m\n"
+        "pinned:\n  extends: .base\n  script: [a]\n"
+        "overridden:\n  extends: .base\n  variables:\n    IMG: node:latest\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert finding.rule_id == "gitlab-image-not-pinned"
+    assert finding.locations[0].start_line == 4  # where the template writes the image
+    assert "node:latest" in finding.message
+
+
+def test_a_template_whose_jobs_all_pin_its_image_gives_nothing(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # Read on its own, `$IMG` is a variable not in the file; every job that runs it sets it.
+    text = (
+        ".base:\n  image: $IMG\n  timeout: 5m\n"
+        f"a:\n  extends: .base\n  variables:\n    IMG: node@{DIGEST}\n  script: [a]\n"
+        ".unused:\n  image: tool:1\n"  # a template no job extends is read as written
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "tool:1" in finding.message and "$IMG" not in finding.message
+
+
+def test_job_variables_in_another_file_resolve_its_image(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        CI,
+        f"include:\n  - local: /ci/build.yml\nvariables:\n  IMG: node@{DIGEST}\n"
+        "build:\n  variables:\n    IMG: node:latest\n",
+    )
+    _write(config.target, "ci/build.yml", "build:\n  image: $IMG\n  timeout: 5m\n  script: [b]\n")
+    (finding,) = _run(config, clock).findings
+    assert finding.locations[0].path == "ci/build.yml"
+    assert "node:latest" in finding.message
+
+
+def test_a_job_that_does_not_inherit_the_pipeline_variables(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\n  OTHER: x\n"
+        "off:\n  inherit:\n    variables: false\n  image: $IMG\n  timeout: 5m\n  script: [a]\n"
+        "listed:\n  inherit:\n    variables: [IMG]\n  image: $IMG\n  timeout: 5m\n"
+        "  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert finding.locations[0].start_line == 7  # only the job that drops the variables
+    assert "$IMG (set by a variable not in the file)" in finding.message
+
+
+def test_an_image_mapping_is_merged_key_by_key(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # A job that sets only `entrypoint` still runs the image its template or another file names.
+    _write(
+        config.target,
+        CI,
+        "include:\n  - local: /ci/a.yml\n"
+        ".base:\n  image:\n    name: node:18\n"
+        "build:\n  extends: .base\n  image:\n    entrypoint: ['']\n  timeout: 5m\n  script: [a]\n"
+        "test:\n  image:\n    entrypoint: ['']\n",
+    )
+    _write(
+        config.target,
+        "ci/a.yml",
+        "test:\n  image:\n    name: tool:2\n  timeout: 5m\n  script: [t]\n",
+    )
+    findings = {f.locations[0].path: f for f in _run(config, clock).findings}
+    assert "node:18" in findings[CI].message and findings[CI].locations[0].start_line == 5
+    assert "tool:2" in findings["ci/a.yml"].message
+
+
+def test_inherit_settings_are_merged_key_by_key(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\n"
+        ".t:\n  inherit:\n    variables: false\n"
+        "build:\n  extends: .t\n  inherit:\n    default: false\n  image: $IMG\n"
+        "  timeout: 5m\n  script: [a]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "$IMG (set by a variable not in the file)" in finding.message
+
+
+def test_images_only_trigger_jobs_use_are_not_reported(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        "default:\n  timeout: 5m\n"
+        ".t:\n  image: tool:1\n"
+        "deploy:\n  extends: .t\n  trigger:\n    project: x/y\n"
+    )
+    assert _rules(text, config, clock) == []
+
+
+def test_a_default_image_mapping_is_merged_across_files(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        CI,
+        "include:\n  - local: /ci/a.yml\ndefault:\n  image:\n    entrypoint: ['']\n"
+        "build:\n  timeout: 5m\n  script: [b]\n",
+    )
+    _write(config.target, "ci/a.yml", "default:\n  image:\n    name: node:latest\n")
+    (finding,) = _run(config, clock).findings
+    assert finding.locations[0].path == "ci/a.yml" and "node:latest" in finding.message
+
+
+def test_null_variables_drop_the_inherited_ones(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f".t:\n  variables:\n    IMG: node@{DIGEST}\n"
+        "build:\n  extends: .t\n  variables: null\n  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "$IMG (set by a variable not in the file)" in finding.message
+
+
+def test_a_later_parents_null_variables_drop_an_earlier_parents(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f".pinned:\n  variables:\n    IMG: node@{DIGEST}\n.cleared:\n  variables: null\n"
+        "build:\n  extends: [.pinned, .cleared]\n  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "$IMG (set by a variable not in the file)" in finding.message
+
+
+def test_a_later_mapping_after_null_variables_keeps_the_earlier_parents(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # `.restored` drops its template's variables and sets its own: a mapping, not null.
+    text = (
+        f"variables:\n  IMG: node@{DIGEST}\n"
+        ".first:\n  variables:\n    IMG: node:latest\n"
+        ".cleared:\n  variables: null\n"
+        ".restored:\n  extends: .cleared\n  variables:\n    OTHER: x\n"
+        "build:\n  extends: [.first, .restored]\n  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "node:latest" in finding.message
+
+
+def test_a_variable_that_is_not_a_literal_hides_the_inherited_one(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        f".t:\n  variables:\n    IMG: node@{DIGEST}\n.vars:\n  variables:\n    IMG: node:latest\n"
+        "build:\n  extends: .t\n  variables:\n    IMG: !reference [.vars, variables, IMG]\n"
+        "  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    )
+    _write(config.target, CI, text)
+    (finding,) = _run(config, clock).findings
+    assert "${IMG} (set by a variable not in the file)" in finding.message
+
+
+def test_a_shared_file_runs_the_images_of_each_pipeline(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    shared = "build:\n  image: $IMG\n  timeout: 5m\n  script: [b]\n"
+    _write(config.target, "sub/ci/shared.yml", shared)
+    _write(
+        config.target,
+        CI,
+        f"include:\n  - local: /sub/ci/shared.yml\nvariables:\n  IMG: node@{DIGEST}\n",
+    )
+    _write(
+        config.target,
+        "sub/.gitlab-ci.yml",
+        "include:\n  - local: /ci/shared.yml\nvariables:\n  IMG: node:latest\n",
+    )
+    (finding,) = _run(config, clock).findings
+    assert finding.locations[0].path == "sub/ci/shared.yml" and "node:latest" in finding.message
+
+
+def test_a_later_parents_null_trigger_wins(config: RunConfig, clock: Iterator[datetime]) -> None:
+    text = (
+        ".downstream:\n  trigger: group/project\n.local:\n  trigger: null\n"
+        "job:\n  extends: [.downstream, .local]\n  script: [a]\n"
+    )
+    assert _rules(text, config, clock) == ["gitlab-job-no-timeout"]
+
+
+def test_a_file_included_again_takes_its_last_place(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        CI,
+        "include:\n  - local: /ci/a.yml\n  - local: /ci/b.yml\n  - local: /ci/a.yml\n"
+        "build:\n  image: $IMG\n  timeout: 5m\n  script: [b]\n",
+    )
+    _write(config.target, "ci/a.yml", "variables:\n  IMG: node:latest\n")
+    _write(config.target, "ci/b.yml", f"variables:\n  IMG: node@{DIGEST}\n")
+    (finding,) = _run(config, clock).findings
+    assert "node:latest" in finding.message  # a.yml, read again after b.yml, wins
+
+
+def test_includes_that_loop_are_read_once(config: RunConfig, clock: Iterator[datetime]) -> None:
+    _write(config.target, CI, "include:\n  - local: /ci/a.yml\n")
+    _write(config.target, "ci/a.yml", "include:\n  - local: /ci/b.yml\n")
+    _write(
+        config.target, "ci/b.yml", "include:\n  - local: /ci/a.yml\n  - local: /.gitlab-ci.yml\n"
+    )
+    report = _run(config, clock)
+    assert report.findings == []
+    assert report.run.checks[0].inputs == 3
+
+
 # --- credentials --------------------------------------------------------------------------------
 
 CREDENTIALS = f"""\
@@ -552,6 +779,16 @@ def test_a_job_that_extends_a_trigger_is_not_reported(
 ) -> None:
     text = ".downstream:\n  trigger: group/project\nrelease:\n  extends: .downstream\n"
     assert _rules(text, config, clock) == []
+
+
+def test_a_null_trigger_drops_the_inherited_one(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = (
+        ".downstream:\n  trigger: group/project\n"
+        "local:\n  extends: .downstream\n  trigger: null\n  image: node:1\n  script: [a]\n"
+    )
+    assert _rules(text, config, clock) == ["gitlab-image-not-pinned", "gitlab-job-no-timeout"]
 
 
 def test_extends_that_loop_are_not_reported(config: RunConfig, clock: Iterator[datetime]) -> None:
