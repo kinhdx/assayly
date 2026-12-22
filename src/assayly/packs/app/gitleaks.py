@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
+from assayly.packs.app._dbt_config import harmless_option_ends
 from assayly.packs.app._tools import (
     REDACTED,
     ToolError,
@@ -70,7 +71,10 @@ class GitleaksCheck(Check):
             raise ToolError("gitleaks report entry is not an object")
         tool = ctx.tool("gitleaks")
         names = _Names(ctx.target, leaks)
-        findings = [self._finding(ctx, leak, tool, names) for leak in leaks]
+        options = _OptionNames(ctx.target)
+        findings = [
+            self._finding(ctx, leak, tool, names) for leak in leaks if not options.matched(leak)
+        ]
         return findings + self._suppressed(ctx, tool)
 
     @staticmethod
@@ -214,6 +218,41 @@ def _before_secret(leak: dict[str, Any]) -> str | None:
     value = secret if isinstance(secret, str) and secret else REDACTED
     index = match.rfind(value)
     return match[:index] if index >= 0 else None
+
+
+class _OptionNames:
+    """Tells hits whose "secret" is the name of a dbt ``config()`` option (see ``_dbt_config``)."""
+
+    def __init__(self, target: Path) -> None:
+        self._target = target
+        self._ends: dict[str, set[tuple[int, int]]] = {}
+
+    def matched(self, leak: dict[str, Any]) -> bool:
+        rel = relative_path(self._target, str(leak.get("File") or ""))
+        line, column = positive_int(leak.get("EndLine")), positive_int(leak.get("EndColumn"))
+        if (
+            leak.get("RuleID") not in _GENERIC_RULES
+            or rel is None
+            or not rel.lower().endswith(".sql")
+            or line is None
+            or column is None
+        ):
+            return False
+        if rel not in self._ends:
+            self._ends[rel] = self._read(self._target / rel)
+        # The match ends with the quote after "name=". Columns are one more than the real ones on
+        # every line but the first (see ``_Names``); both readings are accepted.
+        return any((line, column - offset) in self._ends[rel] for offset in (1, 2))
+
+    @staticmethod
+    def _read(path: Path) -> set[tuple[int, int]]:
+        try:
+            if path.stat().st_size > _MAX_FILE_BYTES:
+                return set()
+            # On a line longer than a gitleaks chunk, columns may not count from its start.
+            return harmless_option_ends(path.read_bytes(), _MAX_LINE_BYTES)
+        except OSError:
+            return set()
 
 
 class _Names:

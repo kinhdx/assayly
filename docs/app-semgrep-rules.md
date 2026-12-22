@@ -126,6 +126,8 @@ built by `text(f"...")` is reported once, where the text is built.
   reported), an identifier read from trusted configuration (DDL, `USE`,
   `TRUNCATE` cannot take parameters) or validated elsewhere. A query whose placeholders are chosen
   in branches Semgrep cannot fold is reported.
+- In test code (`tests/`, `test_*.py`, fixtures and the like) the finding has severity low instead of
+  high: the text usually comes from the test itself. It is still reported.
 - Missed: values followed across functions or files; text passed through another call before the
   database call (`query.strip()`, a helper that wraps it); `+` of two variables that are not known
   strings, such as a base query passed in plus a clause (arithmetic and overloaded operators are

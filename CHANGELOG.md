@@ -14,6 +14,12 @@ versioning: [SemVer](https://semver.org/).
   `ci/semgrep/requirements.txt` for Semgrep), and start from base images pinned by digest, so a
   rebuild gets the same dependencies. The GitHub Action pins the actions it uses to commits.
 - `SECURITY.md`: scope, response times and how releases are built.
+- `app.gitleaks`: a hit of the generic rule on the name of an option in a dbt `{{ config(...) }}`
+  call (`strategy='merge_by_key', partition_by_expr=...`: the rule reads the next option's name as
+  the secret) is no longer reported, unless that option's name suggests a credential or its value
+  could be one.
+- `app.semgrep` rule `sql-built-from-strings`: findings in test code have severity low, not high.
+  Severity is part of a finding's fingerprint, so a baseline made earlier shows them as new once.
 
 ## [0.3.1] - 2026-12-23
 
