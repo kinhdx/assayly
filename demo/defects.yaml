@@ -319,6 +319,14 @@ defects:
       # gitleaks' generic rule finds the same password (a keyword and an entropy threshold).
       - {check: app.gitleaks, rule: "secret/*", status: needs_review}
 
+  # --- Tests -----------------------------------------------------------------------------------
+  - id: D43
+    title: Test fixture empties the tables of whatever database DATABASE_URL names
+    path: services/reports/conftest.py
+    severity: medium
+    expect:
+      - {check: app.test-isolation, rule: destructive-test-on-shared-settings, status: needs_review}
+
 decoys:
   - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*", "config-*"]}
   - {id: N02, title: Client component with browser-safe keys only, path: app/login/page.tsx, rules: ["client-exposed-*", service-role-key-in-client-code]}
@@ -338,6 +346,7 @@ decoys:
   - {id: N16, title: Tool versions file on a supported Node.js line, path: packages/ui/.tool-versions, rules: [runtime-end-of-life]}
   - {id: N17, title: Report history with the customer as a query parameter, path: services/reports/history.py, rules: ["sql-*"]}
   - {id: N18, title: Package pipeline pinned by commit and digest, with a token from GitLab, path: packages/ui/.gitlab-ci.yml, rules: ["gitlab-*"]}
+  - {id: N19, title: Test fixture on a local database of its own, path: services/worker/conftest.py, rules: ["destructive-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

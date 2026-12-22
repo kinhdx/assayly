@@ -36,6 +36,7 @@ if not MANIFEST_PATH.is_file():  # a source distribution leaves the demo out
 LOCAL = (
     "app.supabase-rls",
     "app.project-hygiene",
+    "app.test-isolation",
     "ai.mcp-config",
     "ai.agent-config",
     "ai.automations",
