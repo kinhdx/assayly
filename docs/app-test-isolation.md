@@ -10,30 +10,39 @@ imported, run or connected to.
 `destructive-test-on-shared-settings` (medium, needs review), once per test file, when all three
 hold for a Python test file read together with the `conftest.py` files above it:
 
-1. **It destroys data.** `DROP` (table, database, schema, view, user, role), `TRUNCATE`, `DELETE`
-   without `WHERE` or `CREATE USER` in an `execute()` call, or `metadata.drop_all()`.
+1. **It destroys data or changes accounts.** `DROP` (table, database, schema, view, materialized
+   view, user, role), `TRUNCATE`, `DELETE` without `WHERE` or `CREATE USER` passed to `execute()`,
+   `executemany()`, `executescript()` or `exec_driver_sql()`; or `metadata.drop_all()` or
+   `db.drop_all()`.
 2. **The connection follows the environment.** The file connects and reads a host, URL or similar
    variable, or it imports a module of the project that connects and takes its settings from the
    environment, itself or through a module it imports.
 3. **Nothing isolates it.** None of the cases below applies.
 
-`test-files-unreadable` (info) lists test files that could not be read or parsed.
+`test-files-unreadable` (info) lists test files that could not be read or parsed, and folders that
+could not be listed.
 
 ## What counts as isolated
 
-- a variable of its own for tests, such as `TEST_DATABASE_URL`;
-- a host or URL written in the test, SQLite, DuckDB, testcontainers or the pytest database plugins;
+For the whole file:
+
+- a variable of its own for tests, such as `TEST_DATABASE_URL`, with no fallback to an ordinary one;
+- a host or URL written in the test;
+- an import of `sqlite3`, `duckdb`, `testcontainers`, `pytest_postgresql`, `pytest_mysql` or
+  `pytest_docker`;
 - a comparison with a local host, or with `test` or a `_test` ending;
 - the test sets the variable (`monkeypatch.setenv`, `os.environ[...] = ...`) or patches the
-  connection;
-- the object is named as a test or temporary one, or lives in a database the same file creates.
+  connection.
+
+For one statement: every object in it is named as a test or temporary one, or lives in a database
+the same file creates.
 
 ## Limits
 
 - Python only. JavaScript, SQL files run by a test and shell scripts are not read.
 - SQL is read where it is passed to `execute()`; a statement held in a variable or read from a file
   is not followed.
-- Any one of the isolation signs clears the whole file, even when it concerns another connection.
+- Any one of the signs for the whole file clears the whole file, even when it concerns another connection.
 - Protection outside the code is not seen: a CI job with its own database, or credentials without
   rights to drop. That is why the finding is for review.
 

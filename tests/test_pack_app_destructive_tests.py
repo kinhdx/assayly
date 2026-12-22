@@ -67,6 +67,10 @@ def test_a_test_that_drops_tables_through_the_apps_connection(
         "conn.execute(text('DELETE FROM orders'))",
         "conn.execute(\"CREATE USER 'reader'\")",
         "Base.metadata.drop_all(conn)",
+        "db.drop_all()",
+        "conn.execute(statement=text('DROP TABLE orders'))",
+        # One of the tables is not a temporary one.
+        "conn.execute('TRUNCATE TABLE tmp_orders, orders')",
         # A name built at run time says nothing about another one.
         "conn.execute(f'CREATE DATABASE {a}'); conn.execute(f'DROP TABLE {b}')",
     ],
@@ -86,6 +90,8 @@ def test_destructive_statements(
         "conn.execute('DELETE FROM orders WHERE id = 1')",
         "conn.execute('DROP TABLE tmp_orders')",
         "conn.execute('DROP DATABASE test_shop')",
+        "conn.execute('TRUNCATE TABLE tmp_orders, tmp_items')",
+        "cache.drop_all()",
         "conn.execute('CREATE DATABASE scratch'); conn.execute('DROP DATABASE scratch')",
         "conn.execute('CREATE DATABASE scratch'); conn.execute('TRUNCATE `scratch`.`orders`')",
         "conn.execute(f'CREATE SCHEMA {name}'); conn.execute(f'DROP SCHEMA {name}')",
@@ -119,6 +125,9 @@ def test_statements_that_leave_shared_data_alone(
         # The test sets the variable.
         "import os\nos.environ['DATABASE_URL'] = 'postgresql://db/x'\n" + CONNECT,
         "def f(monkeypatch):\n    monkeypatch.setenv('DATABASE_URL', 'x')\n" + CONNECT,
+        # The driver is replaced.
+        "def f(monkeypatch):\n    monkeypatch.setattr(psycopg, 'connect', fake)\n" + CONNECT,
+        "import psycopg\nconn = psycopg.connect('host=localhost dbname=shop')\n",
         # Not a database.
         "import os\nconn = client(os.environ['API_URL'])\n",
     ],
@@ -133,7 +142,9 @@ def test_isolated_targets(config: RunConfig, clock: Iterator[datetime], setup: s
         ("mock.patch('shop.db.connect')", False),
         ("monkeypatch.setattr(db, 'connect', fake)", False),
         ("mock.patch.object(db, 'connect')", False),
+        ("mock.patch('shop.db.psycopg.connect')", False),
         ("mock.patch('shop.mail.send')", True),
+        ("mock.patch('shop.db.timeout', 1)", True),
     ],
 )
 def test_a_patched_connection(
@@ -155,6 +166,35 @@ def test_settings_read_by_a_module_the_connection_imports(
     }
 
     assert _reported(_run(config, clock, files)) == ["tests/test_a.py"]
+
+
+@pytest.mark.parametrize(
+    ("url", "reported"),
+    [
+        ("os.environ['TEST_DATABASE_URL']", False),
+        # Falls back to the shared one.
+        ("os.environ.get('TEST_DATABASE_URL') or os.environ['DATABASE_URL']", True),
+    ],
+)
+def test_a_variable_for_tests_in_an_imported_module(
+    config: RunConfig, clock: Iterator[datetime], url: str, reported: bool
+) -> None:
+    module = f"import os, psycopg\ndef connect():\n    return psycopg.connect({url})\n"
+    test = "from shop import db\nconn = db.connect()\n" + DROP
+    report = _run(config, clock, {"shop/db.py": module, "tests/test_a.py": test})
+
+    assert bool(_reported(report)) is reported
+
+
+def test_only_the_target_of_a_connection_makes_it_local(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    test = (
+        "import os, psycopg\n"
+        "conn = psycopg.connect(host=os.environ['DB_HOST'], password='localhost')\n" + DROP
+    )
+
+    assert _reported(_run(config, clock, {"shop/tests.py": test})) == ["shop/tests.py"]
 
 
 def test_the_conftest_above_a_test_can_isolate_it(

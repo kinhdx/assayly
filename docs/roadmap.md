@@ -68,10 +68,12 @@ Released as 0.3.0 on 2026-12-21.
 | E2 | `app.semgrep`: SQL built from strings is low severity in test code | in review |
 | E3 | Actions and images pinned by digest, dependencies locked, releases with signed provenance and SBOM, CodeQL and OpenSSF Scorecard | in review |
 | E4 | `app.test-isolation`: tests that destroy data through shared connection settings | in review |
-| E5 | SQL and dbt checks: survey of what to report, then the checks | planned |
+| E5 | SQL and dbt checks: a survey of real SQL files found too little to report; to be revisited | deferred |
 | E6 | Release 0.4.0: demo and benchmark refreshed | planned |
 
 Done when:
+- every action, base image and Python dependency of the images is pinned by commit, digest or hash,
+  and a test fails when one is not;
 - the demo benchmark finds every planted defect, with no false positive and no decoy hit;
 - the 0.4.0 images' provenance and SBOM verify with the commands in [`docs/ci.md`](ci.md);
 - CodeQL has no open alert in product code, and each open Scorecard finding is fixed or explained;

@@ -38,8 +38,11 @@ _STATEMENT = re.compile(
     r"""(?isx) ^\s*
     (?: (?P<verb>drop\s+(?:table|database|schema|user|role|view|materialized\s+view)
         |truncate(?:\s+table)?|delete\s+from|create\s+user)
-        \s+ (?:if\s+(?:not\s+)?exists\s+)? (?P<name>[^\s;(]+) (?P<rest>.*) )"""
+        \s+ (?:if\s+(?:not\s+)?exists\s+)? (?:only\s+)?
+        (?P<names>[^\s;(,]+(?:\s*,\s*[^\s;(,]+)*) (?P<rest>.*) )"""
 )
+_SQL_ARGUMENTS = frozenset({"statement", "sql", "query", "operation"})
+_DROP_ALL = re.compile(r"(?i)(^|\.)(metadata|db)\.drop_all$")
 _CREATE_DATABASE = re.compile(
     r"(?i)^\s*create\s+(?:database|schema)\s+(?:if\s+not\s+exists\s+)?([^\s;(]+)"
 )
@@ -54,7 +57,14 @@ _NOT_DATABASE = re.compile(r"(?i)(^|_)(api|http|https|web|site|proxy|redis|callb
 _LOCAL = re.compile(r"(?i)^(localhost|127(\.\d+){3}|::1|0\.0\.0\.0|host\.docker\.internal)$")
 # Text a guard compares with: a local host, or the mark of a test database or environment.
 _SAFE = re.compile(rf"{_LOCAL.pattern}|(?i:^_?tests?(ing)?_?$)")
-_LITERAL_TARGET = re.compile(r"(?i)^[a-z0-9+]+://|^(localhost|127\.0\.0\.1|::1)$")
+_LITERAL_TARGET = re.compile(
+    r"(?i)^[a-z0-9+]+://|^(localhost|127\.0\.0\.1|::1)$|(^|[\s;])(host|server)\s*="
+)
+_TARGET_ARGUMENTS = frozenset(
+    {"host", "hostname", "server", "address", "url", "uri", "dsn", "conninfo"}
+)
+# What a test replaces to keep a module from connecting.
+_CONNECTION = re.compile(r"(?i)connect|engine|session|pool|cursor|^(get_)?(db|database|client)$")
 _THROWAWAY_MODULES = frozenset(
     {"testcontainers", "pytest_postgresql", "pytest_mysql", "pytest_docker", "sqlite3", "duckdb"}
 )
@@ -70,6 +80,7 @@ class _Module:
     connects: bool = False
     literal_target: bool = False  # connects to a host or URL written in the file
     guarded: bool = False  # compares something with a local host or a test mark
+    test_target: bool = False  # reads such a variable named for tests
     sets_target: bool = False  # sets such a variable itself
     patched: set[str] = field(default_factory=set)  # dotted names given to patch() or setattr()
     created: set[str] = field(default_factory=set)  # databases the file creates
@@ -177,6 +188,7 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
     imports = set().union(*(part.imports for part in unit))
     if (
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
+        or _test_settings(unit)
         or {name.split(".")[0] for name in imports} & _THROWAWAY_MODULES
     ):
         return None
@@ -204,23 +216,32 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
     )
 
 
+def _test_settings(parts: list[_Module]) -> bool:
+    """Whether the target comes from a variable for tests, with no ordinary one to fall back on."""
+    return any(part.test_target for part in parts) and not any(part.variables for part in parts)
+
+
 def _environment_source(project: _Project, unit: list[_Module], imports: set[str]) -> str | None:
     """How the connection follows the environment, in words, or None when it does not appear to."""
+    replaced = set()  # project modules whose connection the test replaces
+    for name in set().union(*(part.patched for part in unit)):
+        owner, _, attribute = name.rpartition(".")
+        modules = project.first_party([owner]) if owner else []
+        if modules and _CONNECTION.search(attribute):
+            replaced.update(modules)
+        elif owner and not modules and _CONNECT.match(attribute):
+            return None  # the driver's own connect(), whoever calls it
     for part in unit:
         if part.variables and part.connects:
             return f"environment variables ({', '.join(sorted(part.variables))})"
-    patched = set().union(*(part.patched for part in unit))
     for rel in project.first_party(imports):
-        dotted = ".".join(_dotted(rel))
-        if any(dotted.endswith(name.rsplit(".", 1)[0]) for name in patched if "." in name):
-            continue
         module = project.module(rel)
-        if module is None or not module.connects or TEST_PATH.search(rel):
+        if rel in replaced or module is None or not module.connects or TEST_PATH.search(rel):
             continue
         if module.guarded or module.literal_target:
             continue
         used = [module, *filter(None, map(project.module, project.first_party(module.imports)))]
-        if any(part.reads_environment for part in used):
+        if any(part.reads_environment for part in used) and not _test_settings(used):
             return f"the application's settings ({rel} reads them from the environment)"
     return None
 
@@ -299,20 +320,21 @@ def _call(node: ast.Call, module: _Module) -> None:
             module.patched.add(f"{_name(first)}.{node.args[1].value!s}")
     elif method in {"startswith", "endswith"} and first is not None:
         module.guarded |= any(_SAFE.match(text) for text in _strings(first))
-    elif method == "drop_all" and "." in name:
+    elif _DROP_ALL.search(name):
         module.destroys.append((node.lineno, "drop_all()", _HOLE))
-    elif method in _EXECUTE and first is not None:
-        for statement in _sql(first).split(";"):
-            if found := _CREATE_DATABASE.match(statement):
-                database = _bare(found.group(1))
+    elif method in _EXECUTE:
+        passed = [first, *(word.value for word in node.keywords if word.arg in _SQL_ARGUMENTS)]
+        text = ";".join(_sql(argument) for argument in passed if argument is not None)
+        for statement in text.split(";"):
+            if created := _CREATE_DATABASE.match(statement):
+                database = _bare(created.group(1))
                 if _HOLE not in database and "%" not in database:  # a name that can be matched
                     module.created.add(database)
-            action = _destructive(statement)
-            if action is not None:
-                module.destroys.append((node.lineno, *action))
+            module.destroys += [(node.lineno, *found) for found in _destructive(statement)]
     if _CONNECT.match(method):
         module.connects = True
-        arguments = [*node.args, *(word.value for word in node.keywords)]
+        arguments = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]
+        arguments += node.args[:1]
         module.literal_target |= any(
             isinstance(arg, ast.Constant)
             and isinstance(arg.value, str)
@@ -330,21 +352,23 @@ def _variable(module: _Module, node: ast.AST, *, sets: bool) -> None:
     name = node.value
     if not _TARGET_VARIABLE.search(name) or _NOT_DATABASE.search(name):
         return
-    if sets or _THROWAWAY.search(name.replace("_", " ")):
+    if sets:
         module.sets_target = True
+    elif _THROWAWAY.search(name.replace("_", " ")):
+        module.test_target = True
     else:
         module.variables.add(name)
 
 
-def _destructive(statement: str) -> tuple[str, str] | None:
-    """(action, object) of a statement that destroys data or accounts, or None."""
+def _destructive(statement: str) -> list[tuple[str, str]]:
+    """(action, object) for each object a statement destroys, or each account it changes."""
     found = _STATEMENT.match(statement)
     if found is None:
-        return None
+        return []
     action = " ".join(found.group("verb").upper().split())
     if action == "DELETE FROM" and re.search(r"(?i)\bwhere\b", found.group("rest")):
-        return None
-    return action, _bare(found.group("name"))
+        return []
+    return [(action, _bare(name)) for name in re.split(r"\s*,\s*", found.group("names"))]
 
 
 def _bare(name: str) -> str:
