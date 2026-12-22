@@ -3,7 +3,7 @@
 #   docker build --target full .  -> full: with gitleaks, osv-scanner and Semgrep at the versions
 #                                    pinned in ci/analyser-versions.sh (linux/amd64 only)
 # A stage of its own, so that Dependabot (which reads FROM lines) updates it.
-FROM ghcr.io/astral-sh/uv:0.5@sha256:7bff3c3776ec467fc1437960f2c469d8beb30f536a6465a3350c647ccd260ec2 AS uv
+FROM ghcr.io/astral-sh/uv:0.14@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
 COPY --from=uv /uv /usr/local/bin/uv
