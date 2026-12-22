@@ -12,6 +12,9 @@ versioning: [SemVer](https://semver.org/).
   all pin its image is no longer reported. `trigger: null` drops an inherited trigger, so the job
   is checked for a timeout and images, and a local file included again takes its last place in
   the merge order.
+- `app.config-credentials`: a value with `%` signs (`Str0ng%PASS%word`) is read as written, not as
+  a `%NAME%` reference, which these formats do not have; env files a Compose service names with
+  `format: raw` are read without interpolation, so a `$` in a written value no longer hides it.
 
 ## [0.3.0] - 2026-12-21
 
