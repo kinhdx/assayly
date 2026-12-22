@@ -46,6 +46,8 @@ the same file creates (without `IF NOT EXISTS`, which keeps one that was already
 - SQL is read where it is passed to `execute()`; a statement held in a variable or read from a file
   is not followed.
 - Any one of the signs for the whole file clears the whole file, even when it concerns another connection.
+- The order of statements is not judged: a test that drops a shared schema and creates it again under
+  the same name is taken to reset a schema of its own.
 - Protection outside the code is not seen: a CI job with its own database, or credentials without
   rights to drop. That is why the finding is for review.
 
