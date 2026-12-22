@@ -27,28 +27,37 @@ _WORD = re.compile(r"[^\s,()\[\]{}'\"]{8,}")
 _LONG_WORD = 20
 
 
-def harmless_option_ends(source: bytes) -> set[tuple[int, int]]:
+def harmless_option_ends(source: bytes, max_line_bytes: int) -> set[tuple[int, int]]:
     """(line, byte column) of the ``=`` after each option name that is safe to ignore, 1-based.
 
     An option is left out, so a hit on it is still reported, when its name suggests a credential or
-    its value holds a word that could be one. A call that never closes is not read.
+    its value holds a word that could be one. A call that never closes and lines longer than
+    ``max_line_bytes`` are not read.
     """
     text = source.decode("latin-1")  # one character per byte, so offsets are byte offsets
     ends: set[tuple[int, int]] = set()
-    line, line_start, counted = 1, 0, 0
+    line, line_start, line_end = 1, 0, _line_end(text, 0)
     position = 0
     while call := _CONFIG.search(text, position):
         options, end = _options(text, call.end())
         if end is None:
             break
         for name, equals, value in options:
-            line += text.count("\n", counted, equals)
-            line_start = text.rfind("\n", 0, equals) + 1
-            counted = equals
+            if equals > line_end:  # each line is looked at once, however many options it has
+                line += text.count("\n", line_end, equals)
+                line_start = text.rfind("\n", line_end, equals) + 1
+                line_end = _line_end(text, equals)
+            if line_end - line_start > max_line_bytes:
+                continue
             if not _CREDENTIAL_NAME.search(name) and not _may_hold_secret(value):
                 ends.add((line, equals - line_start + 1))
         position = end
     return ends
+
+
+def _line_end(text: str, start: int) -> int:
+    end = text.find("\n", start)
+    return len(text) if end == -1 else end
 
 
 def _options(text: str, start: int) -> tuple[list[tuple[str, int, str]], int | None]:

@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import string
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -247,6 +248,25 @@ def test_real_gitleaks_hit_on_an_option_name_stays_when_its_value_could_be_a_sec
     [finding] = report.findings
     assert finding.rule_id == "secret/generic-api-key"
     assert finding.status is FindingStatus.NEEDS_REVIEW
+
+
+def test_dbt_options_are_located_in_linear_time_and_on_the_right_line() -> None:
+    from assayly.packs.app._dbt_config import harmless_option_ends
+
+    assert harmless_option_ends(b"\n\n{{ config(\n\n a='x', b='y',\n c='z') }}\n", 100) == {
+        (5, 3),
+        (5, 10),
+        (6, 3),
+    }
+    # One line with many options, and many short lines: both took minutes or gigabytes if each
+    # option or line were handled on its own.
+    options = b", ".join(b"a='x'" for _ in range(200_000))
+    start = time.perf_counter()
+    assert len(harmless_option_ends(b"{{ config(" + options + b") }}", 10_000_000)) == 200_000
+    assert harmless_option_ends(b"\n" * 9_000_000 + b"{{ config(a='x') }}", 100) == {
+        (9_000_001, 12)
+    }
+    assert time.perf_counter() - start < 20
 
 
 def _config_hit(
