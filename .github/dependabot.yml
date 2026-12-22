@@ -1,10 +1,33 @@
-# Security updates only: `open-pull-requests-limit: 0` turns version updates off, and Dependabot
-# still opens security update pull requests for the manifests listed here.
+# Packages get security updates only: `open-pull-requests-limit: 0` turns version updates off, and
+# Dependabot still opens security update pull requests for the manifests listed here. Actions and
+# base images are pinned by digest, which gets no security updates of its own, so they get one
+# grouped version update a month.
 #
 # The demo project ships known-vulnerable dependencies on purpose (they are the defects the audit
 # must find), so it gets no pull requests at all: `ignore` applies to security updates too.
 version: 2
 updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      images:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: "/ci/semgrep"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
   - package-ecosystem: uv
     directory: "/"
     schedule:

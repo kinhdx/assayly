@@ -140,3 +140,26 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
 
 `HOME=/tmp` gives the analysers a writable home when `--user` names a user the image does not
 know.
+
+## Verify a release image
+
+From 0.4.0 on, release images carry two signed attestations: the build provenance (which workflow,
+tag and commit built it) and an SBOM in SPDX format. Both are signed with the release workflow's
+identity (Sigstore, no long-lived key) and checked with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+image=oci://ghcr.io/kinhdx/assayly:<version>-full
+gh attestation verify "$image" --repo kinhdx/assayly \
+  --signer-workflow kinhdx/assayly/.github/workflows/release.yml
+gh attestation verify "$image" --repo kinhdx/assayly \
+  --predicate-type https://spdx.dev/Document/v2.3 \
+  --format json --jq '.[0].verificationResult.statement.predicate' > sbom.spdx.json
+```
+
+A tag can be moved; to keep the image you verified, use it by digest (`...@sha256:<digest>`).
+
+## Update the pinned analysers
+
+Change the version and checksum in `ci/analyser-versions.sh`. For Semgrep, also change
+`ci/semgrep/requirements.in` and lock it again with the command at the top of
+`ci/semgrep/requirements.txt`; `tests/test_supply_chain.py` checks that they agree.

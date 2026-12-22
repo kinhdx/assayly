@@ -5,6 +5,16 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Release images get a signed build provenance and an SBOM (SPDX) in the registry; `docs/ci.md`
+  shows how to verify them.
+
+### Changed
+- Images install Python dependencies from lockfiles, checked by hash (`uv.lock`, and
+  `ci/semgrep/requirements.txt` for Semgrep), and start from base images pinned by digest, so a
+  rebuild gets the same dependencies. The GitHub Action pins the actions it uses to commits.
+- `SECURITY.md`: scope, response times and how releases are built.
+
 ## [0.3.1] - 2026-12-23
 
 ### Fixed
