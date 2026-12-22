@@ -1,0 +1,2 @@
+# The build backend named in pyproject.toml.
+hatchling>=1.26

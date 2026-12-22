@@ -1,0 +1,75 @@
+"""The repository follows the pinning it asks of others: actions, images and analysers."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[1]
+WORKFLOWS = [*sorted((ROOT / ".github" / "workflows").glob("*.y*ml")), ROOT / "action.yml"]
+
+
+def _unpinned_images(dockerfile: str) -> list[str]:
+    flags = re.MULTILINE | re.IGNORECASE
+    # scratch is the empty base: there is nothing to pin.
+    stages = {"scratch"} | {
+        name.lower() for name in re.findall(r"^\s*FROM\s.*\sAS\s+(\S+)", dockerfile, flags)
+    }
+    used = re.findall(r"^\s*FROM\s+(?:--\S+\s+)*(\S+)", dockerfile, flags)
+    used += re.findall(r"^\s*(?:COPY|ADD)\s.*?--from=(\S+)", dockerfile, flags)
+    used += re.findall(r"--mount=\S*?\bfrom=([^\s,]+)", dockerfile, flags)
+    return [
+        image
+        for image in used
+        if image.lower() not in stages and not re.search(r"@sha256:[0-9a-f]{64}$", image)
+    ]
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)
+def test_actions_are_pinned_to_a_commit_with_its_version(path: Path) -> None:
+    used = re.findall(r"^\s*(?:- )?uses: (.+)$", path.read_text(encoding="utf-8"), re.MULTILINE)
+
+    unpinned = [
+        use
+        for use in used
+        if use != "./" and not re.fullmatch(r"[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)+", use)
+    ]
+    assert used
+    assert unpinned == []
+
+
+def test_the_empty_base_needs_no_digest() -> None:
+    assert _unpinned_images("FROM scratch\n") == []
+
+
+def test_images_are_pinned_by_digest() -> None:
+    assert _unpinned_images((ROOT / "Dockerfile").read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "image"),
+    [
+        ("from python:latest", "python:latest"),
+        ("FROM --platform=linux/amd64 python:3.12 AS app", "python:3.12"),
+        ("COPY --chown=1:1 --from=busybox:1 /bin /bin", "busybox:1"),
+        ("RUN --mount=type=bind,from=busybox:1,target=/x ls", "busybox:1"),
+    ],
+)
+def test_an_unpinned_image_is_found(line: str, image: str) -> None:
+    assert _unpinned_images(line + "\n") == [image]
+
+
+def test_semgrep_is_locked_with_hashes_at_the_pinned_version() -> None:
+    versions = (ROOT / "ci" / "analyser-versions.sh").read_text(encoding="utf-8")
+    [version] = re.findall(r"^SEMGREP_VERSION=(\S+)$", versions, re.MULTILINE)
+    locked = (ROOT / "ci" / "semgrep" / "requirements.txt").read_text(encoding="utf-8")
+    source = (ROOT / "ci" / "semgrep" / "requirements.in").read_text(encoding="utf-8")
+
+    assert source.strip() == f"semgrep=={version}"
+    assert f"\nsemgrep=={version} " in locked
+    packages = re.findall(r"^\S+==\S+", locked, re.MULTILINE)
+    assert len(re.findall(r"^\S+==\S+.*\\\n\s+--hash=sha256:", locked, re.MULTILINE)) == len(
+        packages
+    )
