@@ -13,7 +13,8 @@ versioning: [SemVer](https://semver.org/).
 - Images install Python dependencies from lockfiles, checked by hash (`uv.lock`, and
   `ci/semgrep/requirements.txt` for Semgrep), and start from base images pinned by digest, so a
   rebuild gets the same dependencies. The GitHub Action pins the actions it uses to commits.
-- `SECURITY.md`: scope, response times and how releases are built.
+- `SECURITY.md`: scope, response times, how releases are built and known advisories.
+- Semgrep 1.190.0 (was 1.187.0) in the full image and the GitHub Action.
 - `app.gitleaks`: a hit of the generic rule on the name of an option in a dbt `{{ config(...) }}`
   call (`strategy='merge_by_key', partition_by_expr=...`: the rule reads the next option's name as
   the secret) is no longer reported, unless that option's name suggests a credential or its value

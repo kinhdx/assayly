@@ -35,6 +35,13 @@ Assayly is designed to process confidential code and configuration:
   [how to verify them](docs/ci.md#verify-a-release-image).
 - Assayly's own code is scanned by CodeQL, and the repository by OpenSSF Scorecard.
 
+Known advisories in the `full` image come from the versions Semgrep requires of its own
+dependencies, which Assayly does not override:
+
+- `mcp` (fixed in 1.30.0): Semgrep's MCP server and client. Assayly only calls `semgrep scan`.
+- `wcmatch` (fixed in 13.0.0): slow matching of crafted paths. At worst an audit takes longer or
+  the Semgrep check stops at its time limit.
+
 These are measures, not a certification: Assayly has not been audited by a third party.
 
 ## Supported versions
