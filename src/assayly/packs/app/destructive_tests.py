@@ -43,8 +43,12 @@ _STATEMENT = re.compile(
 )
 _SQL_ARGUMENTS = frozenset({"statement", "sql", "query", "operation"})
 _DROP_ALL = re.compile(r"(?i)(^|\.)(metadata|db)\.drop_all$")
-_CREATE_DATABASE = re.compile(
-    r"(?i)^\s*create\s+(?:database|schema)\s+(?:if\s+not\s+exists\s+)?([^\s;(]+)"
+# Without IF NOT EXISTS, which keeps a database that was there before the test.
+_CREATE_DATABASE = re.compile(r"(?i)^\s*create\s+(?:database|schema)\s+(?!if\s)([^\s;(]+)")
+# Comments, quoted text and separators; one left open runs to the end.
+_SQL_TOKEN = re.compile(
+    r"""(?sx) (?P<comment>--[^\n]*|/\*.*?(?:\*/|\Z)) | '[^']*(?:'|\Z) | "[^"]*(?:"|\Z)
+    | `[^`]*(?:`|\Z) | (?P<end>;) | [^;'"`/-]+ | ."""
 )
 # Stands for an interpolated value in SQL text; a variable is shown by its name, `{name}`.
 _HOLE = "{}"
@@ -324,8 +328,8 @@ def _call(node: ast.Call, module: _Module) -> None:
         module.destroys.append((node.lineno, "drop_all()", _HOLE))
     elif method in _EXECUTE:
         passed = [first, *(word.value for word in node.keywords if word.arg in _SQL_ARGUMENTS)]
-        text = ";".join(_sql(argument) for argument in passed if argument is not None)
-        for statement in text.split(";"):
+        texts = [_sql(argument) for argument in passed if argument is not None]
+        for statement in (part for text in texts for part in _statements(text)):
             if created := _CREATE_DATABASE.match(statement):
                 database = _bare(created.group(1))
                 if _HOLE not in database and "%" not in database:  # a name that can be matched
@@ -333,13 +337,11 @@ def _call(node: ast.Call, module: _Module) -> None:
             module.destroys += [(node.lineno, *found) for found in _destructive(statement)]
     if _CONNECT.match(method):
         module.connects = True
-        arguments = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]
-        arguments += node.args[:1]
+        # A host given by name is a target whatever it says; a first argument may be anything.
+        named = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]
+        module.literal_target |= any(text for value in named for text in _strings(value))
         module.literal_target |= any(
-            isinstance(arg, ast.Constant)
-            and isinstance(arg.value, str)
-            and _LITERAL_TARGET.match(arg.value)
-            for arg in arguments
+            _LITERAL_TARGET.search(text) for value in node.args[:1] for text in _strings(value)
         )
 
 
@@ -358,6 +360,17 @@ def _variable(module: _Module, node: ast.AST, *, sets: bool) -> None:
         module.test_target = True
     else:
         module.variables.add(name)
+
+
+def _statements(sql: str) -> list[str]:
+    """The statements of a SQL text, without comments; a `;` inside quotes separates nothing."""
+    parts = [""]
+    for token in _SQL_TOKEN.finditer(sql):
+        if token.group("end"):
+            parts.append("")
+        else:
+            parts[-1] += " " if token.group("comment") else token.group()
+    return parts
 
 
 def _destructive(statement: str) -> list[tuple[str, str]]:

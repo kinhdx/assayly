@@ -27,7 +27,8 @@ could not be listed.
 For the whole file:
 
 - a variable of its own for tests, such as `TEST_DATABASE_URL`, with no fallback to an ordinary one;
-- a host or URL written in the test;
+- a host or URL written in the test, as a named argument (`host=`, `url=`, `dsn=`, ...) or as a URL or
+  connection string in the first one;
 - an import of `sqlite3`, `duckdb`, `testcontainers`, `pytest_postgresql`, `pytest_mysql` or
   `pytest_docker`;
 - a comparison with a local host, or with `test` or a `_test` ending;
@@ -35,7 +36,7 @@ For the whole file:
   connection.
 
 For one statement: every object in it is named as a test or temporary one, or lives in a database
-the same file creates.
+the same file creates (without `IF NOT EXISTS`, which keeps one that was already there).
 
 ## Limits
 

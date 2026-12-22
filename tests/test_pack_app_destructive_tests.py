@@ -69,6 +69,10 @@ def test_a_test_that_drops_tables_through_the_apps_connection(
         "Base.metadata.drop_all(conn)",
         "db.drop_all()",
         "conn.execute(statement=text('DROP TABLE orders'))",
+        "conn.execute('-- start clean\\nDROP TABLE orders')",
+        "conn.execute('/* a; b */ DROP TABLE orders')",
+        # The schema may have been there before.
+        "conn.execute('CREATE SCHEMA IF NOT EXISTS sales; DROP SCHEMA sales')",
         # One of the tables is not a temporary one.
         "conn.execute('TRUNCATE TABLE tmp_orders, orders')",
         # A name built at run time says nothing about another one.
@@ -92,6 +96,8 @@ def test_destructive_statements(
         "conn.execute('DROP DATABASE test_shop')",
         "conn.execute('TRUNCATE TABLE tmp_orders, tmp_items')",
         "cache.drop_all()",
+        "conn.execute(\"SELECT '; DROP TABLE orders'\")",
+        "conn.execute('SELECT 1 -- ; DROP TABLE orders')",
         "conn.execute('CREATE DATABASE scratch'); conn.execute('DROP DATABASE scratch')",
         "conn.execute('CREATE DATABASE scratch'); conn.execute('TRUNCATE `scratch`.`orders`')",
         "conn.execute(f'CREATE SCHEMA {name}'); conn.execute(f'DROP SCHEMA {name}')",
@@ -128,6 +134,8 @@ def test_statements_that_leave_shared_data_alone(
         # The driver is replaced.
         "def f(monkeypatch):\n    monkeypatch.setattr(psycopg, 'connect', fake)\n" + CONNECT,
         "import psycopg\nconn = psycopg.connect('host=localhost dbname=shop')\n",
+        "import os, psycopg\n"
+        "conn = psycopg.connect(host='db.internal', dbname=os.environ['DATABASE'])\n",
         # Not a database.
         "import os\nconn = client(os.environ['API_URL'])\n",
     ],
