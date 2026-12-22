@@ -29,11 +29,13 @@ For the whole file:
 - a variable of its own for tests, such as `TEST_DATABASE_URL`, with no fallback to an ordinary one;
 - a host or URL written in the test, as a named argument (`host=`, `url=`, `dsn=`, ...) or as a URL or
   connection string in the first one;
-- an import, in the test or in the module that connects, of `sqlite3`, `duckdb`,
-  `testcontainers`, `pytest_postgresql`, `pytest_mysql` or `pytest_docker`;
+- an import, in the test or in the connecting module it imports directly, of `testcontainers`,
+  `pytest_postgresql`, `pytest_mysql` or `pytest_docker`;
 - a comparison with a local host, or with `test` or a `_test` ending;
 - the test sets the variable (`monkeypatch.setenv`, `os.environ[...] = ...`) or patches the
   connection.
+
+Connections made with `sqlite3`, `aiosqlite` or `duckdb` are to files or memory and do not count.
 
 For one statement: every object in it is named as a test or temporary one, or lives in a database
 the same file creates (without `IF NOT EXISTS`, which keeps one that was already there).

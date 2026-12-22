@@ -73,6 +73,11 @@ def test_a_test_that_drops_tables_through_the_apps_connection(
         "conn.execute('/* a; b */ DROP TABLE orders')",
         # The schema may have been there before.
         "conn.execute('CREATE SCHEMA IF NOT EXISTS sales; DROP SCHEMA sales')",
+        # The WHERE is not the statement's own.
+        "conn.execute(\"DELETE FROM orders RETURNING 'where'\")",
+        "conn.execute('DELETE FROM orders RETURNING (SELECT 1 FROM t WHERE a = 1)')",
+        # Accounts belong to the server.
+        "conn.execute('CREATE SCHEMA scratch; DROP ROLE \"scratch.admin\"')",
         # A schema is not the table of the same name.
         "conn.execute('CREATE SCHEMA orders'); conn.execute('DROP TABLE orders')",
         # One of the tables is not a temporary one.
@@ -94,6 +99,7 @@ def test_destructive_statements(
     [
         "conn.execute('SELECT 1')",
         "conn.execute('DELETE FROM orders WHERE id = 1')",
+        "conn.execute('DELETE FROM orders USING (SELECT 1) x WHERE id = 1')",
         "conn.execute('DROP TABLE tmp_orders')",
         "conn.execute('DROP DATABASE test_shop')",
         "conn.execute('TRUNCATE TABLE tmp_orders, tmp_items')",
@@ -123,6 +129,7 @@ def test_statements_that_leave_shared_data_alone(
         "import os, psycopg\n"
         "conn = psycopg.connect(host='localhost', password=os.environ['DB_PASSWORD'])\n",
         "import sqlite3\nconn = sqlite3.connect(':memory:')\n",
+        "import os\nfrom sqlite3 import connect\nconn = connect(os.environ['DATABASE'])\n",
         # A throwaway server.
         "from testcontainers.postgres import PostgresContainer\n" + CONNECT,
         # A guard.
@@ -211,6 +218,18 @@ def test_an_imported_module_on_sqlite(config: RunConfig, clock: Iterator[datetim
     test = "from shop import db\nconn = db.connect()\n" + DROP
 
     assert _run(config, clock, {"shop/db.py": module, "tests/test_a.py": test}).findings == []
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        "import os, psycopg\nconn = psycopg.connect(host=os.environ['PGHOST'])\n",
+        # SQLite is used too, for something else.
+        "import sqlite3\ncache = sqlite3.connect(':memory:')\n" + CONNECT,
+    ],
+)
+def test_other_shared_connections(config: RunConfig, clock: Iterator[datetime], setup: str) -> None:
+    assert _reported(_run(config, clock, {"tests/test_a.py": setup + DROP})) == ["tests/test_a.py"]
 
 
 def test_only_the_target_of_a_connection_makes_it_local(

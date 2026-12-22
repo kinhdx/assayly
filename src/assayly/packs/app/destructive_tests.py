@@ -56,7 +56,9 @@ _THROWAWAY = re.compile(
     r"(?i)(^|[^a-z])(tests?|testing|tmp|temp|pytest|dummy|fixture|sandbox)([^a-z]|$)"
 )
 # A variable that says where to connect. One named for tests is a setting of its own.
-_TARGET_VARIABLE = re.compile(r"(?i)(^|_)(host|hostname|server|url|uri|dsn|endpoint|database)(_|$)")
+_TARGET_VARIABLE = re.compile(
+    r"(?i)(^|_)(host|hostname|server|url|uri|dsn|endpoint|database)(_|$)|^PG(HOST|HOSTADDR|DATABASE|SERVICE)$"
+)
 _NOT_DATABASE = re.compile(r"(?i)(^|_)(api|http|https|web|site|proxy|redis|callback|webhook)(_|$)")
 _LOCAL = re.compile(r"(?i)^(localhost|127(\.\d+){3}|::1|0\.0\.0\.0|host\.docker\.internal)$")
 # Text a guard compares with: a local host, or the mark of a test database or environment.
@@ -70,7 +72,13 @@ _TARGET_ARGUMENTS = frozenset(
 # What a test replaces to keep a module from connecting.
 _CONNECTION = re.compile(r"(?i)connect|engine|session|pool|cursor|^(get_)?(db|database|client)$")
 _THROWAWAY_MODULES = frozenset(
-    {"testcontainers", "pytest_postgresql", "pytest_mysql", "pytest_docker", "sqlite3", "duckdb"}
+    {"testcontainers", "pytest_postgresql", "pytest_mysql", "pytest_docker"}
+)
+# Drivers whose connections are files or memory, not servers.
+_LOCAL_DRIVERS = ("sqlite3", "aiosqlite", "duckdb")
+# WHERE outside quotes and parentheses; `_filtered` counts the latter.
+_WHERE = re.compile(
+    r"""(?isx) '[^']*(?:'|\Z) | "[^"]*(?:"|\Z) | `[^`]*(?:`|\Z) | [()] | \bwhere\b"""
 )
 
 
@@ -222,6 +230,8 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
 
 def _own(action: str, name: str, created: set[str]) -> bool:
     """Whether a statement stays in a database the file creates: drops it, or names it."""
+    if action in {"DROP USER", "DROP ROLE", "CREATE USER"}:  # these belong to the server
+        return False
     if action in {"DROP DATABASE", "DROP SCHEMA"}:
         return name in created
     return "." in name and name.split(".")[0] in created
@@ -347,7 +357,7 @@ def _call(node: ast.Call, module: _Module) -> None:
                 if _HOLE not in database and "%" not in database:  # a name that can be matched
                     module.created.add(database)
             module.destroys += [(node.lineno, *found) for found in _destructive(statement)]
-    if _CONNECT.match(method):
+    if _CONNECT.match(method) and not _on_local_driver(name, module):
         module.connects = True
         # A host given by name is a target whatever it says; a first argument may be anything.
         named = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]
@@ -391,9 +401,27 @@ def _destructive(statement: str) -> list[tuple[str, str]]:
     if found is None:
         return []
     action = " ".join(found.group("verb").upper().split())
-    if action == "DELETE FROM" and re.search(r"(?i)\bwhere\b", found.group("rest")):
+    if action == "DELETE FROM" and _filtered(found.group("rest")):
         return []
     return [(action, _bare(name)) for name in re.split(r"\s*,\s*", found.group("names"))]
+
+
+def _filtered(rest: str) -> bool:
+    """Whether a DELETE has a WHERE of its own, not one in a string or a subquery."""
+    depth = 0
+    for token in _WHERE.finditer(rest):
+        text = token.group()
+        depth += (text == "(") - (text == ")")
+        if depth == 0 and text.lower() == "where":
+            return True
+    return False
+
+
+def _on_local_driver(name: str, module: _Module) -> bool:
+    driver, _, function = name.rpartition(".")
+    return driver in _LOCAL_DRIVERS or (
+        not driver and any(f"{d}.{function}" in module.imports for d in _LOCAL_DRIVERS)
+    )
 
 
 def _bare(name: str) -> str:
