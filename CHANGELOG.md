@@ -5,9 +5,16 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-23
+
 ### Changed
-- `SECURITY.md` gives the reason for each open OpenSSF Scorecard finding, and why the advisories in
-  Semgrep's dependencies wait for a Semgrep release.
+- The GitHub Action runs the released full image of its version by default instead of building it,
+  which saves a few minutes per run. Set `image: ""` to build it as before.
+- `SECURITY.md` gives the reason for each open OpenSSF Scorecard finding.
+
+### Security
+- The full image has `mcp` 1.30.0, a dependency of Semgrep with fixes for known advisories, in place
+  of the 1.29.0 that Semgrep requires. Assayly does not use the Semgrep command that needs it.
 
 ## [0.4.0] - 2026-12-23
 
@@ -305,7 +312,8 @@ benchmark).
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
 
-[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/kinhdx/assayly/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/kinhdx/assayly/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/kinhdx/assayly/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kinhdx/assayly/compare/v0.2.0...v0.3.0

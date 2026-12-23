@@ -35,14 +35,15 @@ Assayly is designed to process confidential code and configuration:
   [how to verify them](docs/ci.md#verify-a-release-image).
 - Assayly's own code is scanned by CodeQL, and the repository by OpenSSF Scorecard.
 
-Known advisories in the `full` image come from the versions Semgrep requires of its own
-dependencies, which Assayly does not override. Semgrep 1.190.0, its latest release on 2026-12-23,
-requires exactly `mcp` 1.29.0 and a `wcmatch` 8.x, so the fixed versions have to wait for a Semgrep
-release that allows them:
+Semgrep 1.190.0, its latest release on 2026-12-23, requires versions of two dependencies that have
+known advisories:
 
-- `mcp` (fixed in 1.30.0): Semgrep's MCP server and client. Assayly only calls `semgrep scan`.
-- `wcmatch` (fixed in 13.0.0): slow matching of crafted paths. At worst an audit takes longer or
-  the Semgrep check stops at its time limit.
+- `mcp` 1.29.0: the `full` image installs 1.30.0, which has the fixes, instead
+  (`ci/semgrep/overrides.txt`). Assayly only calls `semgrep scan`, which CI tests with that version;
+  `semgrep mcp` is not tested.
+- `wcmatch` 8.x (fixed in 13.0.0): slow matching of crafted paths. At worst an audit takes longer or
+  the Semgrep check stops at its time limit. This stays open until a Semgrep release allows the
+  fixed version.
 
 These are measures, not a certification: Assayly has not been audited by a third party.
 
@@ -56,10 +57,10 @@ stay open for the reason given:
 | Maintained | The repository is less than 90 days old. |
 | Code-Review | There is one maintainer, so no second person approves changes. Changes go through pull requests with CI and automated review, which Scorecard does not count as approval. |
 | SAST | CodeQL was added for 0.4.0; the commits before it were not scanned. |
-| Vulnerabilities | The outdated packages in `demo/`, which the audit must find, and the Semgrep dependencies named above. None is a dependency of Assayly itself. |
+| Vulnerabilities | The outdated packages in `demo/`, which the audit must find, and the `wcmatch` advisories named above. None is a dependency of Assayly itself. |
 | Pinned-Dependencies | The two demo Dockerfiles. The images, actions and dependencies of Assayly are pinned, and a test checks it. |
 | Fuzzing | Assayly is not fuzzed. Its tests include malformed and hostile input, which is not the same. |
-| CII-Best-Practices | The project has not applied for the OpenSSF Best Practices badge. |
+| CII-Best-Practices | The [passing badge](https://www.bestpractices.dev/projects/18627) is in progress. |
 
 ## Supported versions
 

@@ -1,10 +1,10 @@
 {
-  "assayly": "0.4.0",
+  "assayly": "0.4.1",
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261222T193734Z-cc5d70ab",
-  "seconds": 10.03,
+  "run_id": "20261223T161920Z-5ea94c97",
+  "seconds": 11.62,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
@@ -20,7 +20,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.05,
+      "seconds": 0.07,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.08,
+      "seconds": 0.1,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -72,7 +72,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.01,
+      "seconds": 0.02,
       "expected": 6,
       "found": 6,
       "not_run": 0,
@@ -92,7 +92,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.17,
+      "seconds": 0.21,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -114,7 +114,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.38,
+      "seconds": 0.47,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -126,7 +126,7 @@
       "tools": [
         "osv-scanner osv-scanner version: 2.7.1"
       ],
-      "seconds": 1.61,
+      "seconds": 1.25,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -148,7 +148,7 @@
       "tools": [
         "semgrep 1.190.0"
       ],
-      "seconds": 3.37,
+      "seconds": 4.14,
       "expected": 15,
       "found": 15,
       "not_run": 0,
@@ -230,7 +230,7 @@
       "path": ".env.production",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/3",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -866,7 +866,7 @@
       "path": "compose.yaml",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/3",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null

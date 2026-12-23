@@ -1,0 +1,3 @@
+# Newer than the version Semgrep requires (mcp==1.29.0), for the security fixes in it. Remove a
+# line once a Semgrep release allows the fixed version.
+mcp==1.30.0

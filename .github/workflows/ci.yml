@@ -132,11 +132,11 @@ jobs:
           echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum -c -
           install -m 0755 osv-scanner "$HOME/.local/bin/osv-scanner"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      # The same locked dependencies as the full image.
+      # The same locked dependencies as the full image, installed the same way.
       - name: Install pinned Semgrep
         run: |
           uv venv --python 3.12 "$HOME/semgrep"
-          uv pip install --python "$HOME/semgrep" --require-hashes -r ci/semgrep/requirements.txt
+          uv pip install --python "$HOME/semgrep" --no-deps --require-hashes -r ci/semgrep/requirements.txt
           ln -s "$HOME/semgrep/bin/semgrep" "$HOME/.local/bin/semgrep"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

@@ -6,8 +6,8 @@ check runs (promptfoo is not included: `ai.promptfoo` needs an authorized endpoi
 engagement). Each release publishes both images to GitHub Container Registry (linux/amd64):
 
 ```bash
-docker pull ghcr.io/kinhdx/assayly:0.4.0       # slim: Assayly only, checks that need an analyser are skipped
-docker pull ghcr.io/kinhdx/assayly:0.4.0-full  # full: with the analysers
+docker pull ghcr.io/kinhdx/assayly:0.4.1       # slim: Assayly only, checks that need an analyser are skipped
+docker pull ghcr.io/kinhdx/assayly:0.4.1-full  # full: with the analysers
 ```
 
 `latest` and `full` follow the newest release; pin a version (or a digest) in CI. To build the
@@ -40,8 +40,8 @@ two checks are skipped and say so in the report.
 
 ## GitHub Actions
 
-The repository is a composite action ([`action.yml`](../action.yml)). It builds the full image from
-its own Dockerfile (or runs the image given in `image`), audits the workspace mounted read-only,
+The repository is a composite action ([`action.yml`](../action.yml)). It runs the released full image
+of its own version (or the image given in `image`; empty builds one from its Dockerfile), audits the workspace mounted read-only,
 uploads `findings.sarif` to code scanning and the reports as an artifact, then fails with the
 audit's exit code.
 
@@ -77,7 +77,7 @@ jobs:
 | `baseline` | empty | An earlier `findings.json`, relative to the workspace |
 | `config` | empty | Run configuration file, relative to the workspace |
 | `allow-network` | `false` | Let `app.osv` and `app.deps-exist` run |
-| `image` | empty | Image to run instead of building the full image |
+| `image` | the full image of the action's version | Image to run, for example one pinned by digest; empty: build the full image, which takes a few minutes |
 | `upload-sarif` | `true` | Upload the SARIF to code scanning |
 | `artifact-name` | `assayly-report` | Artifact holding the reports; empty: none |
 
@@ -94,6 +94,9 @@ audit several folders.
 - **Baseline**: to adopt the gate on existing code, run once, commit that run's `findings.json`
   (it holds no secret values) as `.assayly/baseline.json`, and pass it as `baseline`. Refresh it
   when you accept the remaining findings.
+- **Image**: the default image is named by its version tag, so pinning the action to a commit does
+  not pin the image. To pin both, set `image` to the digest you
+  [verified](#verify-a-release-image) (`ghcr.io/kinhdx/assayly@sha256:<digest>`).
 - **Paths** given to the action must sit inside the workspace: only the workspace is mounted.
 
 This repository's CI runs the action on [`demo/app`](../demo/app) with the full image it builds
@@ -135,7 +138,7 @@ that can, or write the output elsewhere and copy it into the project directory f
 mkdir -p runs
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/my-app:/target:ro" -v "$PWD/runs:/out" \
-  ghcr.io/kinhdx/assayly:0.4.0-full run /target --out /out --fail-on high
+  ghcr.io/kinhdx/assayly:0.4.1-full run /target --out /out --fail-on high
 ```
 
 `HOME=/tmp` gives the analysers a writable home when `--user` names a user the image does not
@@ -148,7 +151,7 @@ tag and commit built it) and an SBOM in SPDX format. Both are signed with the re
 identity (Sigstore, no long-lived key) and checked with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-version=0.4.0
+version=0.4.1
 image="oci://ghcr.io/kinhdx/assayly:$version-full"
 gh attestation verify "$image" --repo kinhdx/assayly \
   --signer-workflow kinhdx/assayly/.github/workflows/release.yml \
@@ -166,5 +169,7 @@ A tag can be moved; to keep the image you verified, use it by digest (`...@sha25
 
 Change the version and checksum in `ci/analyser-versions.sh`. For Semgrep, also change
 `ci/semgrep/requirements.in` and lock it again with the command at the top of
-`ci/semgrep/requirements.txt`; `tests/test_supply_chain.py` checks that they agree. The build
+`ci/semgrep/requirements.txt`; `tests/test_supply_chain.py` checks that they agree. A line in
+`ci/semgrep/overrides.txt` replaces a version Semgrep requires with one that has security fixes:
+remove it once the new Semgrep release allows that version. The build
 backend is locked the same way in `ci/hatchling/`.

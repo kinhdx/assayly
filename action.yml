@@ -1,8 +1,7 @@
 name: Assayly audit
 description: >-
-  Audit a repository with Assayly in its full container image (gitleaks, osv-scanner and Semgrep
-  included), upload the SARIF to code scanning and the reports as an artifact, and fail on findings
-  at or above a severity.
+  Evidence-first security audit of AI agents, MCP servers and AI-generated code, with SARIF for
+  code scanning.
 branding:
   icon: check-square
   color: blue
@@ -29,9 +28,9 @@ inputs:
     default: "false"
   image:
     description: >-
-      Container image to run, for example a released full image (ghcr.io/kinhdx/assayly:0.4.0-full).
-      Empty: build the full image from this action's Dockerfile (a few minutes on a hosted runner).
-    default: ""
+      Container image to run: by default the released full image of this version. Empty: build the
+      full image from this action's Dockerfile (a few minutes on a hosted runner).
+    default: ghcr.io/kinhdx/assayly:0.4.1-full
   upload-sarif:
     description: >-
       Upload findings.sarif to GitHub code scanning (needs code scanning enabled and the
