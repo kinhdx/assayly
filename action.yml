@@ -30,7 +30,7 @@ inputs:
     description: >-
       Container image to run: by default the released full image of this version. Empty: build the
       full image from this action's Dockerfile (a few minutes on a hosted runner).
-    default: ghcr.io/kinhdx/assayly:0.4.2-full
+    default: ghcr.io/kinhdx/assayly:0.4.3-full
   upload-sarif:
     description: >-
       Upload findings.sarif to GitHub code scanning (needs code scanning enabled and the
