@@ -1,6 +1,6 @@
 # Benchmark: Assayly on the demo project
 
-Assayly 0.4.3, network allowed, Python 3.12.16 on Linux x86_64, run `20261223T175328Z-d8f7134a`.
+Assayly 0.4.3, network allowed, Python 3.12.16 on Linux x86_64, run `20261223T175758Z-53f7a647`.
 
 | Measure | Result |
 |---|---|
@@ -13,26 +13,26 @@ Assayly 0.4.3, network allowed, Python 3.12.16 on Linux x86_64, run `20261223T17
 | Proof tests verified fixed (`assayly verify`) | 16 of 16 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 14 |
-| Audit time | 10.52 s |
+| Audit time | 8.51 s |
 
 ## Per check
 
 | Check | Outcome | Tools | Planted | Found | False positives | Seconds |
 |---|---|---|---|---|---|---|
 | ai.agent-config | failed | - | 2 | 2 | 0 | 0.02 |
-| ai.automations | failed | - | 3 | 3 | 0 | 0.05 |
-| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.01 |
+| ai.automations | failed | - | 3 | 3 | 0 | 0.04 |
+| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.0 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
-| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.07 |
+| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.05 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
 | app.ci-workflows | failed | - | 6 | 6 | 0 | 0.01 |
 | app.config-credentials | failed | - | 1 | 1 | 0 | 0.01 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.17 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.28 |
 | app.gitlab-ci | failed | - | 1 | 1 | 0 | 0.01 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.36 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.8.1 | 4 | 4 | 0 | 3.29 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.28 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.8.1 | 4 | 4 | 0 | 2.03 |
 | app.project-hygiene | failed | - | 4 | 4 | 0 | 0.01 |
-| app.semgrep | failed | semgrep 1.190.0 | 15 | 15 | 0 | 2.8 |
+| app.semgrep | failed | semgrep 1.190.0 | 15 | 15 | 0 | 2.58 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 | app.test-isolation | failed | - | 1 | 1 | 0 | 0.0 |
 

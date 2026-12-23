@@ -46,14 +46,14 @@ ol.fixes > li { margin-bottom: 12px; }
 <body>
 <h1>Audit report: assayly-demo / ledgerly</h1>
 <dl class="summary">
-<dt>Run</dt><dd><code>20261223T175328Z-d8f7134a</code></dd>
+<dt>Run</dt><dd><code>20261223T175758Z-53f7a647</code></dd>
 <dt>Target kind</dt><dd>app</dd>
-<dt>Started</dt><dd>2026-12-23T17:53:28.234191+00:00</dd>
-<dt>Finished</dt><dd>2026-12-23T17:53:38.681217+00:00</dd>
+<dt>Started</dt><dd>2026-12-23T17:57:58.439829+00:00</dd>
+<dt>Finished</dt><dd>2026-12-23T17:58:06.886113+00:00</dd>
 <dt>Assayly</dt><dd>0.4.3</dd>
 <dt>Network allowed</dt><dd>yes</dd>
 <dt>Findings</dt><dd>77 (52 confirmed, 25 to review)</dd>
-<dt>Measured accuracy</dt><dd>On the demo project, with network access, Assayly 0.4.2 found 56 of 56 planted defects, with 0 false positives and 0 decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
+<dt>Measured accuracy</dt><dd>On the demo project, with network access, Assayly 0.4.3 found 56 of 56 planted defects, with 0 false positives and 0 decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
 </dl>
 
 <h2 id="scope">Scope and limits</h2>
@@ -787,13 +787,13 @@ apply to.</p>
 <h3><code>app.gitleaks: secret/generic-api-key</code> Possible hard-coded secret (3 findings)</h3>
 <div><span class="sev sev-high">high</span> to review · gitleaks gitleaks version 8.30.1 · CWE 5.0 CWE-798</div>
 <ul>
-<li><code>app.gitleaks/1</code>: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+<li><code>app.gitleaks/1</code>: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 <ul>
 </ul></li>
-<li><code>app.gitleaks/2</code>: gitleaks rule &#39;generic-api-key&#39; matched PAYMENTS_API_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+<li><code>app.gitleaks/2</code>: gitleaks rule &#39;generic-api-key&#39; matched POSTGRES_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 <ul>
 </ul></li>
-<li><code>app.gitleaks/3</code>: gitleaks rule &#39;generic-api-key&#39; matched POSTGRES_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+<li><code>app.gitleaks/3</code>: gitleaks rule &#39;generic-api-key&#39; matched NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 <ul>
 </ul></li>
 </ul>
