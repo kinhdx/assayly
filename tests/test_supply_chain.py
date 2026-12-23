@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parents[1]
 WORKFLOWS = [*sorted((ROOT / ".github" / "workflows").glob("*.y*ml")), ROOT / "action.yml"]
@@ -73,3 +75,23 @@ def test_semgrep_is_locked_with_hashes_at_the_pinned_version() -> None:
     assert len(re.findall(r"^\S+==\S+.*\\\n\s+--hash=sha256:", locked, re.MULTILINE)) == len(
         packages
     )
+
+
+def test_the_semgrep_lockfile_has_the_overridden_versions() -> None:
+    folder = ROOT / "ci" / "semgrep"
+    overrides = re.findall(
+        r"^\w\S*==\S+$", (folder / "overrides.txt").read_text(encoding="utf-8"), re.MULTILINE
+    )
+    locked = (folder / "requirements.txt").read_text(encoding="utf-8")
+
+    assert overrides
+    assert [pin for pin in overrides if f"\n{pin} " not in locked] == []
+
+
+def test_the_action_runs_the_image_of_its_own_version() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
+
+    image = f"ghcr.io/kinhdx/assayly:{project['version']}-full"
+    assert action["inputs"]["image"]["default"] == image
+    assert len(action["description"]) < 125  # one short line on GitHub Marketplace
