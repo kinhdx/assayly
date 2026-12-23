@@ -1,5 +1,7 @@
 # Assayly
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18627/badge)](https://www.bestpractices.dev/projects/18627)
+
 Evidence-first audits for AI systems and AI-built software.
 
 Assayly reviews two kinds of targets:

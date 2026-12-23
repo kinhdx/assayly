@@ -46,7 +46,7 @@ yourself, scan its [SBOM](docs/ci.md#verify-a-release-image).
   for, in glibc, systemd, perl, util-linux and others. None has a fix that the images lack. The base
   image is updated monthly.
 - **osv-scanner 2.8.1**, its latest release (`full` image): built with Go 1.27.3; 1.27.4 and 1.27.5 fix
-  denial-of-service and proxy handling problems in Go's HTTP and MIME code. It runs only when
+  denial-of-service and proxy handling problems in Go's HTTP, MIME and JSON code. It runs only when
   network access is allowed, and then talks to OSV and deps.dev.
 - **`wcmatch` 8.x** (`full` image; fixed in 13.0.0): slow matching of crafted paths. At worst an audit
   takes longer or the Semgrep check stops at its time limit. Semgrep 1.190.0, its latest release,
@@ -70,7 +70,7 @@ stay open for the reason given:
 | Vulnerabilities | The outdated packages in `demo/`, which the audit must find, and the `wcmatch` advisories named above. None is a dependency of Assayly itself. |
 | Pinned-Dependencies | The two demo Dockerfiles. The base images, actions and dependencies of Assayly are pinned, and a test checks it. |
 | Fuzzing | Assayly is not fuzzed. Its tests include malformed and hostile input, which is not the same. |
-| CII-Best-Practices | The [passing badge](https://www.bestpractices.dev/projects/18627) is in progress. |
+| CII-Best-Practices | The project has the [passing badge](https://www.bestpractices.dev/projects/18627), a self-assessment. The top score needs the gold badge. |
 
 ## Supported versions
 
