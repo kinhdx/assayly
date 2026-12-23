@@ -1,16 +1,16 @@
 {
-  "assayly": "0.4.1",
+  "assayly": "0.4.2",
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261223T161920Z-5ea94c97",
-  "seconds": 11.62,
+  "run_id": "20261223T164800Z-84abba58",
+  "seconds": 11.51,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.03,
+      "seconds": 0.04,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -92,7 +92,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.21,
+      "seconds": 0.18,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -114,7 +114,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.47,
+      "seconds": 0.48,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -124,9 +124,9 @@
       "outcome": "failed",
       "message": null,
       "tools": [
-        "osv-scanner osv-scanner version: 2.7.1"
+        "osv-scanner osv-scanner version: 2.8.1"
       ],
-      "seconds": 1.25,
+      "seconds": 1.22,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -148,7 +148,7 @@
       "tools": [
         "semgrep 1.190.0"
       ],
-      "seconds": 4.14,
+      "seconds": 4.13,
       "expected": 15,
       "found": 15,
       "not_run": 0,
@@ -189,7 +189,7 @@
     "proofs_fixed": 16,
     "fixed_tree_findings": 0,
     "live_data_findings": 0,
-    "fixed_tree_live_data_findings": 26,
+    "fixed_tree_live_data_findings": 14,
     "fixed_tree_checks_ran": [
       "ai.agent-config",
       "ai.automations",
@@ -230,7 +230,7 @@
       "path": ".env.production",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/3",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -242,7 +242,7 @@
       "path": "server/billing.js",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/2",
+      "finding": "app.gitleaks/3",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -866,7 +866,7 @@
       "path": "compose.yaml",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/2",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -892,38 +892,6 @@
     {
       "check": "app.osv",
       "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency anyio 4.9.0",
-      "paths": [
-        "requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency anyio 4.9.0",
-      "paths": [
-        "requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency certifi 2026.7.22",
-      "paths": [
-        "requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency idna 3.9.0",
-      "paths": [
-        "requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
       "title": "Vulnerable dependency starlette 0.41.3",
       "paths": [
         "requirements.txt"
@@ -975,54 +943,6 @@
       "title": "Vulnerable dependency starlette 0.41.3",
       "paths": [
         "requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency tqdm 4.9.0",
-      "paths": [
-        "requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency tqdm 4.9.0",
-      "paths": [
-        "requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency anyio 4.9.0",
-      "paths": [
-        "services/reports/requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency anyio 4.9.0",
-      "paths": [
-        "services/reports/requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency certifi 2026.7.22",
-      "paths": [
-        "services/reports/requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency idna 3.9.0",
-      "paths": [
-        "services/reports/requirements.txt"
       ]
     },
     {
@@ -1077,22 +997,6 @@
       "check": "app.osv",
       "rule": "vulnerable-dependency",
       "title": "Vulnerable dependency starlette 0.41.3",
-      "paths": [
-        "services/reports/requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency tqdm 4.9.0",
-      "paths": [
-        "services/reports/requirements.txt"
-      ]
-    },
-    {
-      "check": "app.osv",
-      "rule": "vulnerable-dependency",
-      "title": "Vulnerable dependency tqdm 4.9.0",
       "paths": [
         "services/reports/requirements.txt"
       ]
