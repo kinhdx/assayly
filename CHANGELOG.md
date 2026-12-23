@@ -5,6 +5,10 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `SECURITY.md` gives the reason for each open OpenSSF Scorecard finding, and why the advisories in
+  Semgrep's dependencies wait for a Semgrep release.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added
