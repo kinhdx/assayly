@@ -669,8 +669,14 @@ def _seconds(text: str) -> float:
 
 @pytest.mark.parametrize(
     "unit",
-    ["'\n\"\n", "'a\na' \\\n", "x='a\nb' <<a\na\n"],
-    ids=["unclosed quotes", "quotes and continued lines", "quotes and heredocs"],
+    ["'\n\"\n", "'a\na' \\\n", "x='a\nb' <<a\na\n", "cat <<EOF\n", "\\\n"],
+    ids=[
+        "unclosed quotes",
+        "quotes and continued lines",
+        "quotes and heredocs",
+        "heredocs that never end",
+        "continued lines only",
+    ],
 )
 def test_hostile_scripts_are_read_in_linear_time(unit: str) -> None:
     # Four times the input takes about four times as long; a quadratic reader takes sixteen.
