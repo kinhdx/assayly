@@ -3,8 +3,8 @@
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261223T161348Z-440056bc",
-  "seconds": 11.19,
+  "run_id": "20261223T161920Z-5ea94c97",
+  "seconds": 11.62,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.09,
+      "seconds": 0.1,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -92,7 +92,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.19,
+      "seconds": 0.21,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -126,7 +126,7 @@
       "tools": [
         "osv-scanner osv-scanner version: 2.7.1"
       ],
-      "seconds": 1.2,
+      "seconds": 1.25,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -148,7 +148,7 @@
       "tools": [
         "semgrep 1.190.0"
       ],
-      "seconds": 4.05,
+      "seconds": 4.14,
       "expected": 15,
       "found": 15,
       "not_run": 0,
