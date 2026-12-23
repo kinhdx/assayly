@@ -30,7 +30,8 @@ USER root
 COPY ci/analyser-versions.sh /tmp/analyser-versions.sh
 COPY ci/semgrep/requirements.txt /tmp/semgrep-requirements.txt
 # Release binaries are checked against the pinned SHA-256. Semgrep gets its own virtualenv, so its
-# dependencies cannot change Assayly's.
+# dependencies cannot change Assayly's. --no-deps: the lockfile is complete, and
+# ci/semgrep/overrides.txt departs from what Semgrep declares.
 RUN set -eu; \
     . /tmp/analyser-versions.sh; \
     fetch() { python -c 'import sys, urllib.request; urllib.request.urlretrieve(*sys.argv[1:])' "$1" "$2"; }; \
@@ -41,7 +42,7 @@ RUN set -eu; \
     echo "${OSV_SCANNER_SHA256}  /tmp/osv-scanner" | sha256sum -c -; \
     install -m 0755 /tmp/osv-scanner /usr/local/bin/osv-scanner; \
     python -m venv /opt/semgrep; \
-    /opt/semgrep/bin/pip install --no-cache-dir --require-hashes -r /tmp/semgrep-requirements.txt; \
+    /opt/semgrep/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/semgrep-requirements.txt; \
     test "$(/opt/semgrep/bin/pip show semgrep | sed -n 's/^Version: //p')" = "${SEMGREP_VERSION}"; \
     ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep; \
     rm -f /tmp/gitleaks.tar.gz /tmp/osv-scanner /tmp/analyser-versions.sh \
