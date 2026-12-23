@@ -5,6 +5,21 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-24
+
+### Changed
+- osv-scanner 2.8.1 (was 2.7.1) in the full image and the GitHub Action.
+
+### Removed
+- pip is no longer in the images: audits do not need it, and it has known advisories. An image that
+  installs packages on top of these has to bring its own installer.
+
+### Security
+- The full image has gitleaks 8.30.1 compiled with Go 1.27.5 and current modules, in place of the
+  published binary, whose Go and `golang.org/x/crypto` versions have known advisories.
+- `SECURITY.md` lists the known advisories left in the images. It named only those of two Semgrep
+  dependencies before.
+
 ## [0.4.1] - 2026-12-23
 
 ### Changed
@@ -312,7 +327,8 @@ benchmark).
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
 
-[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/kinhdx/assayly/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/kinhdx/assayly/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/kinhdx/assayly/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/kinhdx/assayly/compare/v0.3.0...v0.3.1
