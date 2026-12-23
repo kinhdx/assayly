@@ -1,8 +1,8 @@
 # The published demo benchmark (docs/demo/benchmark.md), shown in every report as measured on the
 # demo project, not on the audited target. Copy the values from docs/demo/benchmark.json when the
 # benchmark is refreshed: tests/test_demo.py checks that the two agree.
-assayly: "0.4.0"
-run_id: 20261222T193734Z-cc5d70ab
+assayly: "0.4.1"
+run_id: 20261223T161348Z-440056bc
 network: true
 expectations: 56
 found: 56

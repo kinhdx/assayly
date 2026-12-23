@@ -1,7 +1,7 @@
 ﻿# Published audit of the demo project
 
 The audit of [`demo/app`](../../demo/app) and the benchmark results, as produced by the CI `tools`
-job ([run 51150857429](https://github.com/kinhdx/assayly/actions/runs/51150857429)) with pinned analysers and network access allowed:
+job ([run 51378335571](https://github.com/kinhdx/assayly/actions/runs/51378335571)) with pinned analysers and network access allowed:
 
 | File | Content |
 |---|---|
