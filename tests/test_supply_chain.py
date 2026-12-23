@@ -104,3 +104,10 @@ def test_gitleaks_is_compiled_from_the_pinned_version() -> None:
 
     assert f"\t{module} " in (ROOT / "ci" / "gitleaks" / "go.mod").read_text(encoding="utf-8")
     assert f"\n{module} h1:" in (ROOT / "ci" / "gitleaks" / "go.sum").read_text(encoding="utf-8")
+
+
+def test_the_image_and_ci_compile_gitleaks_with_the_same_go() -> None:
+    module = (ROOT / "ci" / "gitleaks" / "go.mod").read_text(encoding="utf-8")
+    [version] = re.findall(r"^go (\S+)$", module, re.MULTILINE)
+
+    assert f"\nFROM golang:{version}-" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
