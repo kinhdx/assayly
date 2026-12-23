@@ -41,6 +41,10 @@ jobs:
           persist-credentials: false
       - run: docker build -t assayly:ci .
       - run: docker run --rm assayly:ci --version
+      - name: No pip in the image
+        run: |
+          if docker run --rm --entrypoint python assayly:ci -c 'import pip'; then exit 1; fi
+          if docker run --rm --entrypoint python assayly:ci -c 'import ensurepip'; then exit 1; fi
       # End to end in the image: audit the demo from a read-only mount and check the outputs.
       - name: Audit the demo in the container
         run: |
@@ -125,9 +129,7 @@ jobs:
       - name: Install pinned analysers
         run: |
           mkdir -p "$HOME/.local/bin"
-          curl -fsSLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf gitleaks.tar.gz -C "$HOME/.local/bin" gitleaks
+          sh ci/gitleaks/install.sh "$HOME/.local/bin/gitleaks"
           curl -fsSLo osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
           echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum -c -
           install -m 0755 osv-scanner "$HOME/.local/bin/osv-scanner"

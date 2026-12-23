@@ -95,3 +95,19 @@ def test_the_action_runs_the_image_of_its_own_version() -> None:
     image = f"ghcr.io/kinhdx/assayly:{project['version']}-full"
     assert action["inputs"]["image"]["default"] == image
     assert len(action["description"]) < 125  # one short line on GitHub Marketplace
+
+
+def test_gitleaks_is_compiled_from_the_pinned_version() -> None:
+    versions = (ROOT / "ci" / "analyser-versions.sh").read_text(encoding="utf-8")
+    [version] = re.findall(r"^GITLEAKS_VERSION=(\S+)$", versions, re.MULTILINE)
+    module = f"github.com/zricethezav/gitleaks/v8 v{version}"
+
+    assert f"\t{module} " in (ROOT / "ci" / "gitleaks" / "go.mod").read_text(encoding="utf-8")
+    assert f"\n{module} h1:" in (ROOT / "ci" / "gitleaks" / "go.sum").read_text(encoding="utf-8")
+
+
+def test_the_image_and_ci_compile_gitleaks_with_the_same_go() -> None:
+    module = (ROOT / "ci" / "gitleaks" / "go.mod").read_text(encoding="utf-8")
+    [version] = re.findall(r"^go (\S+)$", module, re.MULTILINE)
+
+    assert f"\nFROM golang:{version}-" in (ROOT / "Dockerfile").read_text(encoding="utf-8")

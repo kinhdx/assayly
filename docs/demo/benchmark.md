@@ -1,6 +1,6 @@
 # Benchmark: Assayly on the demo project
 
-Assayly 0.4.1, network allowed, Python 3.12.16 on Linux x86_64, run `20261223T161920Z-5ea94c97`.
+Assayly 0.4.2, network allowed, Python 3.12.16 on Linux x86_64, run `20261223T165308Z-c571ec7b`.
 
 | Measure | Result |
 |---|---|
@@ -12,39 +12,31 @@ Assayly 0.4.1, network allowed, Python 3.12.16 on Linux x86_64, run `20261223T16
 | Proof tests failing before the fix | 16 of 16 |
 | Proof tests verified fixed (`assayly verify`) | 16 of 16 |
 | Findings in the fixed tree | 0 |
-| Live-data findings, not planted (demo / fixed tree) | 0 / 26 |
-| Audit time | 11.62 s |
+| Live-data findings, not planted (demo / fixed tree) | 0 / 14 |
+| Audit time | 8.15 s |
 
 ## Per check
 
 | Check | Outcome | Tools | Planted | Found | False positives | Seconds |
 |---|---|---|---|---|---|---|
-| ai.agent-config | failed | - | 2 | 2 | 0 | 0.03 |
-| ai.automations | failed | - | 3 | 3 | 0 | 0.07 |
-| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.01 |
+| ai.agent-config | failed | - | 2 | 2 | 0 | 0.02 |
+| ai.automations | failed | - | 3 | 3 | 0 | 0.05 |
+| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.0 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
-| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.1 |
+| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.07 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
-| app.ci-workflows | failed | - | 6 | 6 | 0 | 0.02 |
+| app.ci-workflows | failed | - | 6 | 6 | 0 | 0.01 |
 | app.config-credentials | failed | - | 1 | 1 | 0 | 0.01 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.21 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.11 |
 | app.gitlab-ci | failed | - | 1 | 1 | 0 | 0.01 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.47 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.7.1 | 4 | 4 | 0 | 1.25 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.35 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.8.1 | 4 | 4 | 0 | 1.04 |
 | app.project-hygiene | failed | - | 4 | 4 | 0 | 0.01 |
-| app.semgrep | failed | semgrep 1.190.0 | 15 | 15 | 0 | 4.14 |
+| app.semgrep | failed | semgrep 1.190.0 | 15 | 15 | 0 | 2.78 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 | app.test-isolation | failed | - | 1 | 1 | 0 | 0.0 |
 
 ## Live-data findings, demo and fixed tree (packages not planted; one line per package and version, which may have several advisories)
 
-- Vulnerable dependency anyio 4.9.0 (requirements.txt)
-- Vulnerable dependency anyio 4.9.0 (services/reports/requirements.txt)
-- Vulnerable dependency certifi 2026.7.22 (requirements.txt)
-- Vulnerable dependency certifi 2026.7.22 (services/reports/requirements.txt)
-- Vulnerable dependency idna 3.9.0 (requirements.txt)
-- Vulnerable dependency idna 3.9.0 (services/reports/requirements.txt)
 - Vulnerable dependency starlette 0.41.3 (requirements.txt)
 - Vulnerable dependency starlette 0.41.3 (services/reports/requirements.txt)
-- Vulnerable dependency tqdm 4.9.0 (requirements.txt)
-- Vulnerable dependency tqdm 4.9.0 (services/reports/requirements.txt)
