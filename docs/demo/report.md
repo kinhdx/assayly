@@ -2,14 +2,14 @@
 
 | | |
 |---|---|
-| Run | 20261223T164800Z-84abba58 |
+| Run | 20261223T165308Z-c571ec7b |
 | Target kind | app |
-| Started | 2026-12-23T16:48:00.727168+00:00 |
-| Finished | 2026-12-23T16:48:12.115569+00:00 |
+| Started | 2026-12-23T16:53:08.182448+00:00 |
+| Finished | 2026-12-23T16:53:16.259122+00:00 |
 | Assayly | 0.4.2 |
 | Network allowed | yes |
 | Findings | 77 (52 confirmed, 25 to review) |
-| Measured accuracy | On the demo project, with network access, Assayly 0.4.1 found 56 of 56 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
+| Measured accuracy | On the demo project, with network access, Assayly 0.4.2 found 56 of 56 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
 
 ## Scope and limits
 

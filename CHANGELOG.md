@@ -8,7 +8,9 @@ versioning: [SemVer](https://semver.org/).
 ## [0.4.2] - 2026-12-24
 
 ### Changed
-- osv-scanner 2.8.1 (was 2.7.1) in the full image and the GitHub Action.
+- osv-scanner 2.8.1 (was 2.7.1) in the full image and the GitHub Action. It can resolve transitive
+  Python dependencies to other versions, so `app.osv` findings can change: on the demo's fixed tree
+  it no longer reports four packages at old versions that a fresh install would not choose.
 
 ### Removed
 - pip is no longer in the images: audits do not need it, and it has known advisories. An image that
