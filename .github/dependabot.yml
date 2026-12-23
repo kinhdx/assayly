@@ -40,6 +40,14 @@ updates:
     ignore:
       # Its version is also in ci/analyser-versions.sh, and a new one rechecks the rules: by hand.
       - dependency-name: semgrep
+  - package-ecosystem: gomod
+    directory: "/ci/gitleaks"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    ignore:
+      # Its version is also in ci/analyser-versions.sh, and a new one rechecks the findings: by hand.
+      - dependency-name: github.com/zricethezav/gitleaks/v8
   - package-ecosystem: uv
     directory: "/"
     schedule:
