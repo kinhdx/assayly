@@ -87,7 +87,8 @@ uv run assayly schema --out schemas               # export the findings JSON Sch
 
 Run configuration keys (all optional): `tenant_id`, `project`, `target_name`, `target_kind` (`app` or
 `ai_system`), `output_dir`, `enabled_checks`, `disabled_checks`, `allow_network` (default `false`),
-`tool_timeout_seconds`, `automation_token_estimates`, `report_profile` (a YAML report profile merged
+`tool_timeout_seconds` and `check_timeout_seconds` (limits per external tool and per check without
+one, 600 each; a check stopped at its limit is reported as an error), `automation_token_estimates`, `report_profile` (a YAML report profile merged
 over the shipped `src/assayly/reporting/data/profile.yaml`; also `--report-profile`) and `promptfoo` (see [docs/ai-system-pack.md](docs/ai-system-pack.md)). Command-line options override the file; a relative `output_dir` is relative to the
 config file. Keep the output directory outside the target, or later runs will analyse earlier outputs.
 

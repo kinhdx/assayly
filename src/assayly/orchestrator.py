@@ -32,6 +32,8 @@ from assayly.reporters import JsonReporter, Reporter, SarifReporter, write_repor
 from assayly.reporting import Profile, ProfileRecorder, human_reporters, load_profile
 from assayly.runner import Runner
 from assayly.storage import Storage
+from assayly.worker import CheckStopped, CheckWorker, WorkerUnavailable
+from assayly.worker import Outcome as _Outcome
 
 NO_CHECKS_NOTE = "No checks ran. An empty result is not evidence that the target has no issues."
 OUTPUT_IN_TARGET_NOTE = (
@@ -42,8 +44,6 @@ MAX_PROOF_TESTS = 200  # per run, the most severe findings first; the rest get n
 _SEVERITY_RANK = [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO]
 
 Clock = Callable[[], datetime]
-# The result, findings, inventories, proofs, and the paths the check applied to.
-_Outcome = tuple[CheckResult, list[Finding], list[Inventory], list[ProofSpec], set[str]]
 RunIdFactory = Callable[[], str]
 
 
@@ -80,7 +80,14 @@ def run_audit(
     notes: Sequence[str] = (),
     clock: Clock = utc_now,
     run_id_factory: RunIdFactory = new_run_id,
+    worker: CheckWorker | None = None,
 ) -> RunOutcome:
+    """Run the selected checks and write the run documents.
+
+    With a ``worker``, installed checks that start no external tool run in its process, each for
+    at most ``check_timeout_seconds``. Other checks, and all without a worker, run in this process,
+    with no limit. The caller closes the worker.
+    """
     # The profile is read and its templates compiled before any check: an invalid profile
     # must not cost the run's findings.
     if reporters is None:
@@ -100,8 +107,8 @@ def run_audit(
     proofs: list[ProofSpec] = []
     read: dict[str, set[str]] = {}
     for check in selected:
-        result, produced, listed, proved, applied = _run_check(
-            check, config, runner, run_id, {f.id for f in findings}
+        result, produced, listed, proved, applied = _run_limited(
+            check, config, runner, run_id, {f.id for f in findings}, worker, run_notes
         )
         results.append(result)
         findings.extend(produced)
@@ -153,9 +160,53 @@ def _select(config: RunConfig, checks: Mapping[str, Check], notes: list[str]) ->
     return [check for check_id, check in sorted(checks.items()) if check_id in wanted - disabled]
 
 
-def _run_check(
+def _run_limited(
+    check: Check,
+    config: RunConfig,
+    runner: Runner,
+    run_id: str,
+    taken_ids: Set[str],
+    worker: CheckWorker | None,
+    notes: list[str],
+) -> _Outcome:
+    """Run a check in the worker when there is one and the check suits it, else here."""
+    here = (
+        check_attribute_problem(check) is not None
+        or check.required_tools  # the runner's timeout stops these, together with their tool
+        or (check.needs_network and not config.allow_network)  # skipped, nothing to limit
+    )
+    if worker is None or here:
+        return run_check(check, config, runner, run_id, taken_ids)
+    try:
+        outcome = worker.run(check, config, run_id, taken_ids)
+        _validate(outcome[1], check.id, config.tenant_id, run_id, taken_ids)
+        return outcome
+    except WorkerUnavailable as exc:
+        notes.append(f"Check {check.id} ran without a time limit: {exc}.")
+        return run_check(check, config, runner, run_id, taken_ids)
+    except CheckStopped as exc:
+        return _errored(check, str(exc))
+    except ValueError as exc:  # an answer that does not hold valid results
+        return _errored(check, f"{type(exc).__name__}: {exc}")
+
+
+def _errored(check: Check, message: str, tools: list[ToolInfo] | None = None) -> _Outcome:
+    valid = check_attribute_problem(check) is None
+    result = CheckResult(
+        check_id=check.id,
+        outcome=CheckOutcome.ERROR,
+        message=message,
+        tools=tools or [],
+        rules=list(check.report_rules) if valid else [],
+        covers=list(check.report_covers) if valid else [],
+    )
+    return result, [], [], [], set()
+
+
+def run_check(
     check: Check, config: RunConfig, runner: Runner, run_id: str, taken_ids: Set[str]
 ) -> _Outcome:
+    """Run one check in this process; whatever it raises becomes part of the outcome."""
     # Declared even when the check does not run, so a report can tell which dimensions it misses.
     valid = check_attribute_problem(check) is None
     rules = list(check.report_rules) if valid else []
@@ -203,20 +254,7 @@ def _run_check(
     except CheckSkipped as exc:
         return skipped(str(exc) or "Skipped by the check.", tool_list)
     except Exception as exc:  # one broken check must not abort the audit
-        return (
-            CheckResult(
-                check_id=check.id,
-                outcome=CheckOutcome.ERROR,
-                message=f"{type(exc).__name__}: {exc}",
-                tools=tool_list,
-                rules=rules,
-                covers=covers,
-            ),
-            [],
-            [],
-            [],
-            set(),
-        )
+        return _errored(check, f"{type(exc).__name__}: {exc}", tool_list)
     outcome = CheckOutcome.FAILED if produced else CheckOutcome.PASSED
     # Kept only when the check says it reports them all; a partial record would claim "nothing".
     read = set(ctx.inputs) if check.reports_inputs else set()

@@ -79,6 +79,16 @@ Done when:
 - CodeQL has no open alert in product code, and each open Scorecard finding is fixed or explained;
 - SARIF output validates against the OASIS 2.1.0 schema (tested in CI).
 
+## v0.5: hostile input
+
+| # | Item | Status |
+|---|---|---|
+| F1 | Time limit for checks that run in Python, in a separate process | done |
+| F2 | Fuzzing: Hypothesis in the tests, Atheris in CI | planned |
+| F3 | Release checks in the repository, a weekly check of the published release | planned |
+| F4 | `ai.automations`: Render, Netlify, Supabase `pg_cron` and Railway schedules | planned |
+| F5 | Release 0.5.0: demo and benchmark refreshed | planned |
+
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.
 - Map to CWE and OWASP IDs with the list version recorded.

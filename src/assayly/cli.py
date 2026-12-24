@@ -134,6 +134,7 @@ def run(
     from assayly.reporting import ProfileError, load_profile
     from assayly.runner import LocalRunner
     from assayly.storage import LocalStorage
+    from assayly.worker import CheckWorker
 
     # The CLI is the only layer that reads the current directory and the environment.
     try:
@@ -164,14 +165,17 @@ def run(
 
     discovery = discover_checks()
     storage = LocalStorage(run_config.output_dir)
-    outcome = run_audit(
-        run_config,
-        checks=discovery.checks,
-        runner=LocalRunner(env=dict(os.environ)),
-        storage=storage,
-        reporters=reporters,
-        notes=discovery.errors,
-    )
+    env = dict(os.environ)
+    with CheckWorker(env, discovery) as worker:
+        outcome = run_audit(
+            run_config,
+            checks=discovery.checks,
+            runner=LocalRunner(env=env),
+            storage=storage,
+            reporters=reporters,
+            notes=discovery.errors,
+            worker=worker,
+        )
 
     report = outcome.report
     run_dir = storage.run_dir(report.tenant_id, report.run_id)
