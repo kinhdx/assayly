@@ -23,8 +23,8 @@ new process.
 - Checks with `required_tools` stay in the calling process. The runner already limits their tools, and
   killing a worker could leave a tool running.
 - The child finds checks by entry point and creates its own copies, so only the objects that
-  `discover_checks` returned run there. Any other check object, such as one built with its own rules,
-  runs in the calling process, and the run gets a note.
+  `discover_checks` returned run there. Any other check object without `required_tools`, such as one
+  built with its own rules, runs in the calling process, and the run gets a note.
 
 ## Consequences
 

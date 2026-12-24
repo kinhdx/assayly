@@ -10,8 +10,9 @@ versioning: [SemVer](https://semver.org/).
   `assayly run` runs these checks in a separate process. One that hangs or crashes is reported as an
   error, and the other checks go on.
 - Library: `run_audit(..., worker=CheckWorker(env, discovery))` does the same for the checks that
-  `discover_checks` returned. Other check objects, and all checks without a worker, run in the calling process with no limit, as
-  before; with a worker, the run notes name them.
+  `discover_checks` returned. Other check objects run in the calling process with no limit, and the run
+  notes name them (checks with external tools aside, whose tools have their own limit). Without a
+  worker, nothing changes.
 
 ### Security
 - The `repr` of `LocalRunner` no longer shows the environment it was given, which can hold credentials.
