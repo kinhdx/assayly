@@ -582,6 +582,8 @@ def test_npm_registry_config_only_governs_its_own_project(
         ("-i https://pypi.org/simple/", False),
         ("--extra-index-url=https://pypi.example.internal/simple", True),
         ("--find-links ./wheels", True),
+        ("-i [", True),  # not a URL: the parser raises, and it is not the public index
+        ("--index-url https://[pypi.org/simple", True),
     ],
 )
 def test_explicit_public_pypi_index_is_not_private(

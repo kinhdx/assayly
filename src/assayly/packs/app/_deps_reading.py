@@ -337,9 +337,16 @@ def _npm_private_registry(config: str) -> bool:
 
 
 def _host(url: str) -> str:
-    """Exact host name of a registry URL, also when the scheme is missing."""
-    parsed = urlsplit(url if "//" in url else f"//{url}")
-    return (parsed.hostname or "").rstrip(".")
+    """Exact host name of a registry URL, also when the scheme is missing.
+
+    Empty for a value that is not a URL, such as one with an unmatched bracket: that is not a
+    public registry, so the callers count it as a private one.
+    """
+    try:
+        parsed = urlsplit(url if "//" in url else f"//{url}")
+        return (parsed.hostname or "").rstrip(".")
+    except ValueError:
+        return ""
 
 
 def _npm_registry_name(name: str, spec: str) -> str | None:

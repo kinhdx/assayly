@@ -22,6 +22,8 @@ versioning: [SemVer](https://semver.org/).
   that no file can have (a NUL character, a name longer than the file system allows), nor
   `app.gitlab-ci` on such a local `include`. The line is skipped, as for any include that is not a
   file in the project.
+- `app.deps-exist` no longer ends with an error on an index or registry setting that is not a URL,
+  such as `-i [`. It counts as a private index, so the lookups in that file are reported for review.
 
 ### Security
 - The `repr` of `LocalRunner` no longer shows the environment it was given, which can hold credentials.
