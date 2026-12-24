@@ -19,11 +19,13 @@ from assayly.storage import LocalStorage
 
 # Generated inputs: the same ones on every run, no time limit per input (a slow machine is not a
 # defect) and no example database in the working folder. `--hypothesis-profile=thorough` draws new
-# inputs, and many more of them.
+# inputs, and many more of them, and prints how to run a failing one again.
 settings.register_profile(
     "default", max_examples=30, derandomize=True, deadline=None, database=None
 )
-settings.register_profile("thorough", max_examples=1_000, deadline=None, database=None)
+settings.register_profile(
+    "thorough", max_examples=1_000, deadline=None, database=None, print_blob=True
+)
 settings.load_profile("default")
 
 

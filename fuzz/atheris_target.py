@@ -35,12 +35,13 @@ def main() -> None:
             "usage: atheris_target.py TARGET read|repeated CORPUS_DIR [libFuzzer options]\n"
             f"targets: {targets}"
         )
-    target, repeated, corpus = arguments[0], arguments[1] == "repeated", Path(arguments[2])
+    target, repeated = arguments[0], arguments[1] == "repeated"
+    corpus = Path(arguments[2]).resolve()  # "." has no name to put the dictionary next to
     del sys.argv[1:3]  # libFuzzer gets the corpus folder and the options
     count = harness.write_corpus(target, corpus)
     print(f"{target}: {count} start inputs in {corpus}", flush=True)
     if not any(option.startswith("-dict=") for option in sys.argv):
-        words = corpus.with_name(corpus.name + ".dict")
+        words = corpus.parent / f"{corpus.name}.dict"
         harness.write_dictionary(target, words)
         sys.argv.append(f"-dict={words}")
     atheris.Setup(sys.argv, lambda data: harness.one_input(target, data, repeated))

@@ -19,7 +19,7 @@ from hypothesis import HealthCheck, Phase, given, settings
 from hypothesis import strategies as st
 
 from assayly.checks import Check, CheckContext
-from assayly.models import Finding, Location, Severity
+from assayly.models import Connector, ConnectorInventory, Finding, Location, Severity
 from fake_checks import TOOL
 
 
@@ -70,10 +70,20 @@ def _files(target: str) -> st.SearchStrategy[tuple[str, bytes]]:
     return changed | made
 
 
+def _lines(name: str) -> st.SearchStrategy[bytes]:
+    """One to three lines of the format's own words: what a reader of lines trips over when a
+    line opens something that the lines after it never close."""
+    words = [word for word in harness.words(name) if "\n" not in word]
+    line = st.lists(st.sampled_from(words), min_size=1, max_size=3).map("".join)
+    return st.lists(line, min_size=1, max_size=3).map(
+        lambda lines: ("\n".join(lines) + "\n").encode("utf-8")
+    )
+
+
 def _units(target: str) -> st.SearchStrategy[tuple[str, bytes]]:
     """(file name, a short text to repeat) for a target."""
     names = st.sampled_from(sorted(harness.TARGETS[target].names))
-    return names.flatmap(lambda name: st.tuples(st.just(name), _pieces(name, 5)))
+    return names.flatmap(lambda name: st.tuples(st.just(name), _lines(name) | _pieces(name, 5)))
 
 
 TARGETS = sorted(harness.TARGETS)
@@ -199,6 +209,22 @@ class _Trial(Check):
             return []
         path, line = ("b.txt", 1) if text.startswith("elsewhere") else ("a.txt", 3)
         where = Location(path=path, start_line=line, end_line=line)
+        if text.startswith("end only"):
+            where = Location(path="a.txt", end_line=9)
+        if text.startswith("inventory"):
+            connector = Connector(
+                client="c", name="n", config=Location(path="a.txt", start_line=9), transport="stdio"
+            )
+            ctx.add_inventory(
+                ConnectorInventory(
+                    tenant_id=ctx.tenant_id,
+                    run_id=ctx.run_id,
+                    check_id=ctx.check_id,
+                    catalog_version="test",
+                    connectors=[connector],
+                )
+            )
+            return []
         return [
             ctx.finding(
                 rule_id="trial",
@@ -230,6 +256,8 @@ def test_a_sound_reading_passes(trial: str) -> None:
         (b"raise", "ended with an error: KeyError"),
         (b"elsewhere\n", "location 'b.txt' is not in the project"),
         (b"short\n", "lines 3-3 of 'a.txt', which has 2"),
+        (b"end only\n\n\n", "lines 9-9 of 'a.txt', which has 4"),
+        (b"inventory\n\n\n", "inventory: lines 9-9 of 'a.txt', which has 4"),
         (b"differ\n\n\n", "two readings of the same file differ"),
     ],
 )

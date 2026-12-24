@@ -34,7 +34,8 @@ script and regenerate (a test fails when the output is out of date).
 
 The files of an audited project are untrusted, so every check and reader that runs in Python is
 tried with generated files. The properties are in `fuzz/harness.py`: a check never ends with an
-error, every location is a line of a file in the project, the same file gives the same result twice,
+error, every location names something in the project and its lines are lines the file has, the same
+file gives the same result twice,
 and a text repeated four times as often takes about four times as long to read.
 
 - `tests/test_hostile_input.py` generates the files with Hypothesis and runs with the other tests.
@@ -42,9 +43,11 @@ and a text repeated four times as often takes about four times as long to read.
   `uv run pytest tests/test_hostile_input.py --no-cov --hypothesis-profile=thorough` draws new ones
   and many more.
 - `.github/workflows/fuzz.yml` runs coverage-guided fuzzing (Atheris, Linux only) of each target:
-  a minute on pull requests that touch `src/` or `fuzz/`, ten minutes every week. A failing input is
-  uploaded as an artifact, and `uv run python fuzz/replay.py TARGET read|repeated FILE` reads it
-  again on any machine.
+  a minute on pull requests that touch `src/` or `fuzz/`, ten minutes every week, when it also runs
+  the thorough profile above. A failing input is
+  uploaded as an artifact named after the property it broke, and
+  `uv run python fuzz/replay.py TARGET PROPERTY FILE` reads it again on any machine (`PROPERTY` is
+  `read` or `repeated`).
 
 A new check that reads files gets a target in `fuzz/harness.py` (its file names, and start inputs
 for the formats the demo does not have) and a line in the workflow's matrix; a test compares the

@@ -3,13 +3,17 @@
     python fuzz/replay.py TARGET PROPERTY FILE [FILE ...]
 
 PROPERTY is ``read`` or ``repeated``, as in the run that saved the input. Prints the file name each
-input stands for, then the failure or "ok". The exit code is 1 when an input fails.
+input stands for, then the failure or "ok". The exit code is 1 when an input fails. An input that
+never returns (a ``timeout-...`` file) ends after ten minutes with the place it was stuck at.
 """
 
+import faulthandler
 import sys
 from pathlib import Path
 
 import harness
+
+STUCK_SECONDS = 600
 
 
 def main() -> int:
@@ -33,7 +37,8 @@ def main() -> int:
             print(f"{file}: cannot read the file ({error.strerror or 'error'})", file=sys.stderr)
             return 2
         name, content = harness.from_bytes(target, data)
-        print(f"{file}: {len(content)} bytes as {name}, {arguments[1]}")
+        print(f"{file}: {len(content)} bytes as {name}, {arguments[1]}", flush=True)
+        faulthandler.dump_traceback_later(STUCK_SECONDS, exit=True)
         try:
             harness.one_input(target, data, repeated)
         except harness.Failure as failure:
@@ -41,6 +46,8 @@ def main() -> int:
             print(f"  FAILED: {failure}")
         else:
             print("  ok")
+        finally:
+            faulthandler.cancel_dump_traceback_later()
     return 1 if failed else 0
 
 

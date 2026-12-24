@@ -2,12 +2,13 @@
 
 Shared by the Hypothesis tests (``tests/test_hostile_input.py``) and the Atheris entry point
 (``fuzz/atheris_target.py``). It is plain Python, so a failing input replays on any machine with
-``python fuzz/replay.py TARGET FILE``. Nothing here is part of the installed package.
+``python fuzz/replay.py TARGET PROPERTY FILE``. Nothing here is part of the installed package.
 
 What must hold for every input:
 
 - a check never ends with outcome ``error`` (the orchestrator turns any exception into that);
-- every location names something in the project, at a line the file has;
+- every location, in a finding or an inventory, names something in the project, and its lines
+  are lines the file has;
 - the same input gives the same result twice;
 - repeating the input four times as often takes about four times as long (:func:`scaling`).
 """
@@ -21,6 +22,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from pydantic import BaseModel
 
 from assayly.checks import Check, discover_checks
 from assayly.config import RunConfig
@@ -82,10 +85,9 @@ def check_target(check_id: str, instance: Check | None = None) -> Callable[[Path
         if result.outcome is CheckOutcome.ERROR:
             raise Failure(f"{check_id} ended with an error: {result.message}")
         lines: dict[str, int | None] = {}
-        for finding in findings:
-            places = [*finding.locations, *(e.location for e in finding.evidence if e.location)]
-            for place in places:
-                _inside(root, place, finding.rule_id, lines)
+        for item in [*findings, *inventories]:
+            for place in _locations(item):
+                _inside(root, place, getattr(item, "rule_id", "inventory"), lines)
         return (
             result.model_dump(),
             [finding.model_dump() for finding in findings],
@@ -105,18 +107,32 @@ def _installed() -> dict[str, Check]:
     return _CHECKS
 
 
+def _locations(value: object) -> Iterator[Location]:
+    """Every location held anywhere in a model: its own fields, lists, mappings, nested models."""
+    if isinstance(value, Location):
+        yield value
+    elif isinstance(value, BaseModel):
+        for name in type(value).model_fields:
+            yield from _locations(getattr(value, name))
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _locations(item)
+    elif isinstance(value, list | tuple | set | frozenset):
+        for item in value:
+            yield from _locations(item)
+
+
 def _inside(root: Path, place: Location, rule: str, lines: dict[str, int | None]) -> None:
     if place.path not in lines:
         lines[place.path] = _line_count(root / place.path)
     count = lines[place.path]
     if count == 0:
         raise Failure(f"rule {rule}: location {place.path!r} is not in the project")
-    if count is not None and place.start_line is not None:
-        last = place.end_line or place.start_line
-        if not place.start_line <= last <= count:
-            raise Failure(
-                f"rule {rule}: lines {place.start_line}-{last} of {place.path!r}, which has {count}"
-            )
+    first = place.start_line or place.end_line
+    if count is not None and first is not None:
+        last = place.end_line or first
+        if not 1 <= first <= last <= count:
+            raise Failure(f"rule {rule}: lines {first}-{last} of {place.path!r}, which has {count}")
 
 
 def _line_count(path: Path) -> int | None:
