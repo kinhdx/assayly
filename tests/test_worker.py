@@ -12,10 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from assayly.checks import Check, CheckContext, discover_checks
+from assayly.checks import Check, CheckContext, Discovery, discover_checks
 from assayly.config import RunConfig
 from assayly.models import CheckOutcome, Finding, Report
 from assayly.orchestrator import run_audit
+from assayly.packs.app.deps import DependencyExistenceCheck
 from assayly.runner import LocalRunner
 from assayly.storage import LocalStorage
 from assayly.worker import CheckWorker
@@ -135,8 +136,10 @@ def plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 
 
 @pytest.fixture
-def worker() -> Iterator[CheckWorker]:
-    with CheckWorker(dict(os.environ)) as started:
+def worker(request: pytest.FixtureRequest) -> Iterator[CheckWorker]:
+    if "plugin" in request.fixturenames:
+        request.getfixturevalue("plugin")  # installed before the checks are discovered
+    with CheckWorker(dict(os.environ), discover_checks()) as started:
         yield started
 
 
@@ -144,9 +147,11 @@ def audit(
     config: RunConfig, worker: CheckWorker | None, checks: dict[str, Check] | None = None
 ) -> Report:
     moment = datetime(2026, 1, 1, tzinfo=UTC)
+    if checks is None:
+        checks = (worker.discovery if worker else discover_checks()).checks
     return run_audit(
         config,
-        checks=discover_checks().checks if checks is None else checks,
+        checks=checks,
         runner=FakeRunner(),
         storage=LocalStorage(config.output_dir),
         clock=lambda: moment,
@@ -227,15 +232,35 @@ def test_a_check_the_worker_cannot_find_runs_here_with_a_note(
 
     assert report.run.checks[0].outcome is CheckOutcome.PASSED
     assert report.run.notes == [
-        "Check local.check ran without a time limit: it is not an installed check."
+        "Check local.check ran without a time limit: "
+        "it is not an installed check with its default settings."
     ]
+
+
+def test_a_check_with_its_own_settings_keeps_them(
+    config: RunConfig, target: Path, worker: CheckWorker
+) -> None:
+    (target / "package.json").write_text('{"dependencies": {"made-up-name": "1.0.0"}}')
+    asked: list[str] = []
+
+    class Offline:
+        def status(self, url: str) -> int:
+            asked.append(url)
+            return 404
+
+    custom = DependencyExistenceCheck(http=Offline())
+    networked = config.model_copy(update={"allow_network": True})
+    report = audit(networked, worker, {custom.id: custom})
+
+    assert asked and len(report.findings) == 1
+    assert "app.deps-exist ran without a time limit" in report.run.notes[0]
 
 
 def test_an_audit_goes_on_without_a_worker_that_does_not_start(
     plugin: Path, config: RunConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("assayly.worker._BOOTSTRAP", "raise SystemExit(3)")
-    with CheckWorker(dict(os.environ)) as broken:
+    with CheckWorker(dict(os.environ), discover_checks()) as broken:
         report = audit(only(config, "a-good", "z-last"), broken)
 
     assert [c.outcome for c in report.run.checks] == [CheckOutcome.FAILED] * 2
@@ -252,7 +277,7 @@ def test_checks_with_tools_stay_in_this_process(config: RunConfig) -> None:
         def run(self, ctx: CheckContext) -> list[Finding]:
             raise AssertionError("not reached")
 
-    report = audit(config, CheckWorker({}), {"local.tooled": Tooled()})
+    report = audit(config, CheckWorker({}, Discovery({}, [])), {"local.tooled": Tooled()})
 
     assert report.run.checks[0].outcome is CheckOutcome.SKIPPED
     assert report.run.notes == []
@@ -289,7 +314,9 @@ def test_a_stuck_check_does_not_outlive_a_parent_that_is_killed(
 def test_the_environment_is_not_shown_in_logs() -> None:
     env = {"TOKEN_NAME": "placeholder-value"}
 
-    assert "placeholder-value" not in repr(CheckWorker(env)) + repr(LocalRunner(env=env))
+    assert "placeholder-value" not in repr(CheckWorker(env, Discovery({}, []))) + repr(
+        LocalRunner(env=env)
+    )
 
 
 def _grows(path: Path) -> bool:

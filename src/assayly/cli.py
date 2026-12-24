@@ -166,7 +166,7 @@ def run(
     discovery = discover_checks()
     storage = LocalStorage(run_config.output_dir)
     env = dict(os.environ)
-    with CheckWorker(env) as worker:
+    with CheckWorker(env, discovery) as worker:
         outcome = run_audit(
             run_config,
             checks=discovery.checks,

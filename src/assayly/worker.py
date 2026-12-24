@@ -23,7 +23,7 @@ from typing import IO, Any
 
 from pydantic import TypeAdapter
 
-from assayly.checks import Check, discover_checks
+from assayly.checks import Check, Discovery, discover_checks
 from assayly.config import RunConfig
 from assayly.models import CheckResult, Finding, Inventory
 from assayly.proofs import ProofSpec, facts_problem
@@ -36,6 +36,7 @@ _BOOTSTRAP = (
     "import json, sys; sys.path[:] = json.loads(sys.stdin.buffer.readline()); "
     "from assayly.worker import serve; serve()"
 )
+_NOT_INSTALLED = "it is not an installed check with its default settings"
 _INVENTORY: TypeAdapter[Inventory] = TypeAdapter(Inventory)
 
 # The result, findings, inventories, proofs, and the paths the check applied to.
@@ -54,13 +55,15 @@ class CheckStopped(Exception):
 class CheckWorker:
     """One child process that runs checks in turn, replaced after a check that had to be stopped.
 
-    ``env`` is the child's whole environment, given by the caller as for ``LocalRunner``. Only
-    checks that are installed (entry points) can run here: the child has to find them by id.
+    ``env`` is the child's whole environment, given by the caller as for ``LocalRunner``.
+    ``discovery`` is what ``discover_checks`` returned: only those very objects run here, because
+    the child creates its own copies. A check built with other arguments would lose them.
     Checks that start processes must name them in ``required_tools``: they run in the parent, where
     the runner's own timeout stops the tool too. Here, processes of a check that crashes stay.
     """
 
     env: Mapping[str, str] = field(repr=False)  # may hold credentials
+    discovery: Discovery = field(repr=False)
     start_timeout: float = START_TIMEOUT
     _process: subprocess.Popen[bytes] | None = field(default=None, init=False, repr=False)
     _answers: queue.Queue[bytes] = field(default_factory=queue.Queue, init=False, repr=False)
@@ -74,6 +77,8 @@ class CheckWorker:
 
     def run(self, check: Check, config: RunConfig, run_id: str, taken_ids: Set[str]) -> Outcome:
         """Run one check. Raises :class:`WorkerUnavailable` or :class:`CheckStopped`."""
+        if self.discovery.checks.get(check.id) is not check:
+            raise WorkerUnavailable(_NOT_INSTALLED)
         timeout = config.check_timeout_seconds
         process = self._start()
         _send(
@@ -94,7 +99,7 @@ class CheckWorker:
                 f"Stopped after {timeout:g} s (check_timeout_seconds); its findings are lost."
             )
         if answer.get("unknown"):
-            raise WorkerUnavailable("it is not an installed check")
+            raise WorkerUnavailable(_NOT_INSTALLED)
         return _decode(answer)
 
     def close(self) -> None:

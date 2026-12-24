@@ -22,8 +22,9 @@ new process.
 - Requests and results are JSON lines of the domain models, so a hosted runner can use the same border.
 - Checks with `required_tools` stay in the calling process. The runner already limits their tools, and
   killing a worker could leave a tool running.
-- The child finds checks by entry point. A check object that is not installed runs in the calling
-  process, and the run gets a note.
+- The child finds checks by entry point and creates its own copies, so only the objects that
+  `discover_checks` returned run there. Any other check object, such as one built with its own rules,
+  runs in the calling process, and the run gets a note.
 
 ## Consequences
 
