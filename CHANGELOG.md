@@ -19,7 +19,9 @@ versioning: [SemVer](https://semver.org/).
   deeply to parse, nor `app.deps-exist` on such a `pyproject.toml`. The file is reported as not
   readable, like any other file that cannot be parsed, and the rest of the check's findings are kept.
 - `app.deps-exist` no longer ends with an error on a requirements file whose `-r` line names a path
-  with a NUL character: the line is skipped, as for any include that is not a file in the project.
+  that no file can have (a NUL character, a name longer than the file system allows), nor
+  `app.gitlab-ci` on such a local `include`. The line is skipped, as for any include that is not a
+  file in the project.
 
 ### Security
 - The `repr` of `LocalRunner` no longer shows the environment it was given, which can hold credentials.

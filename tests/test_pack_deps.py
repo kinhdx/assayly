@@ -401,7 +401,9 @@ def test_included_requirement_files_are_followed(
 def test_an_include_that_cannot_be_a_file_name_is_not_followed(
     online: RunConfig, clock: Iterator[datetime]
 ) -> None:
-    _write(online.target, "requirements.txt", "-r base\x00.txt\nghost-lib==1\n")
+    # A NUL character, and a name longer than a file system allows: the calls raise for both.
+    text = f"-r base\x00.txt\n-r {'a' * 300}.txt\n-r {'b/' * 3000}c.txt\nghost-lib==1\n"
+    _write(online.target, "requirements.txt", text)
     http = FakeHttp({f"{PYPI}ghost-lib/json": 404})
 
     report = _run(online, clock, http)
