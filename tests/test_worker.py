@@ -26,8 +26,8 @@ DEMO = Path(__file__).resolve().parents[1] / "demo" / "app"
 PLUGIN = """
 import os
 import re
+import sys
 import time
-from pathlib import Path
 
 from assayly.checks import Check, CheckSkipped
 from assayly.models import Location, Severity, ToolInfo
@@ -61,7 +61,7 @@ class Loop(Trial):
     def run(self, ctx):
         while True:
             with open(ctx.target / "beat", "a") as beat:
-                beat.write(".")
+                beat.write("w" if "serve()" in " ".join(sys.orig_argv) else "p")
             time.sleep(0.05)
 
 
@@ -283,6 +283,7 @@ def test_a_stuck_check_does_not_outlive_a_parent_that_is_killed(
     while _grows(beat) and time.monotonic() < deadline:
         pass
     assert not _grows(beat)
+    assert set(beat.read_text()) == {"w"}  # it ran in the worker, not in the killed parent
 
 
 def test_the_environment_is_not_shown_in_logs() -> None:

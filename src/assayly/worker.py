@@ -56,8 +56,8 @@ class CheckWorker:
 
     ``env`` is the child's whole environment, given by the caller as for ``LocalRunner``. Only
     checks that are installed (entry points) can run here: the child has to find them by id.
-    Checks that start external tools belong in the parent, where the runner's own timeout stops
-    the tool too.
+    Checks that start processes must name them in ``required_tools``: they run in the parent, where
+    the runner's own timeout stops the tool too. Here, processes of a check that crashes stay.
     """
 
     env: Mapping[str, str] = field(repr=False)  # may hold credentials

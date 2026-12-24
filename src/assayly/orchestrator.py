@@ -84,9 +84,9 @@ def run_audit(
 ) -> RunOutcome:
     """Run the selected checks and write the run documents.
 
-    With a ``worker``, checks that start no external tool run in its process, each for at most
-    ``check_timeout_seconds``; without one they run in this process, with no limit. The caller
-    closes the worker.
+    With a ``worker``, installed checks that start no external tool run in its process, each for
+    at most ``check_timeout_seconds``. Other checks, and all without a worker, run in this process,
+    with no limit. The caller closes the worker.
     """
     # The profile is read and its templates compiled before any check: an invalid profile
     # must not cost the run's findings.

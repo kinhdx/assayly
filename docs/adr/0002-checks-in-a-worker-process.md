@@ -30,4 +30,10 @@ new process.
 - An audit costs one more interpreter start (under a second), and one more after each stopped check.
 - A stopped check loses all its findings: partial results would read as complete.
 - The Python part of a check with an external tool (reading the tool's output) still has no limit.
+- If the parent is killed, its worker leaves at once. The exception is a check stuck in code that holds
+  the interpreter lock, such as a regular expression: that worker ends 30 seconds after the check's
+  limit. Linux can kill a child with its parent, but does so when the parent's *thread* ends, which would
+  stop the worker of a library caller that uses threads.
+- A check must name the programs it starts in `required_tools`. If it does not and its process crashes,
+  those programs are not stopped.
 - This is a limit on time and crashes, not a sandbox: the child has the same rights as its parent.
