@@ -378,28 +378,28 @@ def scaling(target: str, name: str, unit: bytes) -> tuple[float, float]:
     )
 
 
-def from_bytes(target: str, data: bytes) -> tuple[str, bool, bytes]:
-    """Split a fuzzer's input: its first byte picks the file name, its second the property."""
+PROPERTIES = ("read", "repeated")  # what a fuzzer's input is tried for: see one_input
+
+
+def from_bytes(target: str, data: bytes) -> tuple[str, bytes]:
+    """Split a fuzzer's input: its first byte picks the file name, the rest is the content."""
     names = list(TARGETS[target].names)
-    if len(data) < 2:
-        return names[0], False, b""
-    return names[data[0] % len(names)], data[1] % 8 == 0, data[2:]
+    if not data:
+        return names[0], b""
+    return names[data[0] % len(names)], data[1:]
 
 
-def to_bytes(target: str, name: str, content: bytes, *, repeated: bool = False) -> bytes:
+def to_bytes(target: str, name: str, content: bytes) -> bytes:
     """The fuzzer's input for a file name and content: the reverse of :func:`from_bytes`."""
-    return bytes([list(TARGETS[target].names).index(name), 0 if repeated else 1]) + content
+    return bytes([list(TARGETS[target].names).index(name)]) + content
 
 
 def write_corpus(target: str, folder: Path) -> int:
     """Write the start inputs of a target as a fuzzer's corpus; how many were written."""
     folder.mkdir(parents=True, exist_ok=True)
     count = 0
-    for name, content in seeds(target):
-        for repeated in (False, True):
-            data = to_bytes(target, name, content, repeated=repeated)
-            (folder / f"seed-{count:03d}").write_bytes(data)
-            count += 1
+    for count, (name, content) in enumerate(seeds(target), 1):
+        (folder / f"seed-{count:03d}").write_bytes(to_bytes(target, name, content))
     return count
 
 
@@ -417,13 +417,22 @@ def write_dictionary(target: str, path: Path) -> int:
     return len(lines)
 
 
-def one_input(target: str, data: bytes) -> None:
-    """A fuzzer's entry point: one input, one property."""
-    name, repeated, content = from_bytes(target, data)
+def one_input(target: str, data: bytes, repeated: bool = False) -> None:
+    """A fuzzer's entry point: read the input as a file twice, or repeated at two sizes.
+
+    The second takes about a second an input, so a fuzzer runs it apart from the first.
+    """
+    name, content = from_bytes(target, data)
     if repeated:
         scaling(target, name, content)
     else:
         run(target, name, content)
+
+
+def load_checks() -> None:
+    """Import every installed check now. A fuzzer calls this while it instruments imports: checks
+    are found through entry points, and would otherwise be imported after it stopped looking."""
+    _installed()
 
 
 def _read(spec: Target, name: str, data: bytes) -> Any:

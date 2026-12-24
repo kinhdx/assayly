@@ -152,28 +152,24 @@ def test_brackets_that_never_close_are_read_without_an_error(target: str) -> Non
             harness.run(target, name, (before + repeated * 3_000).encode())
 
 
-def test_fuzzer_input_names_the_file_and_the_property() -> None:
+def test_fuzzer_input_names_the_file() -> None:
     for target in TARGETS:
-        for name in harness.TARGETS[target].names:
-            for repeated in (False, True):
-                data = harness.to_bytes(target, name, b"text", repeated=repeated)
-                assert harness.from_bytes(target, data) == (name, repeated, b"text")
-        assert harness.from_bytes(target, b"") == (
-            next(iter(harness.TARGETS[target].names)),
-            False,
-            b"",
-        )
-        harness.one_input(target, b"")
+        names = list(harness.TARGETS[target].names)
+        for name in names:
+            data = harness.to_bytes(target, name, b"text")
+            assert harness.from_bytes(target, data) == (name, b"text")
+        assert harness.from_bytes(target, b"") == (names[0], b"")
+        assert harness.from_bytes(target, b"\xff") == (names[255 % len(names)], b"")
+        for repeated in (False, True):
+            harness.one_input(target, b"", repeated)
 
 
-def test_the_corpus_holds_every_start_input_for_both_properties(tmp_path: Path) -> None:
+def test_the_corpus_holds_every_start_input(tmp_path: Path) -> None:
     count = harness.write_corpus("gitlab-ci", tmp_path / "corpus")
     files = sorted((tmp_path / "corpus").iterdir())
-    assert count == len(files) == 2 * len(list(harness.seeds("gitlab-ci")))
-    assert {harness.from_bytes("gitlab-ci", file.read_bytes())[1] for file in files} == {
-        False,
-        True,
-    }
+    start = list(harness.seeds("gitlab-ci"))
+    assert count == len(files) == len(start) > 0
+    assert [harness.from_bytes("gitlab-ci", file.read_bytes()) for file in files] == start
 
 
 def test_the_dictionary_is_one_quoted_word_a_line(tmp_path: Path) -> None:
@@ -256,6 +252,6 @@ def test_a_planted_stall_is_reported(
     monkeypatch.setattr(harness, "SLACK_SECONDS", 0.05)
     if found:
         with pytest.raises(harness.Failure, match="8000 bytes took"):
-            harness.one_input("slow", harness.to_bytes("slow", "a.txt", b"ab", repeated=True))
+            harness.one_input("slow", harness.to_bytes("slow", "a.txt", b"ab"), repeated=True)
     else:
-        harness.one_input("slow", harness.to_bytes("slow", "a.txt", b"ab", repeated=True))
+        harness.one_input("slow", harness.to_bytes("slow", "a.txt", b"ab"), repeated=True)
