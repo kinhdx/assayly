@@ -60,7 +60,7 @@ jobs:
       - name: Fuzz
         env:
           TARGET: ${{ matrix.target }}
-          SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '600' }}
+          SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '300' || inputs.seconds || '600' }}
         run: |
           case "$SECONDS_PER_TARGET" in ''|*[!0-9]*) echo "seconds must be a number"; exit 2 ;; esac
           seconds=$((10#$SECONDS_PER_TARGET))  # base ten, also with zeros in front
