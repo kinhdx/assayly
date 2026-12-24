@@ -85,7 +85,6 @@ jobs:
   # The generated-input tests with new inputs: the repeated-text property is tried on far more
   # texts here than the fuzzer above reaches, since each one takes about a second.
   generated:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -97,3 +96,38 @@ jobs:
           python-version: "3.12"
       - run: uv sync --locked
       - run: uv run pytest tests/test_hostile_input.py --no-cov --hypothesis-profile=thorough
+
+  # One-off: does libFuzzer's timeout end an input that is stuck in a regex?
+  timeout-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --no-dev
+      - run: uv pip install --require-hashes -r ci/fuzz/requirements.txt
+      - run: |
+          mkdir -p stuck
+          cat > stuck/target.py <<'PY'
+          import re
+          import sys
+
+          import atheris
+
+
+          def one(data):
+              re.match(r"(a+)+$", "a" * 60 + "b")  # never returns in practice
+
+
+          atheris.Setup(sys.argv, one)
+          atheris.Fuzz()
+          PY
+          set +e
+          start=$(date +%s)
+          uv run --no-sync python stuck/target.py -timeout=5 -artifact_prefix=stuck/ -max_total_time=60
+          echo "exit code $? after $(( $(date +%s) - start )) s"
+          ls -la stuck
