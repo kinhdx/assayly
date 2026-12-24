@@ -358,6 +358,21 @@ def test_unparseable_manifest_is_reported_not_passed(
     assert all(f.status is FindingStatus.NEEDS_REVIEW for f in report.findings)
 
 
+def test_a_manifest_nested_too_deeply_is_reported_not_an_error(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(online.target, "package.json", "[" * 100_000)
+    _write(online.target, "pyproject.toml", "a = " + "[" * 100_000)
+
+    report = _run(online, clock, FakeHttp())
+
+    assert report.run.checks[0].outcome is CheckOutcome.FAILED
+    assert sorted((f.rule_id, f.locations[0].path) for f in report.findings) == [
+        ("manifest-not-readable", "package.json"),
+        ("manifest-not-readable", "pyproject.toml"),
+    ]
+
+
 def test_location_points_at_the_whole_package_name(
     online: RunConfig, clock: Iterator[datetime]
 ) -> None:

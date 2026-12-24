@@ -206,6 +206,9 @@ def test_committed_local_settings_are_reported_for_review(
         (".codex/config.toml", "approval_policy = ", "invalid TOML"),
         (".gemini/settings.json", "[1, 2]", "not a mapping"),
         (".claude/settings.json", "\udcff", "not UTF-8"),
+        (".claude/settings.json", "[" * 100_000, "nested too deeply"),
+        ("package.json", "{not json", "invalid JSON"),
+        ("package.json", "[" * 100_000, "nested too deeply"),
     ],
 )
 def test_unreadable_settings_are_a_coverage_gap(

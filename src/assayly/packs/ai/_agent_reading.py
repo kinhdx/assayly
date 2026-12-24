@@ -270,8 +270,14 @@ def _arguments(tokens: list[str]) -> list[str]:
 
 
 def _script_lines(text: str) -> list[tuple[int, str, bool]]:
-    """``package.json`` scripts: (line of the script's name, command). Invalid JSON raises."""
-    data = json.loads(text)
+    """``package.json`` scripts: (line of the script's name, command).
+
+    Raises ValueError for a file that is not JSON, or nested too deeply to parse.
+    """
+    try:
+        data = json.loads(text)
+    except RecursionError:
+        raise ValueError("nested too deeply") from None
     scripts = data.get("scripts") if isinstance(data, dict) else None
     if not isinstance(scripts, dict):
         return []
