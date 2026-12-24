@@ -65,7 +65,6 @@ stay open for the reason given:
 | SAST | CodeQL was added for 0.4.0; the commits before it were not scanned. |
 | Vulnerabilities | The outdated packages in `demo/`, which the audit must find. None is a dependency of Assayly itself. |
 | Pinned-Dependencies | The two demo Dockerfiles. The base images, actions and dependencies of Assayly are pinned, and a test checks it. |
-| Fuzzing | Assayly is not fuzzed. Its tests include malformed and hostile input, which is not the same. |
 | CII-Best-Practices | The project has the [passing badge](https://www.bestpractices.dev/projects/18627), a self-assessment. The top score needs the gold badge. |
 
 ## Supported versions

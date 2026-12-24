@@ -14,8 +14,16 @@ versioning: [SemVer](https://semver.org/).
   notes name them (checks with external tools aside, whose tools have their own limit). Without a
   worker, nothing changes.
 
+### Fixed
+- `ai.agent-config` and `app.deps-exist` no longer end with an error on a `package.json` nested too
+  deeply to parse, nor `app.deps-exist` on such a `pyproject.toml`. The file is reported as not
+  readable, like any other file that cannot be parsed, and the rest of the check's findings are kept.
+
 ### Security
 - The `repr` of `LocalRunner` no longer shows the environment it was given, which can hold credentials.
+- The checks that read files in Python are now tried with generated input: in the tests (Hypothesis),
+  and by coverage-guided fuzzing (Atheris) on pull requests and every week. See `CONTRIBUTING.md`
+  for what is covered. The two fixes above came from it.
 
 ## [0.4.3] - 2026-12-24
 

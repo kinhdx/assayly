@@ -1,0 +1,73 @@
+name: Fuzz
+
+# Coverage-guided fuzzing (Atheris, libFuzzer) of every check and reader that runs in Python, through
+# the harness in fuzz/. A minute per target on pull requests that touch what it reads, ten minutes
+# per target every week. A failing input is uploaded; `python fuzz/replay.py TARGET FILE` reads it
+# again on any machine.
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "fuzz/**"
+      - "ci/fuzz/**"
+      - "demo/app/**"
+      - "uv.lock"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "17 3 * * 3"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds of fuzzing per target
+        default: "600"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - agent-config
+          - automations
+          - ci-workflows
+          - config-credentials
+          - dbt-options
+          - deps-exist
+          - eval-gaps
+          - gitlab-ci
+          - lockfiles
+          - mcp-config
+          - model-lifecycle
+          - project-hygiene
+          - supabase-rls
+          - test-isolation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --no-dev
+      - run: uv pip install --require-hashes -r ci/fuzz/requirements.txt
+      - name: Fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+          SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '600' }}
+        run: |
+          case "$SECONDS_PER_TARGET" in ''|*[!0-9]*) echo "seconds must be a number"; exit 2 ;; esac
+          mkdir -p corpus failing
+          uv run --no-sync python fuzz/atheris_target.py "$TARGET" corpus \
+            -max_total_time="$SECONDS_PER_TARGET" -timeout=120 -rss_limit_mb=2048 -max_len=4096 \
+            -artifact_prefix=failing/ -print_final_stats=1
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failing-input-${{ matrix.target }}
+          path: failing/
+          if-no-files-found: ignore
