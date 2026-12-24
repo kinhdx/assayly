@@ -6,8 +6,8 @@ check runs (promptfoo is not included: `ai.promptfoo` needs an authorized endpoi
 engagement). Each release publishes both images to GitHub Container Registry (linux/amd64):
 
 ```bash
-docker pull ghcr.io/kinhdx/assayly:0.4.2       # slim: Assayly only, checks that need an analyser are skipped
-docker pull ghcr.io/kinhdx/assayly:0.4.2-full  # full: with the analysers
+docker pull ghcr.io/kinhdx/assayly:0.4.3       # slim: Assayly only, checks that need an analyser are skipped
+docker pull ghcr.io/kinhdx/assayly:0.4.3-full  # full: with the analysers
 ```
 
 `latest` and `full` follow the newest release; pin a version (or a digest) in CI. To build the
@@ -138,7 +138,7 @@ that can, or write the output elsewhere and copy it into the project directory f
 mkdir -p runs
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/my-app:/target:ro" -v "$PWD/runs:/out" \
-  ghcr.io/kinhdx/assayly:0.4.2-full run /target --out /out --fail-on high
+  ghcr.io/kinhdx/assayly:0.4.3-full run /target --out /out --fail-on high
 ```
 
 `HOME=/tmp` gives the analysers a writable home when `--user` names a user the image does not
@@ -151,7 +151,7 @@ tag and commit built it) and an SBOM in SPDX format. Both are signed with the re
 identity (Sigstore, no long-lived key) and checked with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-version=0.4.2
+version=0.4.3
 image="oci://ghcr.io/kinhdx/assayly:$version-full"
 gh attestation verify "$image" --repo kinhdx/assayly \
   --signer-workflow kinhdx/assayly/.github/workflows/release.yml \
@@ -167,10 +167,11 @@ A tag can be moved; to keep the image you verified, use it by digest (`...@sha25
 
 ## Update the pinned analysers
 
-Change the version and checksum in `ci/analyser-versions.sh`. gitleaks is compiled from its release
-tag instead of downloaded, because its published binary has old Go modules: also run
-`go get -tool github.com/zricethezav/gitleaks/v8@v<version>` and `go mod tidy` in `ci/gitleaks/`. The
-newer module versions in its `go.mod` stay unless the new release needs later ones. For Semgrep, also change
+Change the version in `ci/analyser-versions.sh`. gitleaks and osv-scanner are compiled from their
+release tags instead of downloaded, because their published binaries can lag behind on Go's security
+fixes: also run `go get -tool <package>@v<version>` and `go mod tidy` in `ci/gitleaks/` or
+`ci/osv-scanner/` (the `tool` line of its `go.mod` names the package). Newer module versions already in
+`go.mod` stay unless the new release needs later ones. For Semgrep, also change
 `ci/semgrep/requirements.in` and lock it again with the command at the top of
 `ci/semgrep/requirements.txt`; `tests/test_supply_chain.py` checks that they agree. A line in
 `ci/semgrep/overrides.txt` replaces a version Semgrep requires with one that has security fixes:

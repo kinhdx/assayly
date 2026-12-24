@@ -1,3 +1,4 @@
-# Newer than the version Semgrep requires (mcp==1.29.0), for the security fixes in it. Remove a
-# line once a Semgrep release allows the fixed version.
+# Newer than the versions Semgrep requires (mcp==1.29.0, wcmatch~=8.3), for the security fixes in
+# them. Remove a line once a Semgrep release allows the fixed version.
 mcp==1.30.0
+wcmatch==13.0.2

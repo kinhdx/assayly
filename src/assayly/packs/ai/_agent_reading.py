@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_left
 from typing import Any
 
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -334,7 +335,25 @@ def _first_pipeline(line: str) -> str:
     return line[:cut].replace("|&", "| ")
 
 
-def _heredoc_text(line: str, lines: list[str], index: int) -> set[int]:
+class _LineIndex:
+    """Finds the next line with a given text without reading the rest of the file each time."""
+
+    def __init__(self, lines: list[str]) -> None:
+        self._lines = lines
+        self._positions: dict[str, list[int]] | None = None  # built on first use
+
+    def next(self, text: str, start: int) -> int | None:
+        """Index of the first line from ``start`` on that is ``text``, spaces around it aside."""
+        if self._positions is None:
+            self._positions = {}
+            for number, line in enumerate(self._lines):
+                self._positions.setdefault(line.strip(), []).append(number)
+        found = self._positions.get(text, [])
+        at = bisect_left(found, start)
+        return found[at] if at < len(found) else None
+
+
+def _heredoc_text(line: str, lines: list[str], index: int, line_index: _LineIndex) -> set[int]:
     """Indexes of the lines that are heredoc text, for the heredocs ``line`` opens.
 
     Bodies follow ``index`` in the order the heredocs are opened. A body fed to a shell, before
@@ -361,7 +380,7 @@ def _heredoc_text(line: str, lines: list[str], index: int) -> set[int]:
             ) or _runs_in_shell(line[start:stop].replace("|&", "| "))  # a shell named in quotes
         runs = shells[start, stop]
         delimiter = found.group(1) or found.group(2) or found.group(3)
-        end = next((i for i in range(index, len(lines)) if lines[i].strip() == delimiter), None)
+        end = line_index.next(delimiter, index)
         if end is None:
             break
         bodies.append((index, end, runs, not ends))
@@ -459,8 +478,8 @@ def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool
     lines = text.split("\n")
     shell = name.endswith((".sh", ".bash"))
     budget = _QuoteBudget()
+    line_index = _LineIndex(lines)
     out: list[tuple[int, str, bool]] = []
-    first, line_text = 0, ""
     text_lines: set[int] = set()  # heredoc bodies that are only text
     index = 0
     while index < len(lines):
@@ -468,15 +487,19 @@ def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool
         index += 1
         if start - 1 in text_lines or line.lstrip().startswith("#"):
             continue
-        while line.endswith("\\") and index < len(lines):
-            line = line[:-1] + " " + lines[index]
+        # Collected and joined once: adding to a long string line by line gets slow.
+        parts = [line]
+        while parts[-1].endswith("\\") and index < len(lines):
+            parts[-1] = parts[-1][:-1]
+            parts.append(lines[index])
             index += 1
+        line = " ".join(parts)
         # A quoted argument may run over lines in a script (in YAML and Make lines an apostrophe
         # is often plain text): read on to its end, besides reading each line as before.
         quoted = _quoted_command(lines, line, index, budget) if shell else None
         if quoted is not None:
             out.append((start, quoted, False))
-        text_lines |= _heredoc_text(line, lines, index)
+        text_lines |= _heredoc_text(line, lines, index, line_index)
         folded = _FOLDED.match(line)
         if folded:  # YAML joins the lines of a `>` block with spaces; a blank line ends a line
             indent = len(folded.group(1))
@@ -484,29 +507,32 @@ def commands(text: str, name: str, keys: list[str]) -> list[tuple[int, str, bool
             prefix = (
                 re.sub(r">[-+0-9]*[ \t]*$", "", line).strip() if keys and block.match(line) else ""
             )
+            first = 0
+            words: list[str] = []
             while index < len(lines) and (
                 not lines[index].strip() or len(lines[index]) - len(lines[index].lstrip()) > indent
             ):
                 if lines[index].strip():
-                    first = first or index + 1
-                    line_text = ((line_text or prefix) + " " + lines[index].strip()).strip()
-                elif line_text:
-                    out.append((first, line_text, False))
-                    first, line_text = 0, ""
+                    if not words:
+                        first, words = index + 1, [prefix] if prefix else []
+                    words.append(lines[index].strip())
+                elif words:
+                    out.append((first, " ".join(words), False))
+                    words = []
                 index += 1
-            if line_text:
-                out.append((first, line_text, False))
-            first, line_text = 0, ""
+            if words:
+                out.append((first, " ".join(words), False))
             continue
         opened = block.match(line) if keys else None
         if opened:
             indent = len(opened.group(1))
-            line = re.sub(r"[|>][-+0-9]*[ \t]*$", "", line)
+            parts = [re.sub(r"[|>][-+0-9]*[ \t]*$", "", line)]
             while index < len(lines) and (
                 not lines[index].strip() or len(lines[index]) - len(lines[index].lstrip()) > indent
             ):
-                line += "\n" + lines[index]  # a newline ends a comment, as in a shell
+                parts.append(lines[index])
                 index += 1
+            line = "\n".join(parts)  # a newline ends a comment, as in a shell
         out.append((start, line, bool(opened)))
     return out
 

@@ -108,7 +108,7 @@ jobs:
           jq -e '[.findings[].locations[]?.path] | any(startswith("server/")) | not' "$PART_DIR/findings.json"
 
   tools:
-    # Runs the tests marked `tools` against pinned, checksum-verified releases of the analysers.
+    # Runs the tests marked `tools` against pinned releases of the analysers.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -123,16 +123,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
-      # Versions and checksums shared with the full container image.
+      # Versions shared with the full container image.
       - name: Read the pinned analyser versions
         run: grep -E '^[A-Z0-9_]+=' ci/analyser-versions.sh >> "$GITHUB_ENV"
       - name: Install pinned analysers
         run: |
           mkdir -p "$HOME/.local/bin"
           sh ci/gitleaks/install.sh "$HOME/.local/bin/gitleaks"
-          curl -fsSLo osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
-          echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum -c -
-          install -m 0755 osv-scanner "$HOME/.local/bin/osv-scanner"
+          sh ci/osv-scanner/install.sh "$HOME/.local/bin/osv-scanner"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       # The same locked dependencies as the full image, installed the same way.
       - name: Install pinned Semgrep

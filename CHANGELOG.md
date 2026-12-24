@@ -5,6 +5,16 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-24
+
+### Fixed
+- `ai.agent-config` no longer stalls on a script with very many heredocs that never end or continued
+  lines: the reading time grew with the square of the file's size.
+
+### Security
+- The full image has osv-scanner 2.8.1 compiled with Go 1.27.5, in place of the published binary,
+  and `wcmatch` 13.0.2 for Semgrep, for the security fixes in both.
+
 ## [0.4.2] - 2026-12-24
 
 ### Changed
@@ -329,7 +339,8 @@ benchmark).
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
 
-[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/kinhdx/assayly/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/kinhdx/assayly/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/kinhdx/assayly/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/kinhdx/assayly/compare/v0.3.1...v0.4.0

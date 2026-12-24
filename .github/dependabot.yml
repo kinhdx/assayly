@@ -48,6 +48,13 @@ updates:
     ignore:
       # Its version is also in ci/analyser-versions.sh, and a new one rechecks the findings: by hand.
       - dependency-name: github.com/zricethezav/gitleaks/v8
+  - package-ecosystem: gomod
+    directory: "/ci/osv-scanner"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: github.com/google/osv-scanner/v2  # as for gitleaks
   - package-ecosystem: uv
     directory: "/"
     schedule:
