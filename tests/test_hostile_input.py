@@ -89,7 +89,9 @@ def _units(target: str) -> st.SearchStrategy[tuple[str, bytes]]:
 TARGETS = sorted(harness.TARGETS)
 # A slow text is reported as found: making it smaller would read it hundreds of times more.
 _NO_SHRINKING = [Phase.explicit, Phase.reuse, Phase.generate]
-_REPEATED = max(5, settings().max_examples // 6)  # a repeated text takes up to a second to read
+# A repeated text takes up to a second to read: few in the everyday run, half the profile's count
+# in the thorough one, where the texts differ from week to week.
+_REPEATED = max(5, settings().max_examples // 2 - 10)
 CHECKS = sorted(name for name in TARGETS if name not in {"lockfiles", "dbt-options"})
 
 

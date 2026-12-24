@@ -45,9 +45,9 @@ and a text repeated four times as often takes about four times as long to read.
 - `.github/workflows/fuzz.yml` runs coverage-guided fuzzing (Atheris, Linux only) of each target:
   a minute on pull requests that touch `src/` or `fuzz/`, ten minutes every week, when it also runs
   the thorough profile above. A failing input is
-  uploaded as an artifact named after the property it broke, and
-  `uv run python fuzz/replay.py TARGET PROPERTY FILE` reads it again on any machine (`PROPERTY` is
-  `read` or `repeated`).
+  uploaded as the artifact `failing-input-TARGET`; the file's name starts with the property it
+  broke, and `uv run python fuzz/replay.py TARGET PROPERTY FILE` reads it again on any machine
+  (`PROPERTY` is `read` or `repeated`).
 
 A new check that reads files gets a target in `fuzz/harness.py` (its file names, and start inputs
 for the formats the demo does not have) and a line in the workflow's matrix; a test compares the

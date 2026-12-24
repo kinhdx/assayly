@@ -23,8 +23,15 @@ from assayly.storage import LocalStorage
 settings.register_profile(
     "default", max_examples=30, derandomize=True, deadline=None, database=None
 )
+# Every setting is spelled out: one left out would be taken from whichever profile is active when
+# this line runs, and on CI that is one which draws the same inputs every time.
 settings.register_profile(
-    "thorough", max_examples=1_000, deadline=None, database=None, print_blob=True
+    "thorough",
+    max_examples=1_000,
+    derandomize=False,
+    deadline=None,
+    database=None,
+    print_blob=True,
 )
 settings.load_profile("default")
 
