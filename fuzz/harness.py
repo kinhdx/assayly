@@ -26,6 +26,7 @@ from assayly.checks import Check, discover_checks
 from assayly.config import RunConfig
 from assayly.models import CheckOutcome, Location
 from assayly.orchestrator import run_check
+from assayly.packs.ai.automations import AutomationsCheck, load_prices
 from assayly.packs.app._dbt_config import harmless_option_ends
 from assayly.packs.app._lockfiles import read_pins
 from assayly.packs.app.deps import DependencyExistenceCheck
@@ -168,7 +169,8 @@ TARGETS: dict[str, Target] = {
         },
     ),
     "automations": Target(
-        check_target("ai.automations"),
+        # With its price list read once: reading it takes longer than reading a generated file.
+        check_target("ai.automations", AutomationsCheck(load_prices())),
         {
             ".github/workflows/a.yml": _WORKFLOW,
             "vercel.json": "",

@@ -60,6 +60,8 @@ def iter_files(
 def walkable(target: Path, path: Path) -> bool:
     """Whether :func:`iter_files` would yield ``path``: a file inside ``target``, reached through
     no link, junction or vendored folder."""
+    if "\0" in str(path):  # a path read from a file: no file has such a name, and the calls raise
+        return False
     try:
         parts = Path(os.path.normpath(path)).relative_to(os.path.normpath(target)).parts
     except ValueError:

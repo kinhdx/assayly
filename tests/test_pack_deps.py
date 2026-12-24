@@ -398,6 +398,18 @@ def test_included_requirement_files_are_followed(
     assert sorted(http.requested) == [f"{PYPI}ghost-base/json", f"{PYPI}requests/json"]
 
 
+def test_an_include_that_cannot_be_a_file_name_is_not_followed(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(online.target, "requirements.txt", "-r base\x00.txt\nghost-lib==1\n")
+    http = FakeHttp({f"{PYPI}ghost-lib/json": 404})
+
+    report = _run(online, clock, http)
+
+    assert report.run.checks[0].outcome is CheckOutcome.FAILED
+    assert [f.rule_id for f in report.findings] == ["dependency-not-in-registry"]
+
+
 def test_local_archives_and_paths_are_not_looked_up(
     online: RunConfig, clock: Iterator[datetime]
 ) -> None:
