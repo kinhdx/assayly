@@ -143,6 +143,13 @@ class RunConfig(BaseModel):
         default=False, description="Opt-in for checks that send data to third-party services."
     )
     tool_timeout_seconds: float = Field(default=600.0, gt=0)
+    check_timeout_seconds: float = Field(
+        default=600.0,
+        gt=0,
+        le=86_400,
+        description="Time limit of each check that starts no external tool, when the caller runs "
+        "checks in a worker process, as the CLI does.",
+    )
     automation_token_estimates: dict[str, TokenEstimate] = Field(
         default_factory=dict,
         description="Tokens per run for the automation cost estimate, keyed by automation id "

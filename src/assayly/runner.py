@@ -58,7 +58,7 @@ class LocalRunner:
     be an untrusted target that ships a fake ``semgrep.bat``.
     """
 
-    env: Mapping[str, str] = field(default_factory=dict)
+    env: Mapping[str, str] = field(default_factory=dict, repr=False)  # may hold credentials
     version_timeout: float = 30.0
 
     def which(self, tool: str) -> str | None:
@@ -91,14 +91,14 @@ class LocalRunner:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                **_new_process_group(),
+                **new_process_group(),
             )
         except OSError as exc:
             return ProcessResult(argv, -1, "", str(exc))
         try:
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            _kill_tree(proc, self.env)
+            kill_tree(proc, self.env)
             try:
                 stdout, stderr = proc.communicate(timeout=5)
             except subprocess.TimeoutExpired:  # grandchildren still hold the pipes
@@ -170,13 +170,14 @@ def _child_env(base: Mapping[str, str], extra: Mapping[str, str] | None) -> dict
     return env
 
 
-def _new_process_group() -> dict[str, Any]:
+def new_process_group() -> dict[str, Any]:
+    """``Popen`` arguments that let :func:`kill_tree` stop the process with its children."""
     if sys.platform == "win32":
         return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
     return {"start_new_session": True}
 
 
-def _kill_tree(proc: subprocess.Popen[str], env: Mapping[str, str]) -> None:
+def kill_tree(proc: subprocess.Popen[Any], env: Mapping[str, str]) -> None:
     """Kill the process and its descendants so analyser subprocesses do not outlive a timeout."""
     if sys.platform == "win32":
         taskkill = Path(env.get("SYSTEMROOT", env.get("SystemRoot", r"C:\Windows")))

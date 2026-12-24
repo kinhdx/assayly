@@ -5,6 +5,16 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `check_timeout_seconds` (default 600): a check that starts no external tool now has a time limit too.
+  `assayly run` runs these checks in a separate process. One that hangs or crashes is reported as an
+  error, and the other checks go on.
+- Library: `run_audit(..., worker=CheckWorker(env))` does the same. Without a worker, checks run in the
+  calling process with no limit, as before.
+
+### Security
+- The `repr` of `LocalRunner` no longer shows the environment it was given, which can hold credentials.
+
 ## [0.4.3] - 2026-12-24
 
 ### Fixed
