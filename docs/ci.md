@@ -175,15 +175,16 @@ python scripts/check_release.py 0.4.3            # add --latest for the newest r
 ```
 
 - The tags are in the registry; with `--latest`, `latest` and `full` name the version's images.
-- Provenance and SBOM verify for the image's digest, name the commit of the version's tag, and are
-  refused when verified against another tag.
+- Provenance and SBOM verify for the image's digest, were signed by the release workflow on the
+  version's tag at the commit the tag names today, and are refused when verified against another
+  tag.
 - No package in either SBOM has an advisory in [OSV](https://osv.dev) that has a fixed version and
   was published more than 45 days ago (`--max-age-days`).
 
 It exits with 1 when a check fails or could not be made. The workflow
 [`published-release.yml`](../.github/workflows/published-release.yml) runs it every week on the
-latest release, and runs the Action of that release with its default image on the demo project. A
-red run there means the release needs a successor: usually a dependency of an image has a fix that
+latest release, and runs the Action of that release with its default image on the demo project:
+no check may end with an error or be skipped for a missing analyser. A red run there means the release needs a successor: usually a dependency of an image has a fix that
 the image lacks.
 
 What it does not show: OSV is asked by package and version, so software that is not a package in

@@ -80,6 +80,7 @@ jobs:
         uses: ./released
         with:
           path: released/demo/app
+          allow-network: "true"
           upload-sarif: "false"
           artifact-name: ""
       - id: built
@@ -87,10 +88,13 @@ jobs:
         uses: ./released
         with:
           path: released/demo/app
+          allow-network: "true"
           image: ""
           upload-sarif: "false"
           artifact-name: ""
-      # A run that audits nothing also ends with 0: look at what it wrote.
+      # A run that audits nothing also ends with 0: look at what it wrote. As in ci.yml for the
+      # image built there: no check ends with an error, none is skipped for a missing analyser
+      # (ai.promptfoo is: promptfoo is not in the image), and the analysers find their defects.
       - name: Each audit ran, with the released version
         env:
           DEFAULT: ${{ steps.default.outputs.exit-code }} ${{ steps.default.outputs.run-dir }}
@@ -104,11 +108,15 @@ jobs:
           with open(sys.argv[1], encoding="utf-8") as f:
               report = json.load(f)
           run = report["run"]
-          errors = [check["check_id"] for check in run["checks"] if check["outcome"] == "error"]
-          print(run["assayly_version"], len(report["findings"]), "findings,", len(run["checks"]), "checks")
+          outcome = {check["check_id"]: check["outcome"] for check in run["checks"]}
+          print(run["assayly_version"], len(report["findings"]), "findings,", outcome)
           assert run["assayly_version"] == sys.argv[2], "another version ran"
-          assert report["findings"], "no finding on the demo project"
+          errors = sorted(name for name, how in outcome.items() if how == "error")
           assert not errors, f"checks ended with an error: {errors}"
+          skipped = sorted(name for name, how in outcome.items() if how == "skipped")
+          assert skipped == ["ai.promptfoo"], f"skipped: {skipped}"
+          quiet = [name for name in ("app.gitleaks", "app.semgrep", "app.osv") if outcome.get(name) != "failed"]
+          assert not quiet, f"found nothing on the demo project: {quiet}"
           PY
           }
           audited $DEFAULT

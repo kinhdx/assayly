@@ -7,9 +7,9 @@ For the slim and the full image of the version it checks that
 
 - the tag exists in the registry, and with --latest that the moving tag names the same image;
 - the build provenance verifies for that image, was signed by the release workflow started on the
-  version's tag, and names the commit of that tag; the same verification against another tag is
-  refused (otherwise the first one proves nothing);
-- the SBOM attestation verifies the same way;
+  version's tag at the commit the tag names, and names that commit as its source; the same
+  verification against another tag is refused (otherwise the first one proves nothing);
+- the SBOM attestation verifies the same way, tag and commit included;
 - no package in the SBOM has an advisory (OSV) that was published more than --max-age-days ago and
   has a fixed version.
 
@@ -259,17 +259,20 @@ def digest(image: str, tag: str) -> str:
 
 
 def attestation(
-    run: Run, image: str, found: str, repo: str, ref: str, predicate: str = ""
+    run: Run, image: str, found: str, repo: str, ref: str, commit: str, predicate: str = ""
 ) -> Mapping[str, Any]:
-    """The verified statement of an image's attestation, signed by the release workflow on `ref`."""
-    command = _verify(image, found, repo, ref, predicate)
+    """The verified statement of an image's attestation, signed by the release workflow started
+    on `ref` at `commit`."""
+    if not commit:
+        raise CheckError("the commit of the tag is not known, so nothing ties the image to it")
+    command = _verify(image, found, repo, ref, commit, predicate)
     done = _retried(run, command, lambda result: result.code == 0)
     kind = "SBOM" if predicate else "provenance"
     if done.code != 0:
         raise CheckError(f"the {kind} of {image}@{found[:19]} does not verify: {_last(done.err)}")
     control = _retried(
         run,
-        _verify(image, found, repo, _NO_SUCH_TAG, predicate),
+        _verify(image, found, repo, _NO_SUCH_TAG, commit, predicate),
         lambda result: result.code != 0 and _OTHER_REF in result.err,
     )
     if control.code == 0 or _OTHER_REF not in control.err:
@@ -284,10 +287,11 @@ def attestation(
     return statement
 
 
-def _verify(image: str, found: str, repo: str, ref: str, predicate: str) -> list[str]:
+def _verify(image: str, found: str, repo: str, ref: str, commit: str, predicate: str) -> list[str]:
     command = ["gh", "attestation", "verify", f"oci://{image}@{found}", "--repo", repo]
     command += ["--signer-workflow", f"{repo}/.github/workflows/release.yml"]
-    command += ["--source-ref", ref, "--format", "json"]
+    # The ref alone is not enough: a tag can be moved after the release.
+    command += ["--source-ref", ref, "--source-digest", commit, "--format", "json"]
     return command + (["--predicate-type", predicate] if predicate else [])
 
 
@@ -378,7 +382,8 @@ def check(
             return "names the version's image"
 
         def provenance() -> str:
-            built = built_from(attestation(run, image, found, repo, f"refs/tags/v{version}"))
+            ref = f"refs/tags/v{version}"
+            built = built_from(attestation(run, image, found, repo, ref, commit))
             if built != commit:
                 raise CheckError(
                     f"built from {built}, the tag is at {commit or 'an unknown commit'}"
@@ -387,7 +392,7 @@ def check(
 
         def read_sbom() -> str:
             nonlocal sbom
-            statement = attestation(run, image, found, repo, f"refs/tags/v{version}", SPDX)
+            statement = attestation(run, image, found, repo, f"refs/tags/v{version}", commit, SPDX)
             sbom = statement["predicate"]
             if out is not None:
                 out.mkdir(parents=True, exist_ok=True)

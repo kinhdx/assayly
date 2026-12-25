@@ -238,7 +238,8 @@ class FakeGh:
 
     def __init__(self, *, signed_on: str = "refs/tags/v1.2.3", commit: str = COMMIT) -> None:
         self.signed_on = signed_on
-        self.commit = commit
+        self.signed_at = COMMIT  # the commit the release workflow ran at
+        self.commit = commit  # the commit the provenance names as the source
         self.tag_commit = COMMIT
         self.subject: dict[str, str] = {}  # digest asked about -> digest the statement names
         self.sboms = {SLIM: _sbom("pkg:pypi/requests@2.0.0"), FULL: _sbom("pkg:pypi/idna@3.0")}
@@ -255,6 +256,8 @@ class FakeGh:
             return Done(0, self.tag_commit + "\n", "")
         digest = command[3].rsplit("@", 1)[1]
         ref = command[command.index("--source-ref") + 1]
+        if command[command.index("--source-digest") + 1] != self.signed_at:
+            return Done(1, "", "✗ verification failed\n\nexpected SourceRepositoryDigest to match")
         if command[command.index("--format") + 1] != "json":
             return Done(1, "", "the statement is printed only with --format json")
         if "--predicate-type" in command:
@@ -405,6 +408,21 @@ def test_an_image_built_from_another_commit_fails() -> None:
     ]
 
 
+def test_attestations_signed_at_another_commit_than_the_tags_fail() -> None:
+    gh = FakeGh()
+    gh.signed_at = "c" * 40  # the tag was moved after the release
+
+    failures, _ = _check(gh)
+
+    assert [failure.split(":")[0] for failure in failures] == [
+        "slim provenance",
+        "slim SBOM",
+        "full provenance",
+        "full SBOM",
+    ]
+    assert all("expected SourceRepositoryDigest" in failure for failure in failures)
+
+
 def test_a_statement_about_another_image_fails() -> None:
     gh = FakeGh()
     gh.subject[SLIM] = OTHER
@@ -430,7 +448,9 @@ def test_no_answer_is_a_failure_not_a_pass() -> None:
         "full provenance",
         "full SBOM",
     ]
+    assert all("the commit of the tag is not known" in failure for failure in failures[1:])
     assert not any("advisories" in line for line in said)
+    assert not any(command[1] == "attestation" for command in gh.commands)
 
 
 def test_an_osv_failure_is_a_failure_not_a_pass() -> None:
