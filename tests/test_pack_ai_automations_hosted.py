@@ -563,3 +563,39 @@ def test_reading_stops_at_the_job_budget(tmp_path: Path) -> None:
     # One more than the budget is enough to know that the limit was passed.
     assert len(hosted.pg_cron(_Context(tmp_path), migrations, [], 3)) == 4
     assert len(hosted.netlify_inline(_Context(tmp_path), functions, 3)) == 3
+
+
+def test_unnamed_jobs_on_one_line_are_all_kept_and_commands_compared_as_written(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "select cron.schedule('0 * * * *', 'select a()'); "
+        "select cron.schedule('0 0 * * *', 'select b()');\n"
+        # The same schedule, and commands that differ only inside a literal: not the same work.
+        "select cron.schedule('one', '5 * * * *', $$select send('a b')$$);\n"
+        "select cron.schedule('two', '5 * * * *', $$select send('a  b')$$);\n",
+    )
+
+    report = _run(config, clock)
+
+    jobs = _automations(report)
+    assert sorted(jobs) == ["line 1", "line 1 (2)", "one", "two"]
+    assert sorted(j.runs or "" for j in jobs.values())[:2] == ["select a", "select b"]
+    assert report.findings == []
+
+
+def test_the_same_command_at_the_same_minute_overlaps(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "select cron.schedule('one', '5 * * * *', 'select send()');\n"
+        "select cron.schedule('two', '5 * * * *', ' select send() ');\n",
+    )
+
+    report = _run(config, clock)
+
+    assert _rules(report) == ["automation-overlap"]

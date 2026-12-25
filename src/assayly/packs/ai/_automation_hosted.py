@@ -373,7 +373,7 @@ def _pg_replay(
             if current is not None:
                 _pg_alter(ctx, project, current[1], given)
         elif given.get("schedule", ("", ""))[1].strip():  # a call with a schedule argument
-            key = name or f"{rel}:{line}"
+            key = name or f"{rel}:{call.start()}"  # jobs without a name never replace each other
             job = Job(
                 source="supabase-cron",
                 dialect=_cron.PG_CRON,
@@ -507,5 +507,6 @@ def _pg_command(ctx: _Context, project: str, job: Job, argument: tuple[str, str]
     else:
         runs = verb[1].upper() if verb else None
     job.runs = _label(runs)
-    job.key = f"pg_cron:{project}\n{' '.join(command.split())}" if command.strip() else None
+    # As written: white space inside a literal of the command is part of the work.
+    job.key = f"pg_cron:{project}\n{command.strip()}" if command.strip() else None
     job.texts = [command, *_contents(ctx, files)]
