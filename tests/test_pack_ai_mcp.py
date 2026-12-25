@@ -360,9 +360,26 @@ def test_unrelated_files_and_vendored_dirs_are_ignored(
 def test_catalog_entries_are_well_formed() -> None:
     catalog = load_catalog()
 
-    assert catalog.version == "2026-11-30"
+    assert catalog.version == "2026-12-25"
     for entry in [*catalog.packages.values(), *catalog.hosts.values()]:
         assert entry.archived <= set(catalog.packages)
+
+
+@pytest.mark.parametrize("package", ["mcp-server-sqlite", "mcp_server_sentry"])
+def test_archived_python_servers_are_reported(
+    config: RunConfig, clock: Iterator[datetime], package: str
+) -> None:
+    servers = {
+        "old": {"command": "uvx", "args": [f"{package}==2025.4.25"]},
+        "kept": {"command": "uvx", "args": ["mcp-server-time==2026.12.18"]},
+        "vendor": {"command": "npx", "args": ["-y", "@sentry/mcp-server@4.9.0"]},
+    }
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+
+    archived = [f for f in _run(config, clock).findings if f.rule_id == "mcp-archived-package"]
+
+    assert len(archived) == 1
+    assert "'old'" in archived[0].message
 
 
 def test_jsonc_keeps_strings_and_line_numbers() -> None:

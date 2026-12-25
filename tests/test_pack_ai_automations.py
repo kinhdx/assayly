@@ -177,6 +177,8 @@ def test_reboot_has_no_schedule() -> None:
         ("model: gpt-5", ["gpt-5"]),
         ("gpt-4o-2024-08-06", ["gpt-4o"]),
         ("CLAUDE-OPUS-5-5", ["claude-opus-5-5"]),
+        ("claude-opus-5-6 or claude-sonnet-5-6", ["claude-opus-5-6", "claude-sonnet-5-6"]),
+        ("gpt-6.3-astra and gemini-helium", ["gemini-helium", "gpt-6.3-astra"]),
         ("claude-sonnet-4-6-20260101", ["claude-sonnet-4-6"]),
         ("gpt-5.4-nano and gemini-3.5-flash-lite", ["gemini-3.5-flash-lite", "gpt-5.4-nano"]),
         ("gpt-5x or my-gpt-5 or gpt-5.9", []),
@@ -192,7 +194,7 @@ def test_model_ids_match_whole_names(text: str, found: list[str]) -> None:
 
 def test_price_table_is_complete() -> None:
     prices = load_prices()
-    assert prices.version == "2026-12-01"
+    assert prices.version == "2026-12-25"
     assert {m.tier for m in prices.models.values()} == {"frontier", "mid", "small"}
     assert all(m.input > 0 and m.output > 0 for m in prices.models.values())
 

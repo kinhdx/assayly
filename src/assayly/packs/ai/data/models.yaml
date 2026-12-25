@@ -2,7 +2,7 @@
 # used to label automations and estimate their cost. Prices change often: the version is the date
 # the pages were read, and every cost in a report is labelled an estimate.
 #
-# Sources read 2026-12-01:
+# Sources read 2026-12-25:
 #   https://platform.claude.com/docs/en/about-claude/pricing
 #   https://developers.openai.com/api/docs/pricing
 #   https://aistudio.google.com/docs/pricing (ai.google.dev pricing redirects there)
@@ -10,24 +10,27 @@
 # Tiers are this project's grouping by capability and price, not vendor terms. Ids of older Claude
 # models follow the documented naming pattern; the pricing page lists them by display name.
 # Matching ignores case and accepts a dated snapshot suffix (``-2025-08-07`` or ``-20250807``).
-version: "2026-12-01"
+version: "2026-12-25"
 models:
   # Anthropic
   - {id: claude-fable-5-2, tier: frontier, input: 8, output: 40}
   - {id: claude-fable-5-1, tier: frontier, input: 10, output: 50}
   - {id: claude-fable-5, tier: frontier, input: 10, output: 50}
+  - {id: claude-opus-5-6, tier: frontier, input: 4, output: 20}
   - {id: claude-opus-5-5, tier: frontier, input: 4, output: 20}
   - {id: claude-opus-5, tier: frontier, input: 5, output: 25}
   - {id: claude-opus-4-8, tier: frontier, input: 5, output: 25}
   - {id: claude-opus-4-7, tier: frontier, input: 5, output: 25}
   - {id: claude-opus-4-6, tier: frontier, input: 5, output: 25}
   - {id: claude-opus-4-5, tier: frontier, input: 5, output: 25}
+  - {id: claude-sonnet-5-6, tier: mid, input: 2, output: 10}
   - {id: claude-sonnet-5-5, tier: mid, input: 2, output: 10}
   - {id: claude-sonnet-5, tier: mid, input: 2, output: 10}
   - {id: claude-sonnet-4-6, tier: mid, input: 3, output: 15}
   - {id: claude-haiku-5-5, tier: small, input: 0.10, output: 0.50}  # prompts up to 100k tokens
   - {id: claude-haiku-4-5, tier: small, input: 1, output: 5}
   # OpenAI
+  - {id: gpt-6.3-astra, tier: frontier, input: 8, output: 40}
   - {id: gpt-6.2-astra, tier: frontier, input: 8, output: 40}
   - {id: gpt-6-astra, tier: frontier, input: 10, output: 50}
   - {id: gpt-6.2-sol, tier: mid, input: 2, output: 10}
@@ -35,7 +38,7 @@ models:
   - {id: gpt-6-sol, tier: mid, input: 2, output: 10}
   - {id: gpt-6.1-terra, tier: mid, input: 1, output: 5}
   - {id: gpt-6-luna, tier: small, input: 0.10, output: 0.50}
-  - {id: gpt-5.6-sol, tier: mid, input: 4, output: 20}
+  - {id: gpt-5.6-sol, tier: mid, input: 5, output: 30}
   - {id: gpt-5.6-terra, tier: mid, input: 2, output: 12}
   - {id: gpt-5.6-luna, tier: small, input: 0.20, output: 1.20}
   - {id: gpt-5.5-pro, tier: frontier, input: 30, output: 180}
@@ -47,28 +50,33 @@ models:
   - {id: gpt-5.2-pro, tier: frontier, input: 21, output: 168}
   - {id: gpt-5.2, tier: mid, input: 1.75, output: 14}
   - {id: gpt-5.1, tier: mid, input: 1.25, output: 10}
+  - {id: gpt-4.1-mini, tier: small, input: 0.40, output: 1.60}
+  - {id: gpt-4.1, tier: mid, input: 2, output: 8}
+  - {id: gpt-4o-mini, tier: small, input: 0.15, output: 0.60}
+  - {id: gpt-4o, tier: mid, input: 2.50, output: 10}
+  # Shut down on 2026-12-11 and off the pricing page since: the last list prices, kept so that a
+  # job that still names one is labelled with its tier (ai.model-lifecycle reports the shutdown).
   - {id: gpt-5-pro, tier: frontier, input: 15, output: 120}
   - {id: gpt-5-mini, tier: small, input: 0.25, output: 2}
   - {id: gpt-5-nano, tier: small, input: 0.05, output: 0.40}
   - {id: gpt-5, tier: mid, input: 1.25, output: 10}
   - {id: o3-pro, tier: frontier, input: 20, output: 80}
   - {id: o3, tier: frontier, input: 2, output: 8}
-  - {id: gpt-4.1-mini, tier: small, input: 0.40, output: 1.60}
-  - {id: gpt-4.1, tier: mid, input: 2, output: 8}
-  - {id: gpt-4o-mini, tier: small, input: 0.15, output: 0.60}
-  - {id: gpt-4o, tier: mid, input: 2.50, output: 10}
   # Google Gemini
   - {id: gemini-4-carbon, tier: frontier, input: 4, output: 20}  # doubled on 2026-12-01
-  - {id: gemini-4-argon, tier: frontier, input: 4, output: 20}  # doubled on 2026-12-01
   - {id: gemini-4-neon, tier: mid, input: 3, output: 15}
+  - {id: gemini-helium, tier: mid, input: 1.50, output: 7.50}
   - {id: gemini-4-hydrogen, tier: mid, input: 1.50, output: 7.50}
+  # The page announces 1.50 / 7.50 for both from 2027-01-01.
   - {id: gemini-3.8-flash, tier: mid, input: 0.75, output: 3.75}
   - {id: gemini-3.6-flash, tier: mid, input: 0.75, output: 3.75}
   - {id: gemini-3.5-flash-lite, tier: small, input: 0.30, output: 2.50}
   - {id: gemini-3.1-flash-lite, tier: small, input: 0.25, output: 1.50}
   - {id: gemini-3.1-pro-preview, tier: frontier, input: 2, output: 12}
   - {id: gemini-3-flash-preview, tier: mid, input: 0.50, output: 3}
-  # Deprecated: since 2026-12-01 Google serves these ids with newer models, priced as those.
+  # Deprecated: Google serves the ids marked "served by" with newer models (gemini-4-argon since
+  # 2026-12-15, the others since 2026-12-01), priced as those.
+  - {id: gemini-4-argon, tier: frontier, input: 4, output: 20}  # served by gemini-4-carbon
   - {id: gemini-2.5-pro, tier: mid, input: 0.75, output: 3.75}  # served by gemini-3.8-flash
   - {id: gemini-2.5-flash-lite, tier: small, input: 0.10, output: 0.40}
   - {id: gemini-2.5-flash, tier: small, input: 0.30, output: 2.50}  # served by gemini-3.5-flash-lite
@@ -83,7 +91,7 @@ models:
 # Ids on partner platforms (Amazon Bedrock, Vertex AI, Azure) follow their own schedules and are
 # not listed. Active models with a planned retirement date are not listed either.
 lifecycle:
-  read: "2026-12-11"
+  read: "2026-12-25"
   sources:
     anthropic: https://platform.claude.com/docs/en/about-claude/model-deprecations
     openai: https://developers.openai.com/api/docs/deprecations
@@ -96,7 +104,7 @@ lifecycle:
       gemini-: https://aistudio.google.com/docs/models
   # Model families, current ids included: a file that names none of these and no id listed in
   # this file has nothing for this check.
-  families: "(?:claude-[0-9]|claude-(?:opus|sonnet|haiku|instant|fable)|chatgpt-[0-9]|gpt-[0-9]|gpt-(?:image|realtime|audio|live|transcribe)|gemini-(?:[0-9]|pro|flash|embedding|omni|nano|robotics|live)|codex-mini|o[1-9]-|text-embedding-|text-davinci-|omni-moderation|lyria-)"
+  families: "(?:claude-[0-9]|claude-(?:opus|sonnet|haiku|instant|fable)|chatgpt-[0-9]|gpt-[0-9]|gpt-(?:image|realtime|audio|live|transcribe)|gemini-(?:[0-9]|pro|flash|helium|embedding|omni|nano|robotics|live|transcribe|decision)|codex-mini|o[1-9]-|text-embedding-|text-davinci-|omni-moderation|lyria-)"
   # Ids that are also service, container or package names: they count only after a model key.
   keyed: [tts-1, tts-1-hd, whisper-1, sora-2, sora-2-pro, dall-e-2, dall-e-3, gpt-image-1,
           gpt-image-2, gpt-realtime, gpt-audio, gpt-live-1, computer-use-preview]
@@ -116,8 +124,8 @@ lifecycle:
   models:
     # --- Anthropic ---------------------------------------------------------------------------
     - {provider: anthropic, status: deprecated, ids: [claude-mythos-preview]}
-    - {provider: anthropic, status: deprecated, shutdown: "2027-01-22", replacement: claude-opus-5-5, ids: [claude-opus-4-5-20251101, claude-opus-4-5]}
-    - {provider: anthropic, status: retired, shutdown: "2026-11-30", replacement: claude-sonnet-5-5, ids: [claude-sonnet-4-5-20250929, claude-sonnet-4-5]}
+    - {provider: anthropic, status: deprecated, shutdown: "2027-01-22", replacement: claude-opus-5-6, ids: [claude-opus-4-5-20251101, claude-opus-4-5]}
+    - {provider: anthropic, status: retired, shutdown: "2026-11-30", replacement: claude-sonnet-5-6, ids: [claude-sonnet-4-5-20250929, claude-sonnet-4-5]}
     - {provider: anthropic, status: retired, shutdown: "2026-08-05", replacement: claude-opus-4-8, ids: [claude-opus-4-1-20250805]}
     - {provider: anthropic, status: retired, shutdown: "2026-06-15", replacement: claude-opus-4-8, ids: [claude-opus-4-20250514]}
     - {provider: anthropic, status: retired, shutdown: "2026-06-15", replacement: claude-sonnet-5-5, ids: [claude-sonnet-4-20250514]}
@@ -141,7 +149,7 @@ lifecycle:
     - {provider: openai, status: deprecated, shutdown: "2027-01-20", replacement: gpt-realtime-2.1-mini, ids: [gpt-realtime-mini, gpt-realtime-mini-2025-12-15, gpt-4o-mini-realtime]}
     - {provider: openai, status: deprecated, shutdown: "2027-01-20", replacement: gpt-audio-1.5, ids: [gpt-audio, gpt-audio-2025-08-28, gpt-4o-audio, gpt-audio-mini, gpt-audio-mini-2025-12-15, gpt-4o-mini-audio]}
     - {provider: openai, status: deprecated, shutdown: "2027-01-20", replacement: gpt-4o-mini-transcribe-2025-12-15, ids: [gpt-4o-mini-transcribe-2025-03-20]}
-    - {provider: openai, status: deprecated, shutdown: "2027-01-14", replacement: gpt-6-luna, ids: [gpt-4o-2024-08-06, gpt-4o-2024-11-20, gpt-4o-mini-2024-07-18, gpt-4.1-2025-04-14, gpt-4.1-mini-2025-04-14]}
+    - {provider: openai, status: deprecated, shutdown: "2027-01-14", replacement: gpt-6-luna, ids: [gpt-4o, gpt-4o-2024-08-06, gpt-4o-2024-11-20, gpt-4o-mini, gpt-4o-mini-2024-07-18, gpt-4.1, gpt-4.1-2025-04-14, gpt-4.1-mini, gpt-4.1-mini-2025-04-14]}
     - {provider: openai, status: deprecated, shutdown: "2027-01-06", replacement: gpt-realtime-2.1-mini, ids: [tts-1, tts-1-hd, gpt-4o-mini-tts, gpt-4o-mini-tts-2025-03-20, gpt-4o-mini-tts-2025-12-15]}
     - {provider: openai, status: retired, shutdown: "2026-12-11", replacement: gpt-6.2-sol, ids: [gpt-5, gpt-5-2025-08-07, o3, o3-2025-04-16, gpt-5-pro, gpt-5-pro-2025-10-06, o3-pro, o3-pro-2025-06-10]}
     - {provider: openai, status: retired, shutdown: "2026-12-11", replacement: gpt-6.1-terra, ids: [gpt-5-mini, gpt-5-mini-2025-08-07]}
@@ -184,9 +192,10 @@ lifecycle:
     - {provider: openai, status: retired, shutdown: "2023-03-23", replacement: gpt-4o, ids: [code-davinci-002, code-davinci-001, code-cushman-002, code-cushman-001]}
     # --- Google Gemini API ----------------------------------------------------------------------
     # Google gives the earliest possible shutdown date; an id counts as retired only once the
-    # models page lists it under "Previous models" (https://aistudio.google.com/docs/models).
-    - {provider: google, status: deprecated, shutdown: "2026-12-15", replacement: gemini-4-carbon, ids: [gemini-4-argon]}
-    - {provider: google, status: deprecated, shutdown: "2026-12-15", replacement: lyria-3.5, ids: [lyria-realtime-exp]}
+    # models page lists it under "Previous models" (https://aistudio.google.com/docs/models). A
+    # retired id has a date here only when the page says it was shut down on that day.
+    - {provider: google, status: redirected, served_by: gemini-4-carbon, ids: [gemini-4-argon]}
+    - {provider: google, status: retired, shutdown: "2026-12-15", ids: [lyria-realtime-exp]}
     - {provider: google, status: redirected, served_by: gemini-3.8-flash, ids: [gemini-3.7-flash, gemini-2.5-pro]}
     - {provider: google, status: redirected, served_by: gemini-3.6-flash, ids: [gemini-3.5-flash]}
     - {provider: google, status: redirected, served_by: gemini-3.5-flash-lite, ids: [gemini-2.5-flash]}

@@ -4,11 +4,11 @@
 # organisation (HTTP requests, messages, comments on possibly public issues); writes to internal
 # workspaces count as `writes` only. Unknown servers get no capabilities and are left for review.
 #
-# Sources checked 2026-11-30:
+# Sources checked 2026-12-25:
 #   https://github.com/modelcontextprotocol/servers (reference servers)
 #   https://github.com/modelcontextprotocol/servers-archived and the npm registry (deprecations)
 #   vendor documentation linked per entry
-version: "2026-11-30"
+version: "2026-12-25"
 servers:
   - id: everything
     packages: ["@modelcontextprotocol/server-everything"]
@@ -19,8 +19,9 @@ servers:
   - id: time
     packages: ["mcp-server-time"]
     capabilities: []
-  # Fetches any URL the agent names, including internal addresses (the server's README warns
-  # it can reach local and internal IPs), so it can read private data as well as send it out.
+  # Fetches any URL the agent names. Recent releases refuse internal addresses unless started with
+  # --allow-private-ips (or behind a proxy); older ones reach them. Version and arguments are not
+  # read here, so the entry describes the server without that guard.
   - id: fetch
     packages: ["mcp-server-fetch"]
     capabilities: [reads_private, reads_untrusted, sends_outbound]
@@ -44,7 +45,7 @@ servers:
     packages: ["@modelcontextprotocol/server-gitlab"]
     capabilities: [reads_private, reads_untrusted, sends_outbound, writes]
     archived_packages: ["@modelcontextprotocol/server-gitlab"]
-  # https://docs.slack.dev/ai/mcp-server
+  # https://docs.slack.dev/ai/slack-mcp-server/
   - id: slack
     packages: ["@modelcontextprotocol/server-slack"]
     hosts: ["mcp.slack.com"]
@@ -57,6 +58,7 @@ servers:
   - id: sqlite
     packages: ["mcp-server-sqlite"]
     capabilities: [reads_private, writes]
+    archived_packages: ["mcp-server-sqlite"]
   - id: puppeteer
     packages: ["@modelcontextprotocol/server-puppeteer"]
     capabilities: [reads_untrusted, sends_outbound, executes]
@@ -78,6 +80,7 @@ servers:
     packages: ["mcp-server-sentry", "@sentry/mcp-server"]
     hosts: ["mcp.sentry.dev"]
     capabilities: [reads_private, reads_untrusted]
+    archived_packages: ["mcp-server-sentry"]
   - id: redis
     packages: ["@modelcontextprotocol/server-redis"]
     capabilities: [reads_private, writes]
@@ -107,7 +110,7 @@ servers:
   - id: linear
     hosts: ["mcp.linear.app"]
     capabilities: [reads_private, reads_untrusted, writes]
-  # https://support.atlassian.com/atlassian-rovo-mcp-server/
+  # https://github.com/atlassian/atlassian-mcp-server
   - id: atlassian
     hosts: ["mcp.atlassian.com"]
     capabilities: [reads_private, reads_untrusted, writes]
