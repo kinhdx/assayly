@@ -3,14 +3,14 @@
   "network": false,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261225T125016Z-1ccd87bc",
-  "seconds": 5.41,
+  "run_id": "20261225T125647Z-c8e7ba08",
+  "seconds": 6.79,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.02,
+      "seconds": 0.03,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -20,7 +20,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.05,
+      "seconds": 0.08,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.07,
+      "seconds": 0.1,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -80,7 +80,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.0,
+      "seconds": 0.01,
       "expected": 1,
       "found": 1,
       "not_run": 0,
@@ -112,7 +112,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.38,
+      "seconds": 0.47,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -144,7 +144,7 @@
       "tools": [
         "semgrep 1.190.0"
       ],
-      "seconds": 3.13,
+      "seconds": 3.97,
       "expected": 15,
       "found": 15,
       "not_run": 0,
@@ -224,7 +224,7 @@
       "path": ".env.production",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/1",
+      "finding": "app.gitleaks/3",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -236,7 +236,7 @@
       "path": "server/billing.js",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/3",
+      "finding": "app.gitleaks/2",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null
@@ -872,7 +872,7 @@
       "path": "compose.yaml",
       "status": "needs_review",
       "result": "found",
-      "finding": "app.gitleaks/2",
+      "finding": "app.gitleaks/1",
       "proof_expected": false,
       "proof_fails_before_fix": null,
       "proof_verdict": null

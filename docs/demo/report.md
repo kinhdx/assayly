@@ -2,14 +2,14 @@
 
 | | |
 |---|---|
-| Run | 20261225T125028Z-221a4308 |
+| Run | 20261225T125701Z-9f212b0e |
 | Target kind | app |
-| Started | 2026-12-25T12:50:28.109061+00:00 |
-| Finished | 2026-12-25T12:50:36.966039+00:00 |
+| Started | 2026-12-25T12:57:01.385985+00:00 |
+| Finished | 2026-12-25T12:57:12.079747+00:00 |
 | Assayly | 0.5.0 |
 | Network allowed | yes |
 | Findings | 78 (52 confirmed, 26 to review) |
-| Measured accuracy | On the demo project, with network access, Assayly 0.4.3 found 56 of 56 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
+| Measured accuracy | On the demo project, with network access, Assayly 0.5.0 found 57 of 57 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
 
 ## Scope and limits
 
@@ -573,9 +573,9 @@ findings.json).
 
 - Status: to review; severity high; tool gitleaks gitleaks version 8.30.1
 - Classified as: CWE 5.0 CWE-798
-- app.gitleaks/1: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
-- app.gitleaks/2: gitleaks rule 'generic-api-key' matched POSTGRES\_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
-- app.gitleaks/3: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+- app.gitleaks/1: gitleaks rule 'generic-api-key' matched NEXT\_PUBLIC\_SUPABASE\_SERVICE\_ROLE\_KEY at .env.production:3 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+- app.gitleaks/2: gitleaks rule 'generic-api-key' matched PAYMENTS\_API\_KEY at server/billing.js:2 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
+- app.gitleaks/3: gitleaks rule 'generic-api-key' matched POSTGRES\_PASSWORD at compose.yaml:15 (value redacted). The generic rule matches any high-entropy word assigned to a name containing key, token, secret or similar: confirm it is a credential.
 
 ### app.semgrep: missing-authorization: Authorization check may be missing (2 findings)
 
