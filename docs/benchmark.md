@@ -50,15 +50,15 @@ uv run python scripts/benchmark.py --out bench --network  # also app.osv and app
 
 ## Results
 
-From the CI `tools` job, [run 51400123839](https://github.com/kinhdx/assayly/actions/runs/51400123839) (Linux, Python 3.12, Semgrep 1.190.0, gitleaks
+From the CI `tools` job, [run 51787394920](https://github.com/kinhdx/assayly/actions/runs/51787394920) (Linux, Python 3.12, Semgrep 1.190.0, gitleaks
 8.30.1, osv-scanner 2.8.1). The full outputs are in [docs/demo](demo/).
 
 With network access (every check except `ai.promptfoo`):
 
 | Measure | Result |
 |---|---|
-| Planted expectations of the checks that ran | 56 |
-| Found | 56 (100%): 31 confirmed, 25 for review |
+| Planted expectations of the checks that ran | 57 |
+| Found | 57 (100%): 31 confirmed, 26 for review |
 | Expectations of checks that did not run | 0 |
 | False positives (findings matching no planted defect) | 0 |
 | Decoys hit | 0 |
@@ -66,24 +66,24 @@ With network access (every check except `ai.promptfoo`):
 | Proof tests verified fixed (`assayly verify`) | 16 of 16 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 14 |
-| Audit time | 8.51 s |
+| Audit time | 8.94 s |
 
 | Check | Outcome | Tools | Planted | Found | False positives | Seconds |
 |---|---|---|---|---|---|---|
 | ai.agent-config | failed | - | 2 | 2 | 0 | 0.02 |
-| ai.automations | failed | - | 3 | 3 | 0 | 0.04 |
-| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.0 |
+| ai.automations | failed | - | 4 | 4 | 0 | 0.06 |
+| ai.eval-gaps | failed | - | 3 | 3 | 0 | 0.01 |
 | ai.mcp-config | failed | - | 6 | 6 | 0 | 0.01 |
-| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.05 |
+| ai.model-lifecycle | failed | - | 3 | 3 | 0 | 0.08 |
 | ai.promptfoo | skipped | promptfoo 0.126.0 | 0 | 0 | 0 | 0.0 |
 | app.ci-workflows | failed | - | 6 | 6 | 0 | 0.01 |
 | app.config-credentials | failed | - | 1 | 1 | 0 | 0.01 |
-| app.deps-exist | failed | - | 2 | 2 | 0 | 0.28 |
+| app.deps-exist | failed | - | 2 | 2 | 0 | 0.17 |
 | app.gitlab-ci | failed | - | 1 | 1 | 0 | 0.01 |
-| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.28 |
-| app.osv | failed | osv-scanner osv-scanner version: 2.8.1 | 4 | 4 | 0 | 2.03 |
+| app.gitleaks | failed | gitleaks gitleaks version 8.30.1 | 3 | 3 | 0 | 0.37 |
+| app.osv | failed | osv-scanner osv-scanner version: 2.8.1 | 4 | 4 | 0 | 0.94 |
 | app.project-hygiene | failed | - | 4 | 4 | 0 | 0.01 |
-| app.semgrep | failed | semgrep 1.190.0 | 15 | 15 | 0 | 2.58 |
+| app.semgrep | failed | semgrep 1.190.0 | 15 | 15 | 0 | 3.17 |
 | app.supabase-rls | failed | - | 2 | 2 | 0 | 0.0 |
 | app.test-isolation | failed | - | 1 | 1 | 0 | 0.0 |
 
@@ -91,8 +91,8 @@ With local files and analysers only (`app.osv` and `app.deps-exist` do not run):
 
 | Measure | Result |
 |---|---|
-| Planted expectations of the checks that ran | 50 |
-| Found | 50 (100%): 25 confirmed, 25 for review |
+| Planted expectations of the checks that ran | 51 |
+| Found | 51 (100%): 25 confirmed, 26 for review |
 | Expectations of checks that did not run | 6 |
 | False positives (findings matching no planted defect) | 0 |
 | Decoys hit | 0 |
@@ -100,7 +100,7 @@ With local files and analysers only (`app.osv` and `app.deps-exist` do not run):
 | Proof tests verified fixed (`assayly verify`) | 10 of 10 |
 | Findings in the fixed tree | 0 |
 | Live-data findings, not planted (demo / fixed tree) | 0 / 0 |
-| Audit time | 4.33 s |
+| Audit time | 5.41 s |
 
 The live-data findings of the network run are vulnerable transitive dependencies that osv-scanner
 resolves for the fixed tree's requirements files (starlette): real

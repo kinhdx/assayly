@@ -81,8 +81,10 @@ def test_publishing_what_is_published_changes_nothing(tree: Path, bench: Path) -
 
 def test_a_new_benchmark_reaches_every_place_that_shows_it(tree: Path, bench: Path) -> None:
     old_run = _ci_run(tree)
+    measured = json.loads((bench / "network/benchmark.json").read_text(encoding="utf-8"))
+    planted = measured["summary"]["expectations"]
     _change(bench / "network/benchmark.json", run_id="20270101T000000Z-0badc0de", found=54)
-    table = "| Measure | Result |\n| --- | --- |\n| Planted defects found | 54 of 56 |\n"
+    table = "| Measure | Result |\n| --- | --- |\n| Planted defects found | 54 of many |\n"
     page = bench / "network/benchmark.md"
     tables = refresh_benchmark._TABLE.findall(page.read_text(encoding="utf-8"))
     page.write_text(page.read_text(encoding="utf-8").replace(tables[0], table), encoding="utf-8")
@@ -95,7 +97,8 @@ def test_a_new_benchmark_reaches_every_place_that_shows_it(tree: Path, bench: Pa
     assert "run_id: 20270101T000000Z-0badc0de\n" in accuracy and "found: 54\n" in accuracy
     assert accuracy.startswith("# The published demo benchmark")
     for golden in ("tests/golden/report-app.md", "tests/golden/report-app.html"):
-        assert " found 54 of 56 planted defects" in (tree / golden).read_text(encoding="utf-8")
+        text = (tree / golden).read_text(encoding="utf-8")
+        assert f" found 54 of {planted} planted defects" in text
     for page in ("docs/benchmark.md", "docs/demo/README.md"):
         text = (tree / page).read_text(encoding="utf-8")
         assert "actions/runs/777" in text and old_run not in text

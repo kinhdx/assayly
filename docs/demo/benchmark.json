@@ -1,10 +1,10 @@
 {
-  "assayly": "0.4.3",
+  "assayly": "0.5.0",
   "network": true,
   "python": "3.12.16",
   "platform": "Linux x86_64",
-  "run_id": "20261223T175758Z-53f7a647",
-  "seconds": 8.51,
+  "run_id": "20261225T125028Z-221a4308",
+  "seconds": 8.94,
   "checks": {
     "ai.agent-config": {
       "outcome": "failed",
@@ -20,9 +20,9 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.04,
-      "expected": 3,
-      "found": 3,
+      "seconds": 0.06,
+      "expected": 4,
+      "found": 4,
       "not_run": 0,
       "false_positives": 0
     },
@@ -30,7 +30,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.0,
+      "seconds": 0.01,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -50,7 +50,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.05,
+      "seconds": 0.08,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -92,7 +92,7 @@
       "outcome": "failed",
       "message": null,
       "tools": [],
-      "seconds": 0.28,
+      "seconds": 0.17,
       "expected": 2,
       "found": 2,
       "not_run": 0,
@@ -114,7 +114,7 @@
       "tools": [
         "gitleaks gitleaks version 8.30.1"
       ],
-      "seconds": 0.28,
+      "seconds": 0.37,
       "expected": 3,
       "found": 3,
       "not_run": 0,
@@ -126,7 +126,7 @@
       "tools": [
         "osv-scanner osv-scanner version: 2.8.1"
       ],
-      "seconds": 2.03,
+      "seconds": 0.94,
       "expected": 4,
       "found": 4,
       "not_run": 0,
@@ -148,7 +148,7 @@
       "tools": [
         "semgrep 1.190.0"
       ],
-      "seconds": 2.58,
+      "seconds": 3.17,
       "expected": 15,
       "found": 15,
       "not_run": 0,
@@ -176,10 +176,10 @@
     }
   },
   "summary": {
-    "expectations": 56,
-    "found": 56,
+    "expectations": 57,
+    "found": 57,
     "found_confirmed": 31,
-    "found_review": 25,
+    "found_review": 26,
     "not_run": 0,
     "detection": 1.0,
     "false_positives": 0,
@@ -588,6 +588,18 @@
       "check": "ai.automations",
       "rule": "automation-overlap",
       "path": ".github/workflows/support-triage-backup.yml",
+      "status": "needs_review",
+      "result": "found",
+      "finding": "ai.automations/4",
+      "proof_expected": false,
+      "proof_fails_before_fix": null,
+      "proof_verdict": null
+    },
+    {
+      "defect": "D44",
+      "check": "ai.automations",
+      "rule": "automation-frequent-schedule",
+      "path": "supabase/migrations/20260315000000_search_refresh.sql",
       "status": "needs_review",
       "result": "found",
       "finding": "ai.automations/3",
