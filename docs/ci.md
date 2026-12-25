@@ -184,7 +184,8 @@ python scripts/check_release.py 0.4.3            # add --latest for the newest r
 It exits with 1 when a check fails or could not be made. The workflow
 [`published-release.yml`](../.github/workflows/published-release.yml) runs it every week on the
 latest release, and runs the Action of that release with its default image on the demo project:
-no check may end with an error or be skipped for a missing analyser. A red run there means the release needs a successor: usually a dependency of an image has a fix that
+no check may end with an error or be skipped for a missing analyser (`ai.promptfoo` is skipped as
+always: promptfoo is not in the image). A red run there means the release needs a successor: usually a dependency of an image has a fix that
 the image lacks.
 
 What it does not show: OSV is asked by package and version, so software that is not a package in
