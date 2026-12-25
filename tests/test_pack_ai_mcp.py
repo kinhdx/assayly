@@ -93,6 +93,110 @@ def test_flow_split_across_servers_and_disabled_servers(
     assert clients == ["cursor", "windsurf"]
 
 
+@pytest.mark.parametrize(
+    ("args", "private"),
+    [
+        # The newest release, or one from 2026.10.10 on, refuses internal addresses.
+        (["mcp-server-fetch"], False),
+        (["mcp-server-fetch@latest"], False),
+        (["mcp-server-fetch==2026.10.10"], False),
+        (["mcp_server_fetch@2026.12.18", "--user-agent", "x"], False),
+        (["--from", "mcp-server-fetch>=2025.1", "mcp-server-fetch"], False),
+        (["mcp-server-fetch>=2026.10.10,<2027"], False),
+        (["mcp-server-fetch~=2026.11.4"], False),
+        (["mcp-server-fetch<2027"], False),
+        (["mcp-server-fetch~=2026.8"], False),
+        (["mcp-server-fetch~=2026.10"], False),
+        (["mcp-server-fetch!=2026.10.10"], False),
+        (["mcp-server-fetch==2026.10.10.0"], False),
+        (["mcp-server-fetch!=2026.10.10,<=2026.12.18"], False),
+        (["mcp-server-fetch>=2025.1,<=2026.10.10"], False),
+        # An older release, or the guard turned off (argparse accepts a shortened flag).
+        (["mcp-server-fetch==2026.8.18"], True),
+        (["mcp-server-fetch@2025.4.7"], True),
+        (["mcp-server-fetch<2026"], True),
+        (["mcp-server-fetch<2026.10.10"], True),
+        (["mcp-server-fetch<2026.10.10.0"], True),
+        (["mcp-server-fetch<=2026.10.10,!=2026.10.10"], True),
+        (["mcp-server-fetch~=2026.8.18"], True),
+        (["mcp-server-fetch~=2026.8,<2026.10"], True),
+        (["mcp-server-fetch>=2025.1,<2026.10"], True),
+        (["mcp-server-fetch~=2025.4"], True),
+        (["mcp-server-fetch", "--allow-private-ips"], True),
+        (["mcp-server-fetch==2026.12.18", "--allow-private"], True),
+        # Versions this reading does not know.
+        (["mcp-server-fetch==2026.10.10rc1"], True),
+        (["mcp-server-fetch==2026.*"], True),
+        (["mcp-server-fetch==${VERSION}"], True),
+        (["mcp-server-fetch==" + "9" * 5000], True),
+    ],
+)
+def test_fetch_reaches_private_data_only_without_its_guard(
+    config: RunConfig, clock: Iterator[datetime], args: list[str], private: bool
+) -> None:
+    servers = {"fetch": {"command": "uvx", "args": args}}
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+
+    report = _run(config, clock)
+
+    [connector] = report.inventories[0].connectors
+    assert connector.catalog_id == "fetch"
+    assert (Capability.READS_PRIVATE in connector.capabilities) is private
+    flows = [f.status for f in report.findings if f.rule_id == "mcp-toxic-flow"]
+    assert flows == ([FindingStatus.CONFIRMED] if private else [])
+
+
+@pytest.mark.parametrize(
+    ("args", "env", "private"),
+    [
+        (["--resolution", "lowest", "mcp-server-fetch>=2025.1"], {}, True),
+        (["--exclude-newer=2026-09-01", "mcp-server-fetch"], {}, True),
+        (["mcp-server-fetch"], {"UV_EXCLUDE_NEWER": "2026-09-01"}, True),
+        # An override replaces even an exact version.
+        (["--overrides", "o.txt", "mcp-server-fetch==2026.12.18"], {}, True),
+        (["mcp-server-fetch==2026.12.18"], {"UV_OVERRIDE": "o.txt"}, True),
+        # The package spec itself leaves no older release.
+        (["--resolution", "lowest", "mcp-server-fetch>=2026.10.10"], {}, False),
+        (["--exclude-newer=2026-12-20", "mcp-server-fetch==2026.12.18"], {}, False),
+        # Settings that pick no release.
+        (["--python", "3.12", "mcp-server-fetch"], {"UV_CACHE_DIR": "/cache"}, False),
+    ],
+)
+def test_runner_settings_that_pick_the_fetch_release(
+    config: RunConfig,
+    clock: Iterator[datetime],
+    args: list[str],
+    env: dict[str, str],
+    private: bool,
+) -> None:
+    servers = {"fetch": {"command": "uvx", "args": args, "env": env}}
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+
+    [connector] = _run(config, clock).inventories[0].connectors
+
+    assert connector.catalog_id == "fetch"
+    assert (Capability.READS_PRIVATE in connector.capabilities) is private
+
+
+@pytest.mark.parametrize(
+    ("command", "args"),
+    [
+        ("env", ["UV_RESOLUTION=lowest", "uvx", "mcp-server-fetch>=2025.1"]),
+        ("UV_RESOLUTION=lowest uvx", ["mcp-server-fetch>=2025.1"]),
+    ],
+)
+def test_runner_variables_before_the_command_count_too(
+    config: RunConfig, clock: Iterator[datetime], command: str, args: list[str]
+) -> None:
+    servers = {"fetch": {"command": command, "args": args}}
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+
+    [connector] = _run(config, clock).inventories[0].connectors
+
+    assert Capability.READS_PRIVATE in connector.capabilities
+    assert connector.env_keys == []
+
+
 def test_unknown_server_completing_a_partial_flow_needs_review(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:

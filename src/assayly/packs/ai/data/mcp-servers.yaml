@@ -7,6 +7,9 @@
 # `packages` are npm names, `python_packages` PyPI names: the same name can be another project in
 # the other registry (npm has its own mcp-server-sqlite).
 #
+# `guards` drop a capability from a Python package that refuses it by default since a release
+# (`since`), unless started with one of `unless_args` (see _mcp_guard.py).
+#
 # Package names, hosts and archive state checked 2026-12-25 (capabilities read 2026-11-30):
 #   https://github.com/modelcontextprotocol/servers (reference servers)
 #   https://github.com/modelcontextprotocol/servers-archived and the npm registry (deprecations)
@@ -23,11 +26,12 @@ servers:
     python_packages: ["mcp-server-time"]
     capabilities: []
   # Fetches any URL the agent names. Since 2026.10.10 it refuses internal addresses unless started
-  # with --allow-private-ips; older releases reach them. Version and arguments are not read here,
-  # so the entry describes the server without that guard.
+  # with --allow-private-ips; older releases reach them, so can read private data too.
   - id: fetch
     python_packages: ["mcp-server-fetch"]
     capabilities: [reads_private, reads_untrusted, sends_outbound]
+    guards:
+      - {capability: reads_private, since: "2026.10.10", unless_args: [--allow-private-ips]}
   - id: filesystem
     packages: ["@modelcontextprotocol/server-filesystem"]
     capabilities: [reads_private, writes]

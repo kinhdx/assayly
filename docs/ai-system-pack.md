@@ -50,7 +50,7 @@ tools, dated by the catalog version. A server not in the catalog has no capabili
 
 | Rule | Status | Severity | When |
 |---|---|---|---|
-| `mcp-toxic-flow` | confirmed | high | the enabled servers of one file together read private data, ingest untrusted content and send data out (one server can cover all three, for example GitHub, or fetch, which also reaches internal URLs) |
+| `mcp-toxic-flow` | confirmed | high | the enabled servers of one file together read private data, ingest untrusted content and send data out (one server can cover all three, for example GitHub, or `mcp-server-fetch` where it may fetch internal URLs: releases before 2026.10.10, or `--allow-private-ips`, also shortened) |
 | `mcp-toxic-flow` | review | high | the path needs a server with tool allow/deny lists or a read-only mode (`includeTools` or `enabled_tools`, even when empty; a non-empty `excludeTools`, `disabled_tools` or `disabledTools`; `tools`, `--read-only`, `--toolsets`, `--tools`, a read-only URL or header), or a server not in the catalog |
 | `mcp-literal-credential` | confirmed | high | a credential-like env variable, header, argument (`--api-key x`, `NAME=x`, `Header: x`), OAuth client secret, URL user info or query parameter holds a literal value; the value is never stored |
 | `mcp-unpinned-package` | confirmed | medium | `npx`, `bunx`, `pnpm dlx`, `yarn dlx`, `uvx`, `pipx run` or `docker run` without an exact version (or image tag or digest) |
@@ -78,9 +78,11 @@ parser errors are reported by line number only.
 - Tool allow and deny lists are not evaluated tool by tool: their presence turns a toxic flow into
   a review item.
 - Codex `default_tools_approval_mode` and per-tool approval settings are not read.
-- `mcp-server-fetch` counts as reaching internal URLs whatever its version and arguments. Since
-  2026.10.10 it refuses them unless started with `--allow-private-ips`, so a toxic flow that rests on
-  this server alone may not apply.
+- `mcp-server-fetch` without a version counts as the newest release. A version this reading does not
+  know (a pre-release, a wildcard, a variable) counts as an older one, which reaches internal URLs.
+  So does a range that may install a release before 2026.10.10 when an option or `env` variable of
+  the runner picks the release (`--resolution`, `--exclude-newer`, constraints and the like), and any version with an override. Behind
+  a proxy the server cannot check host names that only the proxy resolves; that is not reported.
 - An unknown flag before the package name leaves the package undecided (no pin finding).
 - Variables are not resolved: a host or package given only through a variable is left unknown.
 - A value counts as literal when it has at least 6 characters, holds no `${...}`, `$NAME` or
