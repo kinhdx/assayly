@@ -70,6 +70,7 @@ class Entry:
     host: str | None = None
     transport: Transport = "unknown"
     env_keys: list[str] = field(default_factory=list)
+    assigned: list[str] = field(default_factory=list)  # names of ``NAME=value`` before the command
     header_keys: list[str] = field(default_factory=list)
     disabled: bool = False
     limited: bool = False
@@ -86,6 +87,7 @@ def read_entry(config: ConfigFile, raw: RawServer) -> Entry:
     if command:
         out.executable, args, assignments = program(command, args)
         secrets.extend(assignment_credentials(assignments))
+        out.assigned = [name for name, _ in assignments]
     out.args = args
 
     url, proxied = server_url(entry, args)

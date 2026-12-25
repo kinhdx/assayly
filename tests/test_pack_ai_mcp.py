@@ -175,6 +175,25 @@ def test_runner_settings_that_pick_the_fetch_release(
     assert (Capability.READS_PRIVATE in connector.capabilities) is private
 
 
+@pytest.mark.parametrize(
+    ("command", "args"),
+    [
+        ("env", ["UV_RESOLUTION=lowest", "uvx", "mcp-server-fetch>=2025.1"]),
+        ("UV_RESOLUTION=lowest uvx", ["mcp-server-fetch>=2025.1"]),
+    ],
+)
+def test_runner_variables_before_the_command_count_too(
+    config: RunConfig, clock: Iterator[datetime], command: str, args: list[str]
+) -> None:
+    servers = {"fetch": {"command": command, "args": args}}
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+
+    [connector] = _run(config, clock).inventories[0].connectors
+
+    assert Capability.READS_PRIVATE in connector.capabilities
+    assert connector.env_keys == []
+
+
 def test_unknown_server_completing_a_partial_flow_needs_review(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:

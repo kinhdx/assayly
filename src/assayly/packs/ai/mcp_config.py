@@ -75,7 +75,7 @@ class CatalogEntry:
         off = {
             g.capability
             for g in self.guards
-            if g.applies(entry.package, entry.args, entry.env_keys)
+            if g.applies(entry.package, entry.args, [*entry.env_keys, *entry.assigned])
         }
         return [c for c in self.capabilities if c not in off]
 
