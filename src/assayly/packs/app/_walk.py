@@ -62,17 +62,19 @@ def walkable(target: Path, path: Path) -> bool:
     no link, junction or vendored folder."""
     try:
         parts = Path(os.path.normpath(path)).relative_to(os.path.normpath(target)).parts
-    except ValueError:
-        return False
-    if not parts or any(part in VENDORED_DIRS for part in parts[:-1]):
-        return False
-    real_target = os.path.realpath(target)
-    current = Path(os.path.normpath(target))
-    for part in parts:
-        current = current / part
-        if not _stays_inside(str(current), real_target):
+        if not parts or any(part in VENDORED_DIRS for part in parts[:-1]):
             return False
-    return current.is_file()
+        real_target = os.path.realpath(target)
+        current = Path(os.path.normpath(target))
+        for part in parts:
+            current = current / part
+            if not _stays_inside(str(current), real_target):
+                return False
+        return current.is_file()
+    except (OSError, ValueError):
+        # Outside the target, or a path read from a file that no file can have: a NUL character,
+        # a name longer than the file system allows. The calls raise for those.
+        return False
 
 
 def is_reparse_point(path: str) -> bool:

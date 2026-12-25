@@ -8,7 +8,7 @@ from pathlib import Path
 
 from assayly.checks import declared_rules
 from assayly.config import RunConfig
-from assayly.models import Finding, FindingStatus, Report
+from assayly.models import CheckOutcome, Finding, FindingStatus, Report
 from assayly.packs.app.gitlab_ci import GitlabCiCheck
 from conftest import FakeRunner, run_checks
 
@@ -165,6 +165,17 @@ def test_a_single_include_mapping_is_read(config: RunConfig, clock: Iterator[dat
 
 
 # --- local includes ------------------------------------------------------------------------------
+
+
+def test_an_include_that_cannot_be_a_file_name_is_not_an_error(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    long_name = "a" * 300 + ".yml"  # longer than a file system allows: the lookup raises
+    _write(config.target, CI, f"include:\n  - local: {long_name}\nbuild:\n  script: [make]\n")
+
+    report = _run(config, clock)
+
+    assert report.run.checks[0].outcome is not CheckOutcome.ERROR
 
 
 def test_local_includes_are_read_with_the_pipeline(

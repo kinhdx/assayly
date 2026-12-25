@@ -196,8 +196,9 @@ def _commands(ctx: CheckContext, catalog: dict[str, Any], file: _File) -> list[F
         keys = agent.get("keys", [])
         try:
             hits = flag_hits(text, name, agent["programs"], keys, agent["flags"])
-        except ValueError:  # package.json that is not JSON
-            return [_unreadable(ctx, file.rel, "invalid JSON")]
+        except ValueError as exc:  # package.json that is not JSON, or nested too deeply
+            invalid = isinstance(exc, json.JSONDecodeError)
+            return [_unreadable(ctx, file.rel, "invalid JSON" if invalid else str(exc))]
         for line, flag in hits:
             where = Location(path=file.rel, start_line=line, end_line=line)
             message = (

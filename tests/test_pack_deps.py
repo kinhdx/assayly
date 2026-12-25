@@ -358,6 +358,21 @@ def test_unparseable_manifest_is_reported_not_passed(
     assert all(f.status is FindingStatus.NEEDS_REVIEW for f in report.findings)
 
 
+def test_a_manifest_nested_too_deeply_is_reported_not_an_error(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(online.target, "package.json", "[" * 100_000)
+    _write(online.target, "pyproject.toml", "a = " + "[" * 100_000)
+
+    report = _run(online, clock, FakeHttp())
+
+    assert report.run.checks[0].outcome is CheckOutcome.FAILED
+    assert sorted((f.rule_id, f.locations[0].path) for f in report.findings) == [
+        ("manifest-not-readable", "package.json"),
+        ("manifest-not-readable", "pyproject.toml"),
+    ]
+
+
 def test_location_points_at_the_whole_package_name(
     online: RunConfig, clock: Iterator[datetime]
 ) -> None:
@@ -381,6 +396,20 @@ def test_included_requirement_files_are_followed(
 
     assert finding.locations[0].path == "base.txt"
     assert sorted(http.requested) == [f"{PYPI}ghost-base/json", f"{PYPI}requests/json"]
+
+
+def test_an_include_that_cannot_be_a_file_name_is_not_followed(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # A NUL character, and a name longer than a file system allows: the calls raise for both.
+    text = f"-r base\x00.txt\n-r {'a' * 300}.txt\n-r {'b/' * 3000}c.txt\nghost-lib==1\n"
+    _write(online.target, "requirements.txt", text)
+    http = FakeHttp({f"{PYPI}ghost-lib/json": 404})
+
+    report = _run(online, clock, http)
+
+    assert report.run.checks[0].outcome is CheckOutcome.FAILED
+    assert [f.rule_id for f in report.findings] == ["dependency-not-in-registry"]
 
 
 def test_local_archives_and_paths_are_not_looked_up(
@@ -553,6 +582,8 @@ def test_npm_registry_config_only_governs_its_own_project(
         ("-i https://pypi.org/simple/", False),
         ("--extra-index-url=https://pypi.example.internal/simple", True),
         ("--find-links ./wheels", True),
+        ("-i [", True),  # not a URL: the parser raises, and it is not the public index
+        ("--index-url https://[pypi.org/simple", True),
     ],
 )
 def test_explicit_public_pypi_index_is_not_private(

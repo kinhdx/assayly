@@ -260,8 +260,11 @@ def _local(base: Path, pattern: str) -> list[Path]:
             return sorted(p for p in base.glob(clean) if p.is_file())
         except (OSError, ValueError):
             return []
-    candidate = base / clean
-    return [candidate] if candidate.is_file() else []
+    try:
+        candidate = base / clean
+        return [candidate] if candidate.is_file() else []
+    except (OSError, ValueError):  # a name no file can have, such as one that is too long
+        return []
 
 
 def _includes(root: yaml.Node) -> list[tuple[str, yaml.Node, yaml.Node]]:

@@ -1,0 +1,2 @@
+# The fuzzing engine of .github/workflows/fuzz.yml (libFuzzer for Python). Linux wheels only.
+atheris==3.1.0

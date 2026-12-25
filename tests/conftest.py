@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import settings
 
 from assayly.checks import Check
 from assayly.config import RunConfig
@@ -15,6 +16,24 @@ from assayly.models import Report
 from assayly.orchestrator import run_audit
 from assayly.runner import ProcessResult, find_executable
 from assayly.storage import LocalStorage
+
+# Generated inputs: the same ones on every run, no time limit per input (a slow machine is not a
+# defect) and no example database in the working folder. `--hypothesis-profile=thorough` draws new
+# inputs, and many more of them, and prints how to run a failing one again.
+settings.register_profile(
+    "default", max_examples=30, derandomize=True, deadline=None, database=None
+)
+# Every setting is spelled out: one left out would be taken from whichever profile is active when
+# this line runs, and on CI that is one which draws the same inputs every time.
+settings.register_profile(
+    "thorough",
+    max_examples=1_000,
+    derandomize=False,
+    deadline=None,
+    database=None,
+    print_blob=True,
+)
+settings.load_profile("default")
 
 
 @dataclass

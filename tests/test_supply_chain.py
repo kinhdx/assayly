@@ -6,6 +6,7 @@ import re
 import tomllib
 from pathlib import Path
 
+import harness
 import pytest
 import yaml
 
@@ -75,6 +76,35 @@ def test_semgrep_is_locked_with_hashes_at_the_pinned_version() -> None:
     assert len(re.findall(r"^\S+==\S+.*\\\n\s+--hash=sha256:", locked, re.MULTILINE)) == len(
         packages
     )
+
+
+def test_the_fuzzing_engine_is_locked_with_hashes() -> None:
+    source = (ROOT / "ci" / "fuzz" / "requirements.in").read_text(encoding="utf-8")
+    locked = (ROOT / "ci" / "fuzz" / "requirements.txt").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github" / "workflows" / "fuzz.yml").read_text(encoding="utf-8")
+
+    [pin] = re.findall(r"^atheris==\S+$", source, re.MULTILINE)
+    assert f"\n{pin} " in locked
+    packages = re.findall(r"^\S+==\S+", locked, re.MULTILINE)
+    assert len(re.findall(r"^\S+==\S+.*\\\n\s+--hash=sha256:", locked, re.MULTILINE)) == len(
+        packages
+    )
+    assert "uv pip install --require-hashes -r ci/fuzz/requirements.txt" in workflow
+
+
+def test_every_fuzz_target_runs_in_the_workflow() -> None:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "fuzz.yml").read_text("utf-8"))
+
+    assert workflow["jobs"]["fuzz"]["strategy"]["matrix"]["target"] == sorted(harness.TARGETS)
+
+
+def test_the_fuzz_harness_is_not_shipped() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+    assert project["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["src/assayly"]
+    assert not re.search(r"^COPY\b.*\bfuzz\b", dockerfile, re.MULTILINE)
+    assert "hypothesis" not in "".join(project["project"]["dependencies"])
 
 
 def test_the_semgrep_lockfile_has_the_overridden_versions() -> None:

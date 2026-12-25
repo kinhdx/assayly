@@ -55,6 +55,7 @@ dev = [
     "pre-commit>=3.8",
     "types-pyyaml>=6.0.12.20261122",
     "jsonschema>=4.23",
+    "hypothesis>=6.178",
 ]
 
 [build-system]
@@ -92,8 +93,9 @@ exclude = ["src/assayly/proofs/templates/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# scripts/demo_manifest.py is shared by the demo tests and scripts/benchmark.py.
-pythonpath = ["scripts"]
+# scripts/demo_manifest.py is shared by the demo tests and scripts/benchmark.py; fuzz/harness.py
+# by the generated-input tests and the fuzzer.
+pythonpath = ["scripts", "fuzz"]
 addopts = "-q --cov=assayly --cov-report=term-missing"
 markers = ["tools: runs a real external analyser; skipped when it is not installed"]
 
