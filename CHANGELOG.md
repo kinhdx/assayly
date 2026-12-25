@@ -15,10 +15,11 @@ versioning: [SemVer](https://semver.org/).
 - `ai.mcp-config` reports `mcp-server-sqlite` and `mcp-server-sentry` as archived.
 
 ### Fixed
-- `ai.mcp-config` no longer reports a toxic flow for `mcp-server-fetch` alone when it refuses internal
-  addresses: version 2026.10.10 or later (or `@latest`), started without `--allow-private-ips`. When
-  the configuration does not settle the release, for example without a version, the flow is reported
-  for review: a runner may reuse an older release it has cached.
+- `ai.mcp-config` no longer reports a toxic flow for `mcp-server-fetch` alone when it surely refuses
+  internal addresses: version 2026.10.10 or later, or `@latest` with no option or variable that picks
+  an older release, started without `--allow-private-ips`. When the configuration does not settle the
+  release, for example without a version, the flow is reported for review: a runner may reuse an older
+  release it has cached.
 - `ai.mcp-config` no longer takes an npm package for the Python server of the same name
   (`mcp-server-sqlite`, `mcp-server-fetch` and others).
 - `ai.agent-config` looks for `*:*` in Cursor's `mcpAllowlist`, the entry that allows every MCP
