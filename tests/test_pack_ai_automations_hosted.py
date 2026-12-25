@@ -229,6 +229,11 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     )
     _write(
         config.target,
+        "netlify/functions/typed.ts",
+        'export const config: { schedule: string } = { schedule: "@yearly" };\n',
+    )
+    _write(
+        config.target,
         "netlify/functions/nested.mjs",
         'export const config = { meta: { schedule: "* * * * *" }, path: "/n" };\n',
     )
@@ -272,7 +277,7 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     report = _run(config, clock)
 
     jobs = _automations(report)
-    assert sorted(jobs) == ["missing", "nightly-report", "quiet", "quoted", "sync"]
+    assert sorted(jobs) == ["missing", "nightly-report", "quiet", "quoted", "sync", "typed"]
     assert jobs["quoted"].schedules == ["@weekly"]
     assert (jobs["quiet"].schedules, jobs["quiet"].config.start_line) == (["@monthly"], 3)
     nightly = jobs["nightly-report"]
@@ -710,3 +715,39 @@ def test_a_migration_that_cannot_be_read_is_reported_where_cron_jobs_are_replaye
     [finding] = report.findings
     assert finding.rule_id == "automation-config-unreadable"
     assert finding.locations[0].path == "supabase/migrations/2_drop.sql"
+    assert report.run.checks[0].inputs == 2  # the migration with the job and the unread one
+
+
+def test_an_unread_migration_is_reported_past_the_job_limit_too(
+    config: RunConfig, clock: Iterator[datetime], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("assayly.packs.ai._automation_sources.MAX_JOBS", 2)
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "".join(f"select cron.schedule('job{i}', '0 {i} * * *', 'select 1');\n" for i in range(5)),
+    )
+    (config.target / "supabase/migrations/0_old.sql").write_bytes(b"\xff\xfe")
+
+    report = _run(config, clock)
+
+    assert len(_automations(report)) == 2
+    assert sorted(f.locations[0].path for f in report.findings) == [
+        "supabase/migrations/0_old.sql",
+        "supabase/migrations/1_jobs.sql",
+    ]
+
+
+def test_an_escape_string_with_an_escape_is_not_taken_as_written(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "select cron.schedule(E'dai\\154y', '0 0 * * *', 'select 1');\n"
+        "select cron.schedule(E'plain', '0 1 * * *', 'select 2');\n",
+    )
+
+    report = _run(config, clock)
+
+    assert sorted(_automations(report)) == ["line 1", "plain"]

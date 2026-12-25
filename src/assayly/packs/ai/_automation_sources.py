@@ -184,11 +184,15 @@ def find_jobs(target: Path) -> Found:
         by_file: dict[str, list[Job]] = {}
         for rel, job in read():
             by_file.setdefault(rel, []).append(job)
+        full = False
         for rel, jobs in by_file.items():
             if not hosted.is_migration(rel):  # migrations were counted as they were replayed
                 found.inputs.append(rel)
             if not _add(found, rel, jobs):
-                return found
+                full = True
+                break
+        if full:  # the limit of jobs was reached; what could not be read is still reported
+            break
     found.unreadable.extend(
         Unreadable(
             Location(path=rel),

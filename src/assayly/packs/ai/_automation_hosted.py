@@ -197,8 +197,10 @@ def _netlify_schedule(text: str) -> re.Match[str] | None:
     down the file. The match is in ``text``: group 2 is the expression."""
     code = _js_code(text)
     config = _NETLIFY_CONFIG.search(code)
-    start = code.find("{", config.end()) if config else -1
-    if config is None or start == -1 or "=" not in code[config.end() : start]:
+    # The object after the "=": a TypeScript type before it may have braces of its own.
+    equals = code.find("=", config.end()) if config else -1
+    start = code.find("{", equals) if equals != -1 else -1
+    if start == -1 or code[equals + 1 : start].strip():
         return None
     depth, index, limit = 0, start, min(len(code), start + _NETLIFY_OBJECT)
     while index < limit:
@@ -358,6 +360,7 @@ def pg_cron(
                 calls = True
         if calls:
             unread.extend(skipped)
+            inputs.extend(skipped)
         found.extend(jobs.values())
     return found
 
@@ -479,6 +482,8 @@ def _pg_literal(code: str, written: str) -> str | None:
         else:
             index += 1
     if index >= len(text) or _pg_skip_comments(text[index + 1 :]):  # open, or a second literal
+        return None
+    if escapes and "\\" in text[1:index]:  # an escape sequence: the value is not what is written
         return None
     return text[1:index].replace("''", "'")
 
