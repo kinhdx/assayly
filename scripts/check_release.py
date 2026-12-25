@@ -96,7 +96,17 @@ _PURL = re.compile(
 
 
 def packages(sbom: Mapping[str, Any]) -> set[Package]:
-    """The packages of an SPDX document as OSV names them. Raises for one it cannot name.
+    """The packages of an SPDX document as OSV names them. Raises for one it cannot name."""
+    found, unnamed = named(sbom)
+    if unnamed:
+        raise CheckError(_unnamed(unnamed))
+    if not found:
+        raise CheckError("the SBOM names no package")
+    return found
+
+
+def named(sbom: Mapping[str, Any]) -> tuple[set[Package], list[str]]:
+    """The packages OSV can be asked about, and the entries it cannot be asked about.
 
     Two entries are known not to be packages OSV has: the image itself, and the Python interpreter
     of the base image (see the limits at the top).
@@ -104,10 +114,14 @@ def packages(sbom: Mapping[str, Any]) -> set[Package]:
     found: set[Package] = set()
     unnamed: list[str] = []
     for entry in sbom.get("packages", []):
-        for ref in entry.get("externalRefs", []):
-            if ref.get("referenceType") != "purl":
-                continue
-            locator = str(ref.get("referenceLocator", ""))
+        locators = [
+            str(ref.get("referenceLocator", ""))
+            for ref in entry.get("externalRefs", [])
+            if ref.get("referenceType") == "purl"
+        ]
+        if not locators:
+            unnamed.append(f"{entry.get('name')} {entry.get('versionInfo')} (no package URL)")
+        for locator in locators:
             if locator.startswith(("pkg:oci/", "pkg:generic/python@")):
                 continue
             package = _package(locator)
@@ -115,11 +129,11 @@ def packages(sbom: Mapping[str, Any]) -> set[Package]:
                 unnamed.append(locator)
             else:
                 found.add(package)
-    if unnamed:
-        raise CheckError(f"{len(unnamed)} package(s) cannot be named to OSV: {unnamed[:5]}")
-    if not found:
-        raise CheckError("the SBOM names no package")
-    return found
+    return found, unnamed
+
+
+def _unnamed(unnamed: Sequence[str]) -> str:
+    return f"{len(unnamed)} package(s) cannot be named to OSV: {sorted(set(unnamed))[:5]}"
 
 
 def _package(locator: str) -> Package | None:
@@ -382,19 +396,26 @@ def check(
             return f"{len(sbom.get('packages', []))} SPDX packages; refused for another tag"
 
         def advisories() -> str:
-            named = packages(sbom)
-            late = overdue(named, fetch, today, max_age_days)
+            # Entries that cannot be asked about fail the check, and the others are still asked
+            # about: the advisories are what a maintainer needs to see.
+            asked, unnamed = named(sbom)
+            problems = [_unnamed(unnamed)] if unnamed else []
+            if not asked:
+                problems.append("the SBOM names no package")
+            late = overdue(asked, fetch, today, max_age_days) if asked else []
             if late:
-                lines = "".join(
-                    f"\n        {item.advisory} ({item.days} days) {item.package.ecosystem} "
-                    f"{item.package.name} {item.package.version}, fixed in {', '.join(item.fixed)}"
-                    for item in late
-                )
-                raise CheckError(
+                problems.append(
                     f"{len(late)} advisory match(es) with a fix, older than {max_age_days} days:"
-                    + lines
+                    + "".join(
+                        f"\n        {item.advisory} ({item.days} days) {item.package.ecosystem} "
+                        f"{item.package.name} {item.package.version}, "
+                        f"fixed in {', '.join(item.fixed)}"
+                        for item in late
+                    )
                 )
-            return f"{len(named)} packages asked, none with a fix older than {max_age_days} days"
+            if problems:
+                raise CheckError("; ".join(problems))
+            return f"{len(asked)} packages asked, none with a fix older than {max_age_days} days"
 
         if not attempt(f"{kind} image {image}:{tag}", read_tag):
             return

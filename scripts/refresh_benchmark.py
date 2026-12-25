@@ -31,6 +31,7 @@ from typing import Any
 REPO = "kinhdx/assayly"
 ROOT = Path(__file__).resolve().parents[1]
 _REPORT_FILES = ("benchmark.json", "benchmark.md", "findings.json", "report.html", "report.md")
+_EXTS = ("json", "md")
 _ACCURACY = "src/assayly/reporting/data/accuracy.yaml"
 _GOLDENS = ("tests/golden/report-app.md", "tests/golden/report-app.html")
 _TABLE = re.compile(r"(?:^\|.*\n)+", re.MULTILINE)
@@ -42,33 +43,21 @@ class RefreshError(Exception):
 
 
 def refresh(root: Path, bench: Path, ci_run: str) -> list[str]:
-    """Publish the artifact in `bench` into the tree at `root`. Returns what was done, in words."""
-    network, offline = bench / "network", bench / "offline"
-    data = _data(network, network=True)
-    _data(offline, network=False)
-    version = _version(root)
-    if data["assayly"] != version:
-        raise RefreshError(f"the benchmark is of Assayly {data['assayly']}, the tree is {version}")
-    done = [f"Assayly {version}, benchmark run {data['run_id']}, CI run {ci_run}"]
+    """Publish the artifact in `bench` into the tree at `root`. Returns what was done, in words.
 
-    # docs/demo: the kinds of file already published there, and no other.
+    Nothing is written before every input is known to fit: a refusal leaves the tree as it was.
+    """
+    network, offline = bench / "network", bench / "offline"
+    version = _version(root)
+    data = _data(network, version, network=True)
+    _data(offline, version, network=False)
     demo = root / "docs/demo"
-    for stale in demo.glob("proof-*.py"):
-        stale.unlink()
-    proofs = sorted(network.rglob("proof-*.py"))
-    for proof in proofs:
-        shutil.copyfile(proof, demo / proof.name)
-    for name in _REPORT_FILES:
-        shutil.copyfile(network / name, demo / name)
-    for ext in ("json", "md"):
-        shutil.copyfile(offline / f"benchmark.{ext}", demo / f"benchmark-offline.{ext}")
-    done.append(f"docs/demo: {len(_REPORT_FILES) + 2} files and {len(proofs)} proof tests")
+    texts: dict[Path, str] = {}  # file -> its new text
 
     # docs/benchmark.md: the measures with network, the checks with network, the measures without.
     page = root / "docs/benchmark.md"
-    text = _read(page)
     try:
-        head, results = text.split("## Results", 1)
+        head, results = _read(page).split("## Results", 1)
         body, limits = results.split("## Limits", 1)
     except ValueError as error:
         raise RefreshError("docs/benchmark.md has no Results and Limits sections") from error
@@ -82,52 +71,74 @@ def refresh(root: Path, bench: Path, ci_run: str) -> list[str]:
         raise RefreshError("the tables of docs/benchmark.md are not the ones the benchmark writes")
     for before, after in zip(old, new, strict=True):
         body = body.replace(before, after, 1)
-    _write(page, _with_ci_run(head + "## Results" + body + "## Limits" + limits, ci_run, page))
-    readme = demo / "README.md"
-    _write(readme, _with_ci_run(_read(readme), ci_run, readme))
-    done.append("docs/benchmark.md and docs/demo/README.md: tables and the CI run")
+    texts[page] = _with_ci_run(head + "## Results" + body + "## Limits" + limits, ci_run, page)
+    texts[demo / "README.md"] = _with_ci_run(_read(demo / "README.md"), ci_run, demo / "README.md")
 
     # The accuracy every report shows, and the two golden reports that quote it.
     summary = data["summary"]
-    values: dict[str, Any] = {
-        "assayly": data["assayly"],
-        "run_id": data["run_id"],
-        "network": True,
-        "expectations": summary["expectations"],
-        "found": summary["found"],
-        "false_positives": summary["false_positives"],
-        "decoy_hits": summary["decoy_hits"],
-    }
-    accuracy = root / _ACCURACY
-    text = _read(accuracy)
+    try:
+        values: dict[str, Any] = {
+            "assayly": data["assayly"],
+            "run_id": data["run_id"],
+            "network": True,
+            "expectations": summary["expectations"],
+            "found": summary["found"],
+            "false_positives": summary["false_positives"],
+            "decoy_hits": summary["decoy_hits"],
+        }
+    except KeyError as error:
+        raise RefreshError(f"network/benchmark.json has no {error}") from error
+    text = _read(root / _ACCURACY)
     before = _sentence({key: _value(text, key) for key in values})
     for key, value in values.items():
         shown = f'"{value}"' if key == "assayly" else "true" if value is True else str(value)
         text, count = re.subn(rf"^{key}: .*$", f"{key}: {shown}", text, flags=re.MULTILINE)
         if count != 1:
             raise RefreshError(f"{_ACCURACY} has {count} lines for {key}")
-    _write(accuracy, text)
+    texts[root / _ACCURACY] = text
     after = _sentence({key: _value(text, key) for key in values})
-    done.append(f"{_ACCURACY}: {after}")
     for name in _GOLDENS:
-        golden = root / name
-        text = _read(golden)
-        if text.count(before) != 1:
+        golden = _read(root / name)
+        if golden.count(before) != 1:
             raise RefreshError(f"{name} does not quote the accuracy once: {before!r}")
-        _write(golden, text.replace(before, after))
-    if before != after:
-        done.append("golden reports: the accuracy sentence")
-    return done
+        texts[root / name] = golden.replace(before, after)
+
+    # docs/demo: the kinds of file already published there, and no other.
+    copies = {demo / name: network / name for name in _REPORT_FILES}
+    copies |= {demo / f"benchmark-offline.{ext}": offline / f"benchmark.{ext}" for ext in _EXTS}
+    proofs = sorted(network.rglob("proof-*.py"))
+    copies |= {demo / proof.name: proof for proof in proofs}
+    missing = [source.name for source in copies.values() if not source.is_file()]
+    if missing:
+        raise RefreshError(f"the artifact lacks {missing}")
+
+    for stale in demo.glob("proof-*.py"):
+        stale.unlink()
+    for path, source in copies.items():
+        shutil.copyfile(source, path)
+    for path, text in texts.items():
+        _write(path, text)
+    return [
+        f"Assayly {version}, benchmark run {data['run_id']}, CI run {ci_run}",
+        f"docs/demo: {len(copies) - len(proofs)} files and {len(proofs)} proof tests",
+        "docs/benchmark.md and docs/demo/README.md: tables and the CI run",
+        f"{_ACCURACY} and the golden reports: {after}",
+    ]
 
 
-def _data(folder: Path, *, network: bool) -> Mapping[str, Any]:
+def _data(folder: Path, version: str, *, network: bool) -> Mapping[str, Any]:
     path = folder / "benchmark.json"
-    if not path.is_file():
-        raise RefreshError(f"no {folder.name}/benchmark.json in the artifact")
+    for needed in (path, folder / "benchmark.md"):
+        if not needed.is_file():
+            raise RefreshError(f"no {folder.name}/{needed.name} in the artifact")
     data: Mapping[str, Any] = json.loads(_read(path))
+    if data.get("assayly") != version:
+        measured = data.get("assayly")
+        raise RefreshError(f"the {folder.name} benchmark is of Assayly {measured}, not {version}")
     if data.get("network") is not network:
         raise RefreshError(f"{folder.name}/benchmark.json was not measured with network={network}")
-    if data.get("below_thresholds") or data.get("load_errors"):
+    # Both lists must be there and empty: a file without them does not say the benchmark passed.
+    if data.get("below_thresholds") != [] or data.get("load_errors") != []:
         raise RefreshError(f"{folder.name}: the benchmark is below its thresholds or did not load")
     return data
 

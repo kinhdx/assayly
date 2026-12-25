@@ -52,9 +52,9 @@ def _advisory(
 
 
 class FakeOsv:
-    """Answers querybatch from `on` (package name -> advisory ids) and vulns from `documents`."""
+    """Answers querybatch from `on` (package -> advisory ids) and vulns from `documents`."""
 
-    def __init__(self, documents: Sequence[dict[str, Any]], on: dict[str, list[str]]) -> None:
+    def __init__(self, documents: Sequence[dict[str, Any]], on: dict[Package, list[str]]) -> None:
         self.documents = {document["id"]: document for document in documents}
         self.on = on
         self.asked: list[dict[str, Any]] = []
@@ -64,11 +64,16 @@ class FakeOsv:
             self.asked += body["queries"]
             return {
                 "results": [
-                    {"vulns": [{"id": name} for name in self.on.get(query["package"]["name"], [])]}
+                    {"vulns": [{"id": name} for name in self.on.get(self._asked_about(query), [])]}
                     for query in body["queries"]
                 ]
             }
         return self.documents[url.rsplit("/", 1)[1]]
+
+    @staticmethod
+    def _asked_about(query: dict[str, Any]) -> Package:
+        package = query["package"]
+        return Package(package["ecosystem"], package["name"], query["version"])
 
 
 # --- packages ------------------------------------------------------------------------------------
@@ -120,6 +125,17 @@ def test_a_package_that_cannot_be_asked_about_is_an_error(locator: str) -> None:
         check_release.packages(_sbom("pkg:pypi/requests@2.0.0", locator))
 
 
+def test_an_entry_without_a_package_url_is_an_error() -> None:
+    sbom = _sbom("pkg:pypi/requests@2.0.0")
+    sbom["packages"].append({"name": "Simple Launcher", "versionInfo": "1.1.0.14"})
+    sbom["packages"].append({"name": "other", "externalRefs": [{"referenceType": "cpe23Type"}]})
+
+    with pytest.raises(
+        CheckError, match=r"2 package\(s\) cannot be named.*Simple Launcher 1.1.0.14"
+    ):
+        check_release.packages(sbom)
+
+
 @pytest.mark.parametrize("sbom", [{}, {"packages": []}, _sbom("pkg:generic/python@3.12.16")])
 def test_an_sbom_without_packages_is_an_error(sbom: dict[str, Any]) -> None:
     with pytest.raises(CheckError, match="names no package"):
@@ -132,7 +148,7 @@ def test_an_sbom_without_packages_is_an_error(sbom: dict[str, Any]) -> None:
 def test_an_advisory_with_a_fix_fails_only_past_the_limit() -> None:
     osv = FakeOsv(
         [_advisory("A-45", 45), _advisory("A-46", 46, fixed="2.0.2")],
-        {"requests": ["A-45", "A-46"]},
+        {REQUESTS: ["A-45", "A-46"]},
     )
 
     assert check_release.overdue([REQUESTS], osv, TODAY, 45) == [
@@ -150,7 +166,7 @@ def test_advisories_without_a_fix_or_withdrawn_do_not_fail() -> None:
             # Fixed for another package of the same advisory, not for the one in the image.
             _advisory("ELSEWHERE", 900, package=other),
         ],
-        {"requests": ["NO-FIX", "WITHDRAWN", "ELSEWHERE"]},
+        {REQUESTS: ["NO-FIX", "WITHDRAWN", "ELSEWHERE"]},
     )
 
     assert check_release.overdue([REQUESTS], osv, TODAY, 45) == []
@@ -158,12 +174,25 @@ def test_advisories_without_a_fix_or_withdrawn_do_not_fail() -> None:
 
 def test_a_fix_in_another_ecosystem_is_not_this_packages_fix() -> None:
     debian = Package("Debian:13", "requests", "2.0.0")
-    osv = FakeOsv([_advisory("A", 900, package=debian)], {"requests": ["A"]})
+    osv = FakeOsv([_advisory("A", 900, package=debian)], {REQUESTS: ["A"], debian: ["A"]})
 
     assert check_release.overdue([REQUESTS], osv, TODAY, 45) == []
     assert check_release.overdue([debian], osv, TODAY, 45) == [
         Overdue("A", debian, 900, ("2.0.1",))
     ]
+    assert osv.asked == [
+        {"package": {"ecosystem": "PyPI", "name": "requests"}, "version": "2.0.0"},
+        {"package": {"ecosystem": "Debian:13", "name": "requests"}, "version": "2.0.0"},
+    ]
+
+
+def test_an_advisory_on_another_version_or_ecosystem_is_not_asked_for() -> None:
+    osv = FakeOsv(
+        [_advisory("A", 900)],
+        {Package("PyPI", "requests", "1.0.0"): ["A"], Package("Go", "requests", "2.0.0"): ["A"]},
+    )
+
+    assert check_release.overdue([REQUESTS], osv, TODAY, 45) == []
 
 
 def test_a_long_answer_is_read_page_by_page() -> None:
@@ -194,7 +223,7 @@ def test_an_answer_that_does_not_cover_every_query_is_an_error(answer: dict[str,
 
 
 def test_an_answer_about_another_advisory_is_an_error() -> None:
-    osv = FakeOsv([_advisory("A", 100)], {"requests": ["A"]})
+    osv = FakeOsv([_advisory("A", 100)], {REQUESTS: ["A"]})
     osv.documents["A"] = _advisory("B", 100)
 
     with pytest.raises(CheckError, match="when asked for A"):
@@ -226,6 +255,12 @@ class FakeGh:
             return Done(0, self.tag_commit + "\n", "")
         digest = command[3].rsplit("@", 1)[1]
         ref = command[command.index("--source-ref") + 1]
+        if command[command.index("--format") + 1] != "json":
+            return Done(1, "", "the statement is printed only with --format json")
+        if "--predicate-type" in command:
+            kind = command[command.index("--predicate-type") + 1]
+            if kind != "https://spdx.dev/Document/v2.3":
+                return Done(1, "", f"no attestation of type {kind}")
         if ref != self.signed_on and self.other_tag_answer:
             return Done(1, "", self.other_tag_answer)
         if ref != self.signed_on and not self.accept_any_tag:
@@ -287,6 +322,8 @@ def test_a_sound_release_has_no_failure(tmp_path: Path) -> None:
         and "example/project/.github/workflows/release.yml" in command
         for command in verified
     )
+    # Two of each kind per image: the SBOM is asked for by its predicate type.
+    assert sum("--predicate-type" in command for command in verified) == 4
     # Each of the four attestations is verified on the tag and must be refused on another.
     assert sorted(command[command.index("--source-ref") + 1] for command in verified) == (
         ["refs/tags/v0.0.0-not-a-release"] * 4 + ["refs/tags/v1.2.3"] * 4
@@ -294,7 +331,7 @@ def test_a_sound_release_has_no_failure(tmp_path: Path) -> None:
 
 
 def test_an_old_advisory_with_a_fix_fails_the_image_that_has_the_package() -> None:
-    osv = FakeOsv([_advisory("OLD", 46)], {"requests": ["OLD"]})
+    osv = FakeOsv([_advisory("OLD", 46)], {REQUESTS: ["OLD"]})
 
     failures, _ = _check(FakeGh(), osv=osv)
 
@@ -412,6 +449,27 @@ def test_an_sbom_with_an_unknown_package_kind_fails() -> None:
     failures, _ = _check(gh)
 
     assert len(failures) == 1 and failures[0].startswith("full advisories: 1 package(s) cannot")
+
+
+def test_advisories_are_still_listed_when_an_entry_cannot_be_asked_about() -> None:
+    gh = FakeGh()
+    gh.sboms[SLIM]["packages"].append({"name": "Simple Launcher", "versionInfo": "1.1.0.14"})
+    osv = FakeOsv([_advisory("OLD", 46)], {REQUESTS: ["OLD"]})
+
+    failures, _ = _check(gh, osv=osv)
+
+    assert len(failures) == 1
+    assert "1 package(s) cannot be named to OSV: ['Simple Launcher 1.1.0.14" in failures[0]
+    assert "OLD (46 days) PyPI requests 2.0.0, fixed in 2.0.1" in failures[0]
+
+
+def test_an_sbom_without_packages_fails() -> None:
+    gh = FakeGh()
+    gh.sboms[FULL] = {"packages": []}
+
+    failures, _ = _check(gh)
+
+    assert failures == ["full advisories: the SBOM names no package"]
 
 
 @pytest.mark.parametrize("version", ["v0.4.3", "0.4", "latest", "0.4.3-full"])

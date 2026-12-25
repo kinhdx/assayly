@@ -36,8 +36,9 @@ Assayly is designed to process confidential code and configuration:
 - From 0.4.0 on, each release image has a signed build provenance and an SBOM (SPDX):
   [how to verify them](docs/ci.md#verify-a-release-image).
 - Assayly's own code is scanned by CodeQL, and the repository by OpenSSF Scorecard.
-- The latest release is checked again every week: tags, attestations, and advisories published
-  since on the packages in its images ([what is checked](docs/ci.md#check-a-published-release)).
+- The latest release is checked again every week: its tags and attestations, and whether a package
+  in its images has an advisory that has a fixed version and was published more than 45 days ago
+  ([what is checked](docs/ci.md#check-a-published-release)).
 
 ## Known advisories in the images
 

@@ -108,7 +108,8 @@ def test_a_new_benchmark_reaches_every_place_that_shows_it(tree: Path, bench: Pa
 @pytest.mark.parametrize(
     ("folder", "values", "message"),
     [
-        ("network", {"assayly": "9.9.9"}, "the benchmark is of Assayly 9.9.9"),
+        ("network", {"assayly": "9.9.9"}, "the network benchmark is of Assayly 9.9.9"),
+        ("offline", {"assayly": "9.9.9"}, "the offline benchmark is of Assayly 9.9.9"),
         ("network", {"network": False}, "not measured with network=True"),
         ("offline", {"network": True}, "not measured with network=False"),
         ("network", {"below_thresholds": ["detection"]}, "below its thresholds"),
@@ -120,6 +121,43 @@ def test_a_benchmark_that_must_not_be_published_is_refused(
 ) -> None:
     before = _files(tree)
     _change(bench / folder / "benchmark.json", **values)
+
+    with pytest.raises(RefreshError, match=message):
+        refresh_benchmark.refresh(tree, bench, "777")
+
+    assert _files(tree) == before
+
+
+@pytest.mark.parametrize("field", ["below_thresholds", "load_errors"])
+def test_a_benchmark_that_does_not_say_it_passed_is_refused(
+    tree: Path, bench: Path, field: str
+) -> None:
+    path = bench / "network/benchmark.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data[field]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(RefreshError, match="below its thresholds or did not load"):
+        refresh_benchmark.refresh(tree, bench, "777")
+
+
+@pytest.mark.parametrize(
+    ("spoil", "message"),
+    [
+        ("docs/benchmark.md", "no Results and Limits sections"),
+        ("tests/golden/report-app.html", "does not quote the accuracy once"),
+        ("bench:network/report.md", "the artifact lacks"),
+        ("bench:offline/benchmark.md", r"no offline/benchmark\.md"),
+    ],
+)
+def test_a_refusal_late_in_the_work_leaves_the_tree_as_it_was(
+    tree: Path, bench: Path, spoil: str, message: str
+) -> None:
+    if spoil.startswith("bench:"):
+        (bench / spoil.removeprefix("bench:")).unlink()
+    else:
+        (tree / spoil).write_text("something else\n", encoding="utf-8")
+    before = _files(tree)
 
     with pytest.raises(RefreshError, match=message):
         refresh_benchmark.refresh(tree, bench, "777")
@@ -141,6 +179,6 @@ def test_the_command_reports_a_refusal(
     arguments = ["777", "--bench", str(bench), "--root", str(tree)]
 
     assert refresh_benchmark.main(arguments) == 1
-    assert "the benchmark is of Assayly 9.9.9" in capsys.readouterr().err
+    assert "the network benchmark is of Assayly 9.9.9" in capsys.readouterr().err
     _change(bench / "network/benchmark.json", assayly=refresh_benchmark._version(tree))
     assert refresh_benchmark.main(arguments) == 0
