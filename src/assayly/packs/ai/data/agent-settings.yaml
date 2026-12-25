@@ -87,7 +87,7 @@ settings:
   - agent: Claude Code
     files: [.claude/settings.json, .claude/settings.local.json]
     syntax: json
-    source: https://code.claude.com/docs/en/permissions and /settings (read 2026-12-25, v2.1.3xx)
+    source: https://code.claude.com/docs/en/permissions, /settings and /settings-reference (read 2026-12-25, v2.1.3xx)
     checks:
       - rule: agent-shell-preapproved
         path: [permissions, allow]
@@ -162,7 +162,7 @@ settings:
     files: [.cursor/permissions.json]
     syntax: json
     confirmed: false
-    source: https://docs.grok.com/build/agents-window/reference/permissions (Cursor's docs redirect there; read 2026-12-25)
+    source: https://cursor.com/docs/reference/permissions (read 2026-12-25; it redirects to docs.grok.com, whose page describes .cursor/permissions.json)
     checks:
       - rule: agent-shell-preapproved
         path: [terminalAllowlist]
