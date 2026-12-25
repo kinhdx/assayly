@@ -40,6 +40,7 @@ from assayly.models import (
     ToolInfo,
 )
 from assayly.packs.ai._mcp_entry import Entry, read_entry
+from assayly.packs.ai._mcp_guard import Guard
 from assayly.packs.ai._mcp_reading import LOCAL_HOSTS
 from assayly.packs.ai._mcp_sources import (
     ConfigFile,
@@ -65,6 +66,14 @@ class CatalogEntry:
     id: str
     capabilities: tuple[Capability, ...]
     archived: frozenset[str]
+    guards: tuple[Guard, ...] = ()
+
+    def capabilities_of(self, entry: Entry) -> list[Capability]:
+        """The capabilities, less those the configured release refuses by default."""
+        if not entry.python_package:
+            return list(self.capabilities)
+        off = {g.capability for g in self.guards if g.applies(entry.package, entry.args)}
+        return [c for c in self.capabilities if c not in off]
 
 
 @dataclass(frozen=True)
@@ -91,6 +100,10 @@ def load_catalog() -> Catalog:
             capabilities=tuple(Capability(c) for c in item.get("capabilities", [])),
             archived=frozenset(
                 [n.lower() for n in archived] + [normalize_package(n) for n in archived]
+            ),
+            guards=tuple(
+                Guard(Capability(g["capability"]), str(g["since"]), tuple(g["unless_args"]))
+                for g in item.get("guards", [])
             ),
         )
         for name in item.get("packages", []):
@@ -189,7 +202,7 @@ def _server(config: ConfigFile, raw: RawServer, catalog: Catalog) -> Server:
         disabled=entry.disabled,
         limited=entry.limited,
         catalog_id=match.id if match else None,
-        capabilities=list(match.capabilities) if match else [],
+        capabilities=match.capabilities_of(entry) if match else [],
     )
     return Server(
         raw=raw,
