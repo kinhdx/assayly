@@ -13,6 +13,8 @@ Formats checked against vendor documentation on 2026-12-01:
 - crontab files (``crontab``, ``*.cron``, ``*.crontab``, files in a ``cron.d`` directory, which
   carry a user field), with ``CRON_TZ=`` lines.
 
+Render, Netlify and Supabase Cron are read by ``_automation_hosted`` (checked 2026-12-25).
+
 Nothing is executed. Job definitions and the local files they call are kept in memory only to
 look for model names; outputs carry no command arguments, environment values or URLs.
 """
@@ -120,6 +122,8 @@ class _Context:
     contents: dict[tuple[str, ...], list[str]] = field(default_factory=dict)
     words: dict[int, frozenset[str]] = field(default_factory=dict)  # id(text) -> identifiers
     imports: dict[str, list[Text]] = field(default_factory=dict)  # path -> files it imports
+    # Directory of each netlify.toml -> what it says about functions (None: not readable).
+    netlify: dict[str, Any] = field(default_factory=dict)
 
 
 Reader = Callable[[_Context, str, str, int], list[Job]]  # run, path, text, job budget
@@ -129,14 +133,22 @@ MAX_JOBS = 1000  # per run; keeps a target with huge crontab files from exhausti
 
 
 def find_jobs(target: Path) -> Found:
+    from assayly.packs.ai import _automation_hosted as hosted  # it builds on this module
+
     found = Found()
     ctx = _Context(target)
+    functions: list[str] = []  # files that may be Netlify functions
+    migrations: list[str] = []  # Supabase migrations
     for path in iter_files(target):
         rel = path.relative_to(target).as_posix()
         try:
             Location(path=rel)
         except ValidationError:  # a name the report cannot hold (such as one with ":")
             continue
+        if rel.endswith(hosted.NETLIFY_SUFFIXES):
+            functions.append(rel)
+        elif hosted.is_migration(rel):
+            migrations.append(rel)
         reader = _reader_for(rel)
         if reader is None:
             continue
@@ -157,18 +169,40 @@ def find_jobs(target: Path) -> Found:
             continue
         if reader is _kubernetes and jobs:
             found.inputs.append(rel)
-        room = MAX_JOBS - len(found.jobs)
-        if len(jobs) > room:
-            found.unreadable.append(
-                Unreadable(
-                    Location(path=rel),
-                    f"more than {MAX_JOBS} jobs in the target; the rest were not analysed",
-                )
-            )
-            found.jobs.extend(_unique_names(jobs[: max(room, 0)]))
-            break
-        found.jobs.extend(_unique_names(jobs))
+        if not _add(found, rel, jobs):
+            return found
+    # Jobs that take more than one file to read: a function's own schedule counts only when its
+    # netlify.toml sets none, and migrations are replayed in order.
+    later: list[Callable[[], list[tuple[str, Job]]]] = [
+        lambda: hosted.netlify_inline(ctx, functions),
+        lambda: hosted.pg_cron(ctx, migrations, found.inputs),
+    ]
+    for read in later:
+        by_file: dict[str, list[Job]] = {}
+        for rel, job in read():
+            by_file.setdefault(rel, []).append(job)
+        for rel, jobs in by_file.items():
+            if not hosted.is_migration(rel):  # migrations were counted as they were replayed
+                found.inputs.append(rel)
+            if not _add(found, rel, jobs):
+                return found
     return found
+
+
+def _add(found: Found, rel: str, jobs: list[Job]) -> bool:
+    """Add one file's jobs; False once the limit of jobs per run is reached."""
+    room = MAX_JOBS - len(found.jobs)
+    if len(jobs) > room:
+        found.unreadable.append(
+            Unreadable(
+                Location(path=rel),
+                f"more than {MAX_JOBS} jobs in the target; the rest were not analysed",
+            )
+        )
+        found.jobs.extend(_unique_names(jobs[: max(room, 0)]))
+        return False
+    found.jobs.extend(_unique_names(jobs))
+    return True
 
 
 def _unique_names(jobs: list[Job]) -> list[Job]:
@@ -186,12 +220,18 @@ def _unique_names(jobs: list[Job]) -> list[Job]:
 
 
 def _reader_for(rel: str) -> Reader | None:
+    from assayly.packs.ai import _automation_hosted as hosted
+
     path = PurePosixPath(rel)
     name = path.name
     if path.parent == PurePosixPath(".github/workflows") and name.endswith((".yml", ".yaml")):
         return _github
     if name == "vercel.json":
         return _vercel
+    if name == "render.yaml":  # before the other YAML files: they are tried as Kubernetes
+        return hosted.render
+    if name == "netlify.toml":
+        return hosted.netlify
     if name in {"wrangler.toml", "wrangler.json", "wrangler.jsonc"}:
         return _cloudflare
     if name == "crontab" or name.endswith((".cron", ".crontab")):

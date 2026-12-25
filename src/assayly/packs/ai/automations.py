@@ -299,7 +299,8 @@ def _job_findings(ctx: CheckContext, item: Analysed) -> list[Finding]:
             ctx.finding(
                 rule_id="automation-frequent-schedule",
                 title="Schedule runs more often than every five minutes",
-                message=f"{label} runs as often as every {interval} minute(s) "
+                message=f"{label} runs as often as "
+                f"{f'every {interval} minute(s)' if interval else 'several times a minute'} "
                 f"({automation.runs_per_day:g} runs a day on average). Check that the work "
                 "needs this frequency; many schedulers also enforce a minimum interval.",
                 severity=Severity.LOW,

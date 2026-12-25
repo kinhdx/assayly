@@ -13,6 +13,11 @@ versioning: [SemVer](https://semver.org/).
   `discover_checks` returned. Other check objects run in the calling process with no limit, and the run
   notes name them (checks with external tools aside, whose tools have their own limit). Without a
   worker, nothing changes.
+- `ai.automations` reads three more schedulers: Render cron jobs (`render.yaml`), Netlify scheduled
+  functions (`netlify.toml` and `export const config` in a function) and Supabase Cron
+  (`cron.schedule` and the calls that change or remove a job, in `supabase/migrations`). New
+  values of `source` in the automation inventory: `render`, `netlify`, `supabase-cron`. Railway is
+  not read: its config files stop being read on 2027-01-01. See `docs/ai-system-pack.md`.
 
 ### Fixed
 - `ai.agent-config` and `app.deps-exist` no longer end with an error on a `package.json` nested too

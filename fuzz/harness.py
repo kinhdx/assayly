@@ -195,6 +195,10 @@ TARGETS: dict[str, Target] = {
             "crontab": "",
             "cron.d/job": "",
             "k8s/job.yaml": "",
+            "render.yaml": "",
+            "netlify.toml": "",
+            "netlify/functions/a.mjs": "",
+            "supabase/migrations/1_a.sql": "",
         },
         {
             "vercel.json": '{"crons": [{"path": "/api/a", "schedule": "*/5 * * * *"}]}',
@@ -204,6 +208,15 @@ TARGETS: dict[str, Target] = {
             "cron.d/job": "0 3 * * 1-5 root run a\n",
             "k8s/job.yaml": "apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: a\n"
             'spec:\n  schedule: "0 * * * *"\n  jobTemplate: {}\n',
+            "render.yaml": "services:\n  - type: cron\n    name: a\n"
+            '    schedule: "0 * * * *"\n    startCommand: python a.py\n',
+            "netlify.toml": '[functions]\ndirectory = "netlify/functions"\n'
+            '[functions."a"]\nschedule = "@hourly"\n',
+            "netlify/functions/a.mjs": 'export const config = { schedule: "*/5 * * * *" };\n',
+            "supabase/migrations/1_a.sql": "select cron.schedule('a', '30 seconds', $$ select\n"
+            "net.http_post(url := 'https://a.example/functions/v1/a') $$);\n"
+            "select cron.alter_job(job_id := (select jobid from cron.job where jobname = 'a'),\n"
+            "active := false);\nselect cron.unschedule('a');\n",
         },
     ),
     "eval-gaps": Target(

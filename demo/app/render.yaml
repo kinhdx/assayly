@@ -1,0 +1,8 @@
+# Render blueprint: the daily digest runs once a day with a small model.
+services:
+  - type: cron
+    name: daily-digest
+    runtime: python
+    schedule: "15 2 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/digest.py

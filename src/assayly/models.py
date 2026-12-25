@@ -237,7 +237,14 @@ class ConnectorInventory(_Model):
 
 
 AutomationSource = Literal[
-    "github-actions", "vercel", "cloudflare-workers", "kubernetes", "crontab"
+    "github-actions",
+    "vercel",
+    "cloudflare-workers",
+    "kubernetes",
+    "crontab",
+    "render",
+    "netlify",
+    "supabase-cron",
 ]
 ModelTier = Literal["frontier", "mid", "small"]
 
@@ -260,7 +267,8 @@ class Automation(_Model):
     timezone: str | None = Field(default=None, description="Declared time zone, if any.")
     suspended: bool = Field(
         default=False,
-        description="Declared but not scheduled (Kubernetes `spec.suspend`); no frequency or cost.",
+        description="Declared but not scheduled (Kubernetes `spec.suspend`, a pg_cron job set "
+        "inactive); no frequency or cost.",
     )
     runs_per_day: float | None = Field(
         default=None,

@@ -1,8 +1,9 @@
 """A small cron parser: how often a schedule runs, not when it runs next.
 
 Five fields (minute, hour, day of month, month, day of week) with lists, ranges and steps; what
-else a scheduler accepts is set by its :class:`Dialect` (vendor documentation, 2026-12-01), so an
-expression the scheduler would reject is reported as unreadable instead of given a frequency.
+else a scheduler accepts is set by its :class:`Dialect` (vendor documentation, 2026-12-01;
+Render, Netlify and pg_cron 2026-12-25), so an expression the scheduler would reject is reported
+as unreadable instead of given a frequency.
 When both day of month and day of week are restricted, a day matches if either does, as in Vixie
 cron.
 
@@ -70,6 +71,9 @@ class Dialect:
     reboot: bool = True  # @reboot accepted (no frequency)
     question_mark_anywhere: bool = False  # "?" as "*" in every field (robfig)
     every: bool = False  # @every <duration> (robfig)
+    macro_names: frozenset[str] | None = None  # the macros accepted; None for all of MACROS
+    last_day_dollar: bool = False  # "$" in the day of month: the last day of the month (pg_cron)
+    seconds: bool = False  # "<1-59> seconds" in place of an expression (pg_cron)
 
 
 CRONTAB = Dialect()
@@ -85,12 +89,23 @@ KUBERNETES = Dialect(
     question_mark_anywhere=True,
     every=True,
 )
+# Render's documentation gives examples only ("*/60 * * * MON-FRI"), so nothing is refused here
+# that a crontab accepts.
+RENDER = Dialect()
+# Netlify: "the extensions in the RFC, except for the @reboot and @annually specifications".
+NETLIFY = Dialect(
+    reboot=False,
+    macro_names=frozenset({"@yearly", "@monthly", "@weekly", "@daily", "@hourly"}),
+)
+# pg_cron: the Vixie parser, plus "$" for the last day of the month and "<n> seconds".
+PG_CRON = Dialect(last_day_dollar=True, seconds=True)
 
 
 @dataclass(frozen=True)
 class Schedule:
     minutes: frozenset[int]  # minute of the day
     day_matches: Callable[[date], bool]
+    every_seconds: int | None = None  # runs this often all day; ``minutes`` then holds every minute
 
 
 @dataclass(frozen=True)
@@ -105,6 +120,8 @@ def parse(expression: str, dialect: Dialect = CRONTAB) -> Schedule | None:
     if len(text) > MAX_LENGTH:  # each list item becomes a check run on every day of the cycle
         raise CronError(f"longer than {MAX_LENGTH} characters")
     lowered = text.lower()
+    if dialect.seconds and (seconds := _SECONDS.fullmatch(lowered)):
+        return Schedule(frozenset(range(1440)), _always, every_seconds=int(seconds[1]))
     if text.startswith("@"):
         if not dialect.macros:
             raise CronError("macros such as @daily are not supported by this scheduler")
@@ -116,6 +133,8 @@ def parse(expression: str, dialect: Dialect = CRONTAB) -> Schedule | None:
             return _every(lowered.removeprefix("@every ").strip())
         if lowered not in MACROS:
             raise CronError("unknown macro")
+        if dialect.macro_names is not None and lowered not in dialect.macro_names:
+            raise CronError("this macro is not supported by this scheduler")
         text = MACROS[lowered]
     fields = text.split()
     if len(fields) != 5:
@@ -185,6 +204,9 @@ def stats(schedules: Sequence[Schedule]) -> Stats:
     """Runs per day (averaged over the four-year cycle) and the shortest gap between runs.
 
     The cycle spans real year ends, so gaps across 31 December are counted."""
+    fastest = min((s.every_seconds for s in schedules if s.every_seconds), default=None)
+    if fastest is not None:  # below a minute: the interval is reported as 0 whole minutes
+        return Stats(runs_per_day=86400 / fastest, min_interval_minutes=0)
     runs = 0
     last: int | None = None
     gaps: list[int] = []
@@ -246,6 +268,9 @@ def _day_of_month(field: str, dialect: Dialect) -> Callable[[date], bool]:
     tests: list[Callable[[date], bool]] = []
     for part in field.split(","):
         upper = part.upper()
+        if part == "$" and dialect.last_day_dollar:
+            tests.append(_is_last_day)
+            continue
         if not dialect.quartz and ("L" in upper or "W" in upper):
             raise CronError("L and W are not supported by this scheduler")
         if upper == "L":
@@ -295,6 +320,7 @@ def _weekday(token: str, shift: int, names: dict[str, int]) -> int:
     return (value - shift) % 7
 
 
+_SECONDS = re.compile(r"([1-9]|[1-5][0-9]) seconds")  # pg_cron: 1-59, no other unit
 _DURATION = re.compile(r"(?:(\d{1,4})h)?(?:(\d{1,6})m)?(?:(\d{1,8})s)?")
 
 

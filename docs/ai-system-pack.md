@@ -179,7 +179,8 @@ proof test that fails while the setting, flag or input is present.
 
 ### Files read
 
-Formats were checked against vendor documentation on 2026-12-01.
+Formats were checked against vendor documentation on 2026-12-01; Render, Netlify and Supabase
+Cron on 2026-12-25.
 
 | Scheduler | File | Schedule | Time zone | What runs |
 |---|---|---|---|---|
@@ -188,6 +189,9 @@ Formats were checked against vendor documentation on 2026-12-01.
 | Cloudflare Workers | `wrangler.toml`, `wrangler.json`, `wrangler.jsonc` | `triggers.crons`, `env.<name>.triggers.crons` (one job per environment; an environment without `triggers` or `main` inherits the top-level ones) | UTC | `main`; the environment's own settings are searched too (`vars` are not inherited) |
 | Kubernetes | any `*.yaml`, `*.yml` with a `batch/*` `CronJob` | `spec.schedule`; a job with `spec.suspend: true` is listed as suspended, with no frequency, cost or findings | `spec.timeZone` | container images without their registry host; `command`/`args` are followed |
 | crontab | `crontab`, `*.cron`, `*.crontab`, files without a dot in their name in a `cron.d` directory | five fields or a macro (a leading `-` is ignored); files in `cron.d` and `etc/crontab` have a user field | `CRON_TZ=` lines (`TZ=` only sets the job's environment) | the program and its script |
+| Render | `render.yaml` | `schedule` of services with `type: cron`, in the root `services`, in `ungrouped.services` and in `projects[].environments[].services` | UTC | the program and script of `startCommand`, followed from `rootDir`; the service's own settings are searched too |
+| Netlify | `netlify.toml`; JavaScript and TypeScript functions in the functions directory (`netlify/functions`, or `[functions] directory`) | `[functions."<name>"] schedule`; in a function, the string after `schedule:` in `export const config`. A function scheduled in both places is one job, read from `netlify.toml` | UTC | the function: `<name>.<ext>`, `<name>/<name>.<ext>` or `<name>/index.<ext>` |
+| Supabase Cron (`pg_cron`) | `supabase/migrations/*.sql`, replayed in file-name order | `cron.schedule(...)` and `cron.schedule_in_database(...)`; a name scheduled again replaces the job, `cron.unschedule('<name>')` removes it, `cron.alter_job` changes it when the job is looked up by `jobname`; `active := false` lists it as suspended | not read (GMT unless the database sets `cron.timezone`) | the kind of statement (`VACUUM`), the routine (`select refresh()`), or the Edge Function of a command that posts to `/functions/v1/<name>`, whose `supabase/functions/<name>/index.ts` is followed |
 
 Cron syntax is read per scheduler, so an expression the scheduler would reject is reported as
 unreadable instead of being given a frequency. All take five fields with lists, ranges and steps;
@@ -200,11 +204,15 @@ beyond that:
 | Cloudflare Workers | yes | no | `L`, `LW`, `W`, `#`; weekdays 1-7 from Sunday |
 | Kubernetes | yes | yes, not `@reboot`; `@every <duration>` | `?` as `*` in any field; weekdays 0-6 |
 | crontab | yes | yes, `@reboot` has no frequency | |
+| Render | yes | yes | its documentation gives examples only, so nothing a crontab accepts is refused |
+| Netlify | yes | `@yearly`, `@monthly`, `@weekly`, `@daily`, `@hourly` only | |
+| Supabase Cron | yes | yes | `$` as the last day of the month; `<1-59> seconds` in place of an expression |
 
 When day of month and day of week are both restricted, either matches. A field starting with
 `*`, such as `*/2`, counts as unrestricted in Vixie cron (crontab, GitHub, Cloudflare) but as a
 restriction in Kubernetes (robfig/cron), except `*/1`. `@every` is counted from midnight and must divide 24 hours evenly in whole minutes (or be whole days);
 Kubernetes counts it from when the controller starts, so its clock times are approximate.
+A `seconds` schedule is counted as 86,400 / n runs a day with an interval of 0 whole minutes.
 Expressions longer than 256 characters are reported as unreadable, as are YAML files whose
 aliases expand to more than twice the file size. A Kubernetes document that cannot be built is
 skipped; the other documents of the file are still read. Crontab lines that do not start with a
@@ -263,7 +271,7 @@ All findings are for review: they point at spend and load worth a look, not at p
 | Rule | Severity | When |
 |---|---|---|
 | `automation-frontier-model-frequent` | medium | a frontier-tier model runs 24 times a day or more |
-| `automation-overlap` | low | jobs run the same work (GitHub: identical `jobs`, including step order, matrices, inputs, `env` and working directories, and the same workflow `env` and `defaults`; Vercel: the same project directory, request method and path including its query, or function; Kubernetes: the same namespace (or, without one, the same directory) and an identical `jobTemplate`; crontab: the same directory, entry text as written with standard input, user (system crontabs) and the variables it uses) and fire at the same minute, comparing only schedules declared in the same time zone (GitHub entries without one run in UTC). One finding per group of such jobs, naming up to 20 |
+| `automation-overlap` | low | jobs run the same work (GitHub: identical `jobs`, including step order, matrices, inputs, `env` and working directories, and the same workflow `env` and `defaults`; Vercel: the same project directory, request method and path including its query, or function; Kubernetes: the same namespace (or, without one, the same directory) and an identical `jobTemplate`; crontab: the same directory, entry text as written with standard input, user (system crontabs) and the variables it uses; Render: the same directory and `startCommand`; Supabase Cron: the same project and command; a Netlify function is one job) and fire at the same minute, comparing only schedules declared in the same time zone (GitHub entries without one run in UTC). One finding per group of such jobs, naming up to 20 |
 | `automation-frequent-schedule` | low | two runs can be less than five minutes apart |
 | `automation-model-unknown` | low | the job references an LLM API (SDK, endpoint, agent action, API key name) but no known model id was found |
 | `automation-overlap-incomplete` | low | more than 1,000 distinct pairs of schedules ran the same work, or the run's analysis budget was spent; the rest were not compared |
@@ -279,8 +287,15 @@ LLM-related findings are classified `LLM10:2025` (unbounded consumption).
 - A model chosen through a variable, a default inside an action or a hosted prompt is not seen;
   such jobs get `automation-model-unknown` when an LLM API is referenced.
 - Only relative imports one level deep are followed; packages and deeper imports are not.
-- Other schedulers (Render `render.yaml`, Netlify scheduled functions, Supabase `pg_cron`, Railway
-  `cronSchedule`) are not read yet.
+- Railway is not read. Its `railway.toml` and `railway.json` files (`deploy.cronSchedule`) stop
+  being read by Railway on 2027-01-01, and the documentation of their replacement
+  (`.railway/railway.ts`) names no schedule setting (read 2026-12-25).
+- Render: a cron job that runs a Docker image has no command in the file, so only its settings
+  are searched. Netlify: `[build] base` is not applied, schedules built in code are not read, and
+  functions in other languages are found only through `netlify.toml`. Supabase Cron: only string
+  literals are read (a schedule written as an expression is reported as unreadable), calls inside
+  `do` blocks or functions are not seen, nor jobs changed or removed by number, nor jobs created
+  in the dashboard or outside `supabase/migrations`.
 - Model ids are found wherever they are mentioned in the job and the files it calls, comments
   and lists of choices (such as `workflow_dispatch` options) included, and the most expensive one
   is priced. A job that only names a model may be flagged; review the finding.

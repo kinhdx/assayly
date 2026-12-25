@@ -191,14 +191,17 @@
             "vercel",
             "cloudflare-workers",
             "kubernetes",
-            "crontab"
+            "crontab",
+            "render",
+            "netlify",
+            "supabase-cron"
           ],
           "title": "Source",
           "type": "string"
         },
         "suspended": {
           "default": false,
-          "description": "Declared but not scheduled (Kubernetes `spec.suspend`); no frequency or cost.",
+          "description": "Declared but not scheduled (Kubernetes `spec.suspend`, a pg_cron job set inactive); no frequency or cost.",
           "title": "Suspended",
           "type": "boolean"
         },
