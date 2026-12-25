@@ -210,6 +210,8 @@ def _netlify_schedule(text: str) -> re.Match[str] | None:
                 break
         index += 1
     for key in _NETLIFY_KEY.finditer(code, start, index):
+        if code.count("{", start, key.start()) - code.count("}", start, key.start()) != 1:
+            continue  # a property of an object inside the config
         if key[1] and text[key.start() + 1 : key.start() + 9] != "schedule":
             continue  # a quoted key of the same length
         value = _NETLIFY_VALUE.match(text, key.end())
@@ -331,24 +333,31 @@ def is_migration(rel: str) -> bool:
 
 
 def pg_cron(
-    ctx: _Context, migrations: list[str], inputs: list[str], budget: int
+    ctx: _Context, migrations: list[str], inputs: list[str], unread: list[str], budget: int
 ) -> list[tuple[str, Job]]:
     """Jobs left after replaying each project's migrations in file-name order, as (file, job).
-    A migration with a cron call is added to ``inputs``, whatever became of its jobs."""
+    A migration with a cron call is added to ``inputs``, whatever became of its jobs. One that
+    cannot be read, in a project that has cron calls, is added to ``unread``: it may have
+    changed or removed a job."""
     found: list[tuple[str, Job]] = []
     by_project: dict[str, list[str]] = {}
     for rel in migrations:
         by_project.setdefault(str(PurePosixPath(rel).parent.parent), []).append(rel)
     for project, files in by_project.items():
         jobs: dict[str, tuple[str, Job]] = {}
+        skipped: list[str] = []
+        calls = False
         for rel in sorted(files):
             file = _file(ctx, rel)
             if len(jobs) > budget:  # past the limit of jobs per run: the rest is not analysed
                 break
-            if file is None or not _PG_MENTION.search(file[1]):
-                continue
-            if _pg_replay(ctx, project, file, jobs, budget):
+            if file is None:
+                skipped.append(rel)
+            elif _PG_MENTION.search(file[1]) and _pg_replay(ctx, project, file, jobs, budget):
                 inputs.append(rel)
+                calls = True
+        if calls:
+            unread.extend(skipped)
         found.extend(jobs.values())
     return found
 

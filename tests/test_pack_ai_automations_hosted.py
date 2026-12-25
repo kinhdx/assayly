@@ -229,6 +229,11 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     )
     _write(
         config.target,
+        "netlify/functions/nested.mjs",
+        'export const config = { meta: { schedule: "* * * * *" }, path: "/n" };\n',
+    )
+    _write(
+        config.target,
         "netlify/functions/changed.mjs",
         'export const config = { schedule: "* * * * *".replace("*", "0") };\n',
     )
@@ -580,7 +585,7 @@ def test_reading_stops_at_the_job_budget(tmp_path: Path) -> None:
         _write(tmp_path, rel, 'export const config = { schedule: "@daily" };\n')
 
     # One more than the budget is enough to know that the limit was passed.
-    assert len(hosted.pg_cron(_Context(tmp_path), migrations, [], 3)) == 4
+    assert len(hosted.pg_cron(_Context(tmp_path), migrations, [], [], 3)) == 4
     assert len(hosted.netlify_inline(_Context(tmp_path), functions, 3)) == 3
 
 
@@ -684,3 +689,24 @@ def test_a_render_root_directory_is_read_from_the_repository_root(
 
     [job] = _automations(report).values()
     assert (job.id, job.models) == ("infra/render.yaml#triage", ["claude-haiku-5-5"])
+
+
+def test_a_migration_that_cannot_be_read_is_reported_where_cron_jobs_are_replayed(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "select cron.schedule('sweep', '0 * * * *', 'select sweep()');\n",
+    )
+    (config.target / "supabase/migrations/2_drop.sql").write_bytes(b"\xff\xfe select 1;")
+    # A project without cron calls: its unreadable migration says nothing about jobs.
+    _write(config.target, "other/supabase/migrations/1_init.sql", "create table a (id int);\n")
+    (config.target / "other/supabase/migrations/2_more.sql").write_bytes(b"\xff\xfe")
+
+    report = _run(config, clock)
+
+    assert list(_automations(report)) == ["sweep"]
+    [finding] = report.findings
+    assert finding.rule_id == "automation-config-unreadable"
+    assert finding.locations[0].path == "supabase/migrations/2_drop.sql"

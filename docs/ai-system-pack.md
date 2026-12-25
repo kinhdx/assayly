@@ -277,7 +277,7 @@ All findings are for review: they point at spend and load worth a look, not at p
 | `automation-model-unknown` | low | the job references an LLM API (SDK, endpoint, agent action, API key name) but no known model id was found |
 | `automation-overlap-incomplete` | low | more than 1,000 distinct pairs of schedules ran the same work, or the run's analysis budget was spent; the rest were not compared |
 | `automation-schedule-unreadable` | low | a schedule expression cannot be parsed |
-| `automation-config-unreadable` | low | a workflow, `vercel.json`, `render.yaml`, `netlify.toml` or wrangler file cannot be parsed or has an unexpected shape, a scheduler file is not readable UTF-8 text or is over 1 MB (other YAML files are skipped silently, since any of them could hold a CronJob), or the job limit was reached |
+| `automation-config-unreadable` | low | a workflow, `vercel.json`, `render.yaml`, `netlify.toml` or wrangler file cannot be parsed or has an unexpected shape, a scheduler file is not readable UTF-8 text or is over 1 MB (a Supabase migration only in a project whose other migrations hold cron calls) (other YAML files are skipped silently, since any of them could hold a CronJob), or the job limit was reached |
 
 LLM-related findings are classified `LLM10:2025` (unbounded consumption).
 
