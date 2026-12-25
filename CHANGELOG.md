@@ -15,6 +15,8 @@ versioning: [SemVer](https://semver.org/).
 - `ai.mcp-config` reports `mcp-server-sqlite` and `mcp-server-sentry` as archived.
 
 ### Fixed
+- `ai.mcp-config` no longer takes an npm package for the Python server of the same name
+  (`mcp-server-sqlite`, `mcp-server-fetch` and others).
 - `ai.agent-config` looks for `*:*` in Cursor's `mcpAllowlist`, the entry that allows every MCP
   tool. It looked for `*`, which Cursor ignores.
 - Reports count what they leave out in words that agree ("1 more group", not "1 more groups").

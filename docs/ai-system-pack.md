@@ -78,8 +78,8 @@ parser errors are reported by line number only.
 - Tool allow and deny lists are not evaluated tool by tool: their presence turns a toxic flow into
   a review item.
 - Codex `default_tools_approval_mode` and per-tool approval settings are not read.
-- `mcp-server-fetch` counts as reaching internal URLs whatever its version and arguments. Recent
-  releases refuse them unless started with `--allow-private-ips`, so a toxic flow that rests on
+- `mcp-server-fetch` counts as reaching internal URLs whatever its version and arguments. Since
+  2026.10.10 it refuses them unless started with `--allow-private-ips`, so a toxic flow that rests on
   this server alone may not apply.
 - An unknown flag before the package name leaves the package undecided (no pin finding).
 - Variables are not resolved: a host or package given only through a variable is left unknown.

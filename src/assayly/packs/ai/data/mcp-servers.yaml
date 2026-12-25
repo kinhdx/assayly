@@ -4,7 +4,10 @@
 # organisation (HTTP requests, messages, comments on possibly public issues); writes to internal
 # workspaces count as `writes` only. Unknown servers get no capabilities and are left for review.
 #
-# Sources checked 2026-12-25:
+# `packages` are npm names, `python_packages` PyPI names: the same name can be another project in
+# the other registry (npm has its own mcp-server-sqlite).
+#
+# Package names, hosts and archive state checked 2026-12-25 (capabilities read 2026-11-30):
 #   https://github.com/modelcontextprotocol/servers (reference servers)
 #   https://github.com/modelcontextprotocol/servers-archived and the npm registry (deprecations)
 #   vendor documentation linked per entry
@@ -17,19 +20,19 @@ servers:
     packages: ["@modelcontextprotocol/server-sequential-thinking"]
     capabilities: []
   - id: time
-    packages: ["mcp-server-time"]
+    python_packages: ["mcp-server-time"]
     capabilities: []
-  # Fetches any URL the agent names. Recent releases refuse internal addresses unless started with
-  # --allow-private-ips (or behind a proxy); older ones reach them. Version and arguments are not
-  # read here, so the entry describes the server without that guard.
+  # Fetches any URL the agent names. Since 2026.10.10 it refuses internal addresses unless started
+  # with --allow-private-ips; older releases reach them. Version and arguments are not read here,
+  # so the entry describes the server without that guard.
   - id: fetch
-    packages: ["mcp-server-fetch"]
+    python_packages: ["mcp-server-fetch"]
     capabilities: [reads_private, reads_untrusted, sends_outbound]
   - id: filesystem
     packages: ["@modelcontextprotocol/server-filesystem"]
     capabilities: [reads_private, writes]
   - id: git
-    packages: ["mcp-server-git"]
+    python_packages: ["mcp-server-git"]
     capabilities: [reads_private, writes]
   - id: memory
     packages: ["@modelcontextprotocol/server-memory"]
@@ -56,7 +59,7 @@ servers:
     capabilities: [reads_private]
     archived_packages: ["@modelcontextprotocol/server-postgres"]
   - id: sqlite
-    packages: ["mcp-server-sqlite"]
+    python_packages: ["mcp-server-sqlite"]
     capabilities: [reads_private, writes]
     archived_packages: ["mcp-server-sqlite"]
   - id: puppeteer
@@ -77,7 +80,8 @@ servers:
     archived_packages: ["@modelcontextprotocol/server-google-maps"]
   # https://mcp.sentry.dev/
   - id: sentry
-    packages: ["mcp-server-sentry", "@sentry/mcp-server"]
+    packages: ["@sentry/mcp-server"]
+    python_packages: ["mcp-server-sentry"]
     hosts: ["mcp.sentry.dev"]
     capabilities: [reads_private, reads_untrusted]
     archived_packages: ["mcp-server-sentry"]
@@ -97,7 +101,7 @@ servers:
   - id: playwright
     packages: ["@playwright/mcp"]
     capabilities: [reads_untrusted, sends_outbound, executes]
-  # https://github.com/supabase-community/supabase-mcp
+  # https://github.com/supabase/mcp
   - id: supabase
     packages: ["@supabase/mcp-server-supabase"]
     hosts: ["mcp.supabase.com"]

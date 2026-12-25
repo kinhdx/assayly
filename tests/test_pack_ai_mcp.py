@@ -11,7 +11,7 @@ from assayly.config import RunConfig
 from assayly.models import Capability, CheckOutcome, FindingStatus, Report, Severity
 from assayly.packs.ai._jsonc import load_jsonc
 from assayly.packs.ai._mcp_entry import _RUNNERS, _package, secret_name
-from assayly.packs.ai.mcp_config import McpConfigCheck, load_catalog
+from assayly.packs.ai.mcp_config import McpConfigCheck, load_catalog, normalize_package
 from conftest import FakeRunner, run_checks
 
 # Built at test time so that no credential-like literal is committed.
@@ -361,8 +361,11 @@ def test_catalog_entries_are_well_formed() -> None:
     catalog = load_catalog()
 
     assert catalog.version == "2026-12-25"
-    for entry in [*catalog.packages.values(), *catalog.hosts.values()]:
-        assert entry.archived <= set(catalog.packages)
+    npm = set(catalog.packages)
+    names = npm | {normalize_package(n) for n in npm} | set(catalog.python_packages)
+    for table in (catalog.packages, catalog.python_packages, catalog.hosts):
+        assert all(entry.archived <= names for entry in table.values())
+    assert not npm & set(catalog.python_packages)
 
 
 @pytest.mark.parametrize("package", ["mcp-server-sqlite", "mcp_server_sentry"])
@@ -372,6 +375,8 @@ def test_archived_python_servers_are_reported(
     servers = {
         "old": {"command": "uvx", "args": [f"{package}==2025.4.25"]},
         "kept": {"command": "uvx", "args": ["mcp-server-time==2026.12.18"]},
+        # The same name on npm is another project.
+        "npm": {"command": "npx", "args": ["-y", "mcp-server-sqlite@0.0.2"]},
         "vendor": {"command": "npx", "args": ["-y", "@sentry/mcp-server@4.9.0"]},
     }
     _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
