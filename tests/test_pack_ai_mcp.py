@@ -152,6 +152,9 @@ def test_fetch_reaches_private_data_only_without_its_guard(
         (["--resolution", "lowest", "mcp-server-fetch>=2025.1"], {}, True),
         (["--exclude-newer=2026-09-01", "mcp-server-fetch"], {}, True),
         (["mcp-server-fetch"], {"UV_EXCLUDE_NEWER": "2026-09-01"}, True),
+        # An override replaces even an exact version.
+        (["--overrides", "o.txt", "mcp-server-fetch==2026.12.18"], {}, True),
+        (["mcp-server-fetch==2026.12.18"], {"UV_OVERRIDE": "o.txt"}, True),
         # The package spec itself leaves no older release.
         (["--resolution", "lowest", "mcp-server-fetch>=2026.10.10"], {}, False),
         (["--exclude-newer=2026-12-20", "mcp-server-fetch==2026.12.18"], {}, False),

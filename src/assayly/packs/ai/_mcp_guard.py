@@ -20,9 +20,11 @@ _LOWER = {"==", "===", "~=", ">=", ">"}
 # newest one the package spec allows.
 _SELECTS = {
     "--resolution", "--exclude-newer", "--exclude-newer-package", "--constraints", "--constraint",
-    "-c", "--overrides", "--override", "--with", "--with-requirements", "--offline", "--pip-args",
-    "UV_RESOLUTION", "UV_EXCLUDE_NEWER", "UV_CONSTRAINT", "UV_OVERRIDE", "UV_OFFLINE",
+    "-c", "--with", "--with-requirements", "--offline", "--pip-args",
+    "UV_RESOLUTION", "UV_EXCLUDE_NEWER", "UV_CONSTRAINT", "UV_OFFLINE",
 }  # fmt: skip
+# These replace the version in the package spec, so the spec says nothing.
+_REPLACES = {"--overrides", "--override", "UV_OVERRIDE"}
 
 Version = tuple[int, ...]
 _NEWEST: Version = (10**9,)  # later than any version read here
@@ -39,6 +41,8 @@ class Guard:
         if spec is None or any(_is_flag(arg, flag) for arg in args for flag in self.unless_args):
             return False
         options = {arg.partition("=")[0] for arg in args} | set(env_keys)
+        if options & _REPLACES:
+            return False
         return _reaches(spec, self.since, newest=not options & _SELECTS)
 
 

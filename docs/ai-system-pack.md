@@ -81,7 +81,7 @@ parser errors are reported by line number only.
 - `mcp-server-fetch` without a version counts as the newest release. A version this reading does not
   know (a pre-release, a wildcard, a variable) counts as an older one, which reaches internal URLs.
   So does a range that may install a release before 2026.10.10 when an option or `env` variable of
-  the runner picks the release (`--resolution`, `--exclude-newer`, constraints and the like). Behind
+  the runner picks the release (`--resolution`, `--exclude-newer`, constraints and the like), and any version with an override. Behind
   a proxy the server cannot check host names that only the proxy resolves; that is not reported.
 - An unknown flag before the package name leaves the package undecided (no pin finding).
 - Variables are not resolved: a host or package given only through a variable is left unknown.
