@@ -10,7 +10,8 @@ sends test prompts to a staging endpoint and runs only when the run configuratio
 ### Files read
 
 Only project-level files inside the target are read; user-level files (home directory) are out of
-scope. Formats were checked against vendor documentation on 2026-11-30.
+scope. Formats were checked against vendor documentation on 2026-11-30, the server catalog on
+2026-12-25.
 
 | Client | File | Servers key |
 |---|---|---|
@@ -77,6 +78,9 @@ parser errors are reported by line number only.
 - Tool allow and deny lists are not evaluated tool by tool: their presence turns a toxic flow into
   a review item.
 - Codex `default_tools_approval_mode` and per-tool approval settings are not read.
+- `mcp-server-fetch` counts as reaching internal URLs whatever its version and arguments. Since
+  2026.10.10 it refuses them unless started with `--allow-private-ips`, so a toxic flow that rests on
+  this server alone may not apply.
 - An unknown flag before the package name leaves the package undecided (no pin finding).
 - Variables are not resolved: a host or package given only through a variable is left unknown.
 - A value counts as literal when it has at least 6 characters, holds no `${...}`, `$NAME` or
@@ -93,7 +97,7 @@ parser errors are reported by line number only.
 Reports committed settings and commands that let a coding agent run shell commands, edit files or
 use MCP tools without a human approving them. Agents, files, keys, risky values and flags are data
 in [`data/agent-settings.yaml`](../src/assayly/packs/ai/data/agent-settings.yaml), each with the
-documentation it was checked against (read 2026-12-10).
+documentation it was checked against (read 2026-12-25).
 
 ### Files read
 
@@ -102,7 +106,7 @@ documentation it was checked against (read 2026-12-10).
 | Claude Code | `.claude/settings.json`, `.claude/settings.local.json` | `permissions.allow` entries `Bash`, `Bash(*)`, `Bash(:*)` (every shell command), `mcp__server` (every tool of a server); `enableAllProjectMcpServers: true`; `permissions.defaultMode` `bypassPermissions` or `auto` (review: ignored in project files since v2.1.257) |
 | Codex CLI | `.codex/config.toml` (top-level keys; project files cannot set profiles) | `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` or `default_permissions = ":danger-full-access"`; the full-access sandbox alone |
 | Gemini CLI | `.gemini/settings.json` | `tools.allowed` holding `run_shell_command` without a command prefix |
-| Cursor (review) | `.cursor/permissions.json`, `.cursor/cli.json` | `terminalAllowlist` / `mcpAllowlist` `"*"`, `permissions.allow` `Shell(*)` |
+| Cursor (review) | `.cursor/permissions.json`, `.cursor/cli.json` | `terminalAllowlist` `"*"`, `mcpAllowlist` `"*:*"`, `permissions.allow` `Shell(*)` |
 | VS Code Copilot (review) | `.vscode/settings.json` | `chat.tools.global.autoApprove: true` |
 | Aider (review) | `.aider.conf.yml` | `yes-always: true` |
 
@@ -132,7 +136,7 @@ never match. A heredoc body is text (`cat <<'EOF'`) unless a shell reads it as a
 | `agent-approval-bypassed` | confirmed | high | Codex never asks and has no sandbox |
 | `agent-approval-bypassed` | review | medium | VS Code `chat.tools.global.autoApprove`, Aider `yes-always` |
 | `agent-shell-preapproved` | confirmed | high | Claude Code or Gemini CLI pre-approve every shell command |
-| `agent-shell-preapproved` | review | medium | Cursor allowlists with `*` |
+| `agent-shell-preapproved` | review | medium | Cursor `terminalAllowlist` `*`, Cursor CLI `Shell(*)` |
 | `agent-sandbox-disabled` | confirmed | medium | Codex full-access sandbox, with approvals still on |
 | `agent-mcp-auto-approved` | confirmed (review for Cursor) | medium | every project MCP server enabled, or every tool of a server pre-approved |
 | `agent-unattended-flag` | confirmed (review for Aider, Cursor) | high (medium) | a script or CI step runs an agent with a bypass flag |
@@ -248,8 +252,9 @@ prices (USD per million tokens, standard tier, shortest context tier), a tier (`
 case, with an optional dated snapshot suffix, and are reported as written in the table. Short ids
 that are also common words (`o3`) count only after a model key (`model="o3"`, `--model o3`,
 `OPENAI_MODEL=o3`). For crontab entries, only variables that the command or its scripts mention are
-used. `gemini-2.5-pro` and `gemini-2.5-flash` are priced as the models Google serves them with
-since 2026-12-01.
+used. `gemini-2.5-pro` and `gemini-2.5-flash` (since 2026-12-01) and `gemini-4-argon` (since
+2026-12-15) are priced as the models Google serves them with. OpenAI models shut down on 2026-12-11
+keep their last list price.
 
 Estimated cost per day = runs per day x (input tokens x input price + output tokens x output price)
 for the most expensive model found. Tokens per run cannot be read from files; the run configuration
@@ -284,7 +289,8 @@ LLM-related findings are classified `LLM10:2025` (unbounded consumption).
 ### Limits
 
 - The price table is a snapshot: prices and model retirements change within weeks. Its `version`
-  is in the inventory (`pricing_version`).
+  is in the inventory (`pricing_version`). Google has announced that `gemini-3.8-flash` and
+  `gemini-3.6-flash` cost twice the listed price from 2027-01-01.
 - A model chosen through a variable, a default inside an action or a hosted prompt is not seen;
   such jobs get `automation-model-unknown` when an LLM API is referenced.
 - Only relative imports one level deep are followed; packages and deeper imports are not.
@@ -319,7 +325,7 @@ Reports model ids in shipped code and configuration that the provider has shut d
 with another model, or has deprecated, and floating `-latest` aliases. The ids, dates and
 replacements are data in the `lifecycle` block of
 [`data/models.yaml`](../src/assayly/packs/ai/data/models.yaml), copied from the providers' pages
-(read 2026-12-11):
+(read 2026-12-25):
 [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations),
 [OpenAI](https://developers.openai.com/api/docs/deprecations) and
 [Google Gemini API](https://aistudio.google.com/docs/deprecations). Status is as of that date,
@@ -350,7 +356,7 @@ Codex and Gemini models (`gemini-flash-latest`, `gpt-5-chat-latest`), not any na
 | Rule | Status | Severity | When |
 |---|---|---|---|
 | `model-retired` | confirmed | high | the provider shut the model down (Google: the id is under "Previous models"): calls fail |
-| `model-redirected` | confirmed | medium | the id still answers, but the provider serves another model under it (`gemini-2.5-pro`, `gemini-2.5-flash`) |
+| `model-redirected` | confirmed | medium | the id still answers, but the provider serves another model under it (`gemini-2.5-pro`, `gemini-4-argon`) |
 | `model-deprecated` | confirmed | medium | deprecated, with the shutdown date (Google gives the earliest possible date) and the recommended replacement (when the page's replacement was shut down since, its successor) |
 | `model-floating-alias` | confirmed | low | a `-latest` alias of Claude, GPT, Gemini or Codex models: the model behind it changes with each release |
 | `model-lifecycle-incomplete` | review | info | a file in scope is over 1 MB or not UTF-8 and was not read |
@@ -361,7 +367,7 @@ appears. Confirmed findings come with a proof test that fails while the file sti
 ### Limits
 
 - Only ids the provider pages list are known. Bare aliases the page does not name are not
-  reported (OpenAI lists the dated `gpt-4o` snapshots, not `gpt-4o` itself), and models no longer
+  reported (Anthropic lists `claude-opus-4-1-20250805`, not `claude-opus-4-1`), and models no longer
   on the pages (Gemini 1.x) are not listed. Active models with a planned retirement date are not
   reported. A `-latest` alias of a shut-down model that the page does not list
   (`claude-3-opus-latest`) is reported as a floating alias only.

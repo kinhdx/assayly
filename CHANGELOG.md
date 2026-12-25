@@ -5,7 +5,20 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Vendor data read again on 2026-12-25. Model prices: new Claude Opus 5.6, Claude Sonnet 5.6,
+  GPT-6.3 Astra and Gemini Helium; `gpt-5.6-sol` costs more. Model lifecycle: `gpt-4o`,
+  `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` are now reported without a date in the name too
+  (OpenAI shuts them down on 2027-01-14), `gemini-4-argon` is reported as served by
+  `gemini-4-carbon`, `lyria-realtime-exp` as shut down, and the replacements of Claude Opus 4.5 and
+  Sonnet 4.5 are the 5.6 models.
+- `ai.mcp-config` reports `mcp-server-sqlite` and `mcp-server-sentry` as archived.
+
 ### Fixed
+- `ai.mcp-config` no longer takes an npm package for the Python server of the same name
+  (`mcp-server-sqlite`, `mcp-server-fetch` and others).
+- `ai.agent-config` looks for `*:*` in Cursor's `mcpAllowlist`, the entry that allows every MCP
+  tool. It looked for `*`, which Cursor ignores.
 - Reports count what they leave out in words that agree ("1 more group", not "1 more groups").
 
 ## [0.5.0] - 2026-12-25

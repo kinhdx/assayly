@@ -70,7 +70,7 @@ class CatalogEntry:
 @dataclass(frozen=True)
 class Catalog:
     version: str
-    packages: dict[str, CatalogEntry]  # npm and container names, lower case
+    packages: dict[str, CatalogEntry]  # npm names, lower case
     python_packages: dict[str, CatalogEntry]  # normalised PyPI names
     hosts: dict[str, CatalogEntry]
     images: dict[str, CatalogEntry]
@@ -95,6 +95,7 @@ def load_catalog() -> Catalog:
         )
         for name in item.get("packages", []):
             packages[name.lower()] = entry
+        for name in item.get("python_packages", []):
             python_packages[normalize_package(name)] = entry
         for host in item.get("hosts", []):
             hosts[host.lower()] = entry

@@ -71,7 +71,7 @@ def test_each_status_is_reported_once_per_file_and_id(
     retired = by_rule["model-retired"]
     assert retired.severity is Severity.HIGH
     assert "shut down on 2026-11-30" in retired.message
-    assert "claude-sonnet-5-5" in retired.message
+    assert "claude-sonnet-5-6" in retired.message
     assert "1 more line" in retired.message
     assert "platform.claude.com" in retired.evidence[0].description
     assert {c.id for c in retired.classifications} == {"CWE-1104", "LLM03:2025"}
@@ -93,7 +93,7 @@ def test_a_replacement_that_was_shut_down_too_points_to_its_successor(
         for m in messages
     ), messages
     assert any("OpenAI recommends gpt-realtime-mini (itself deprecated)" in m for m in messages)
-    assert any("Anthropic recommends claude-opus-5-5." in m for m in messages)
+    assert any("Anthropic recommends claude-opus-5-6." in m for m in messages)
     alias = next(m for m in messages if "claude-3-opus-latest" in m)
     assert "alias" in alias  # an alias the page does not list is reported as an alias only
 
@@ -101,23 +101,37 @@ def test_a_replacement_that_was_shut_down_too_points_to_its_successor(
 def test_google_dates_are_earliest_shutdown_dates(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
-    _write(config.target, "app.py", 'MODEL = "gemini-4-argon"\nOLD = "gemini-2.0-flash"\n')
+    _write(config.target, "app.py", 'MODEL = "gemini-2.0-flash-001"\nOLD = "gemini-2.0-flash"\n')
     report = _run(config, clock)
     messages = {f.rule_id: f.message for f in report.findings}
-    assert "Google gives 2026-12-15 as the earliest shutdown date" in messages["model-deprecated"]
+    assert "Google gives 2026-06-01 as the earliest shutdown date" in messages["model-deprecated"]
     assert "(listed among previous models)" in messages["model-retired"]
+
+
+def test_google_ids_after_their_shutdown_date(config: RunConfig, clock: Iterator[datetime]) -> None:
+    # One id is served with another model from that day, the other fails with no replacement.
+    _write(config.target, "app.py", 'MODEL = "gemini-4-argon"\nMUSIC = "lyria-realtime-exp"\n')
+    report = _run(config, clock)
+    messages = {f.rule_id: f.message for f in report.findings}
+    assert set(messages) == {"model-redirected", "model-retired"}
+    assert "Google now serves with gemini-4-carbon" in messages["model-redirected"]
+    assert messages["model-retired"].endswith("shut down on 2026-12-15: calls to it fail.")
 
 
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
         # Whole names only: a longer id, a dot or a version suffix is another model.
-        ('model="gpt-4o"', []),  # the page lists dated gpt-4o snapshots, not the bare id
+        ('model="gpt-4o"', ["gpt-4o"]),
+        ('model="claude-opus-4-1"', []),  # the page lists the dated snapshot, not the bare id
+        ('model="claude-opus-4-1-20250805"', ["claude-opus-4-1-20250805"]),
         ('model="gpt-4o-2024-08-06"', ["gpt-4o-2024-08-06"]),
         ('model="gpt-4o-2099-01-01"', []),  # a snapshot the page does not list
         ('"gpt-4-turbo"', ["gpt-4-turbo"]),
         ('"gpt-4"', ["gpt-4"]),
-        ('"gpt-4.1"', []),
+        ('"gpt-4.1"', ["gpt-4.1"]),
+        ('"claude-opus-5-6"', []),
+        ('"gemini-3.1-flash-lite"', []),  # active, with a planned date only
         ('"gpt-5.5"', []),
         ('"gpt-5-mini"', ["gpt-5-mini"]),
         ('"gpt-5"', ["gpt-5"]),
@@ -283,7 +297,7 @@ def test_catalog_rules_are_mapped_and_the_price_table_is_unchanged() -> None:
         "model-floating-alias",
     }
     prices = load_prices()
-    assert prices.version == "2026-12-01"
+    assert prices.version == "2026-12-25"
     assert "claude-3-opus-20240229" not in prices.models
 
 

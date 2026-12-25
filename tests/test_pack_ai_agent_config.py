@@ -184,6 +184,25 @@ def test_gemini_whole_shell_and_unconfirmed_agents(
     assert all(f.evidence == [] for f in report.findings if f.status is REVIEW)
 
 
+@pytest.mark.parametrize(
+    ("allowlist", "found"),
+    [
+        (["*:*"], [("agent-mcp-auto-approved", ".cursor/permissions.json", 1, REVIEW)]),
+        (["*"], []),  # Cursor ignores an entry without a colon
+        (["github:list_issues"], []),
+    ],
+)
+def test_cursor_mcp_allowlist(
+    config: RunConfig,
+    clock: Iterator[datetime],
+    allowlist: list[str],
+    found: list[tuple[str, str, int, FindingStatus]],
+) -> None:
+    _write(config.target, ".cursor/permissions.json", json.dumps({"mcpAllowlist": allowlist}))
+
+    assert _found(_run(config, clock)) == found
+
+
 def test_committed_local_settings_are_reported_for_review(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:

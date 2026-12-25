@@ -18,7 +18,7 @@
 #
 # Every entry carries the documentation it was checked against and the date it was read.
 
-version: "2026-12-10"
+version: "2026-12-25"
 
 rules:
   agent-approval-bypassed:
@@ -87,7 +87,7 @@ settings:
   - agent: Claude Code
     files: [.claude/settings.json, .claude/settings.local.json]
     syntax: json
-    source: https://code.claude.com/docs/en/permissions and /settings (read 2026-12-10, v2.1.3xx)
+    source: https://code.claude.com/docs/en/permissions, /settings and /settings-reference (read 2026-12-25, v2.1.3xx)
     checks:
       - rule: agent-shell-preapproved
         path: [permissions, allow]
@@ -119,7 +119,7 @@ settings:
   - agent: Codex CLI
     files: [.codex/config.toml]
     syntax: toml
-    source: https://learn.chatgpt.com/docs/config-file/config-reference (read 2026-12-10)
+    source: https://learn.chatgpt.com/docs/config-file/config-reference (read 2026-12-25)
     checks:
       - rule: agent-approval-bypassed
         path: [approval_policy]
@@ -149,7 +149,7 @@ settings:
   - agent: Gemini CLI
     files: [.gemini/settings.json]
     syntax: json
-    source: https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md (read 2026-12-10)
+    source: https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md (read 2026-12-25)
     checks:
       - rule: agent-shell-preapproved
         path: [tools, allowed]
@@ -162,7 +162,7 @@ settings:
     files: [.cursor/permissions.json]
     syntax: json
     confirmed: false
-    source: Cursor permissions.json reference (read 2026-12-10; docs host redirects, unconfirmed)
+    source: https://cursor.com/docs/reference/permissions (read 2026-12-25; it redirects to docs.grok.com, whose page describes .cursor/permissions.json)
     checks:
       - rule: agent-shell-preapproved
         path: [terminalAllowlist]
@@ -171,14 +171,14 @@ settings:
         effect: lets the agent run any terminal command without approval in Run Mode
       - rule: agent-mcp-auto-approved
         path: [mcpAllowlist]
-        values: ["*"]
+        values: ["*:*"]  # server:tool; an entry without ":" is ignored
         severity: medium
         effect: lets the agent run any MCP tool without approval in Run Mode
   - agent: Cursor CLI
     files: [.cursor/cli.json]
     syntax: json
     confirmed: false
-    source: Cursor CLI permissions (search result text only, 2026-12-10)
+    source: Cursor CLI permissions (search result text only, 2026-12-10; its page was gone on 2026-12-25)
     checks:
       - rule: agent-shell-preapproved
         path: [permissions, allow]
@@ -189,7 +189,7 @@ settings:
     files: [.vscode/settings.json]
     syntax: json
     confirmed: false
-    source: https://code.visualstudio.com/docs/agents/run/approvals (read 2026-12-10)
+    source: https://code.visualstudio.com/docs/agents/run/approvals (read 2026-12-25)
     checks:
       - rule: agent-approval-bypassed
         path: [chat.tools.global.autoApprove]
@@ -201,7 +201,7 @@ settings:
     files: [.aider.conf.yml]
     syntax: yaml
     confirmed: false
-    source: https://aider.chat/docs/config/options.html (read 2026-12-10)
+    source: https://aider.chat/docs/config/options.html (read 2026-12-25)
     checks:
       - rule: agent-approval-bypassed
         path: [yes-always]
@@ -216,7 +216,7 @@ local_files:
     effect: >-
       is Claude Code's personal settings file (kept out of git only by the user's global
       excludes); in the repository it applies one person's permissions to everyone
-    source: https://code.claude.com/docs/en/settings (read 2026-12-10)
+    source: https://code.claude.com/docs/en/settings (read 2026-12-25)
 
 commands:
   files:
@@ -240,14 +240,14 @@ commands:
       # The input of anthropics/claude-code-action that holds Claude Code's CLI flags.
       keys: [claude_args]
       severity: high
-      source: https://code.claude.com/docs/en/cli-reference (read 2026-12-10)
+      source: https://code.claude.com/docs/en/cli-reference (read 2026-12-25)
       flags:
         - [--dangerously-skip-permissions]
         - [--permission-mode, bypassPermissions]
     - agent: Codex CLI
       programs: [codex]
       severity: high
-      source: https://learn.chatgpt.com/docs/cli/reference (read 2026-12-10)
+      source: https://learn.chatgpt.com/docs/cli/reference (read 2026-12-25)
       flags:
         - [--dangerously-bypass-approvals-and-sandbox]
         - [--yolo]
@@ -258,7 +258,7 @@ commands:
     - agent: Gemini CLI
       programs: [gemini, gemini-cli]
       severity: high
-      source: https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/cli-reference.md (read 2026-12-10)
+      source: https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/cli-reference.md (read 2026-12-25)
       flags:
         - [--yolo]
         - [-y]
@@ -267,7 +267,7 @@ commands:
       programs: [aider, aider-chat]
       severity: medium
       confirmed: false
-      source: https://aider.chat/docs/config/options.html (read 2026-12-10)
+      source: https://aider.chat/docs/config/options.html (read 2026-12-25)
       flags:
         - [--yes-always]
     - agent: Cursor CLI
@@ -287,4 +287,4 @@ commands:
       rule: agent-untrusted-trigger
       severity: high
       effect: lets anyone who can open an issue or comment start the agent
-      source: https://github.com/anthropics/claude-code-action (read 2026-12-10)
+      source: https://github.com/anthropics/claude-code-action/blob/main/docs/security.md (read 2026-12-25)
