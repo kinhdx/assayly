@@ -108,6 +108,7 @@ def _work(service: dict[str, object]) -> dict[str, object]:
 NETLIFY_SUFFIXES = (".mts", ".mjs", ".ts", ".js", ".cts", ".cjs")
 _NETLIFY_DEFAULT = "netlify/functions"
 _NETLIFY_CONFIG = re.compile(r"\bexport\s+const\s+config\b")
+_NETLIFY_ASSIGNED = re.compile(r"(?<![=!<>])=(?![=>])\s*(?:<[^<>{}=;]{1,200}>\s*)?\{")
 _NETLIFY_OBJECT = 20_000  # characters of the config object searched
 # A literal only: a schedule built in code is not read.
 # In blanked code a quoted key is its quotes around eight spaces.
@@ -197,11 +198,14 @@ def _netlify_schedule(text: str) -> re.Match[str] | None:
     down the file. The match is in ``text``: group 2 is the expression."""
     code = _js_code(text)
     config = _NETLIFY_CONFIG.search(code)
-    # The object after the "=": a TypeScript type before it may have braces of its own.
-    equals = code.find("=", config.end()) if config else -1
-    start = code.find("{", equals) if equals != -1 else -1
-    if start == -1 or code[equals + 1 : start].strip():
+    # The object after the "=": a TypeScript type before it may have braces and arrows of its
+    # own, and a type assertion may stand between the two.
+    if config is None:
         return None
+    opening = _NETLIFY_ASSIGNED.search(code, config.end())
+    if opening is None or _ends_statement(code[config.end() : opening.start()]):
+        return None
+    start = opening.end() - 1
     depth, index, limit = 0, start, min(len(code), start + _NETLIFY_OBJECT)
     while index < limit:
         if code[index] == "{":
@@ -221,6 +225,16 @@ def _netlify_schedule(text: str) -> re.Match[str] | None:
         if value is not None and code[value.end() : index + 1].lstrip()[:1] in {",", "}"}:
             return value
     return None
+
+
+def _ends_statement(code: str) -> bool:
+    """Whether a ``;`` outside braces is in ``code``: the declaration ended without an object."""
+    depth = 0
+    for char in code:
+        depth += (char == "{") - (char == "}")
+        if char == ";" and depth <= 0:
+            return True
+    return False
 
 
 def _js_code(text: str) -> str:
@@ -312,7 +326,8 @@ _PG_CALL = re.compile(
 _PG_MENTION = re.compile(r"cron", re.IGNORECASE)  # cheap test before a file is replayed
 _PG_NAMED = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?::=|=>)")
 _PG_DOLLAR = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
-_PG_JOB_NAME = re.compile(r"\bjobname\s*=\s*'((?:[^']|'')*)'", re.IGNORECASE)
+_PG_JOB_NAME = re.compile(r"\bjobname\s*=", re.IGNORECASE)  # looked for in code, not comments
+_PG_QUOTED = re.compile(r"\s*'((?:[^']|'')*)'")
 _PG_EDGE = re.compile(r"/functions/v1/([A-Za-z0-9_-]{1,64})")
 _PG_ROUTINE = re.compile(r"\s*(select|call|perform)\s+([A-Za-z_][\w.]{0,80})\s*\(", re.IGNORECASE)
 _PG_VERB = re.compile(r"\s*([A-Za-z]{2,20})\b")
@@ -393,7 +408,9 @@ def _pg_replay(
         if function == "unschedule":
             jobs.pop(name or "", None)  # by number: not known here, the job stays listed
         elif function == "alter_job":
-            wanted = _PG_JOB_NAME.search(given["job_id"][1]) if "job_id" in given else None
+            code_id, written_id = given.get("job_id", ("", ""))
+            predicate = _PG_JOB_NAME.search(code_id)
+            wanted = _PG_QUOTED.match(written_id, predicate.end()) if predicate else None
             current = jobs.get(wanted[1].replace("''", "'")) if wanted else None
             if current is not None:
                 _pg_alter(ctx, project, current[1], given)

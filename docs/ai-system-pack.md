@@ -293,8 +293,8 @@ LLM-related findings are classified `LLM10:2025` (unbounded consumption).
   (`.railway/railway.ts`) names no schedule setting (read 2026-12-25).
 - Render: a cron job without `startCommand` or `dockerCommand` (a Docker image run as built) has
   no command to follow, so only its settings are searched. Any file named `render.yaml` is read
-  as a blueprint: one that is not valid YAML is reported as unreadable. Netlify: `[build] base` is not applied, schedules built in code are not read, a config object that holds a regular expression with a
-  brace in it is not read, and
+  as a blueprint: one that is not valid YAML is reported as unreadable. Netlify: `[build] base` is not applied, schedules built in code are not read, a schedule that follows a regular expression with a brace in it,
+  in the same config object, may not be read, and
   functions in other languages are found only through `netlify.toml`. Supabase Cron: only string
   literals are read (a schedule written as an expression is reported as unreadable, and so is an
   `E'...'` string that holds a backslash escape), calls inside

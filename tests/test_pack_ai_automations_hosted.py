@@ -751,3 +751,54 @@ def test_an_escape_string_with_an_escape_is_not_taken_as_written(
     report = _run(config, clock)
 
     assert sorted(_automations(report)) == ["line 1", "plain"]
+
+
+@pytest.mark.parametrize(
+    ("declaration", "read"),
+    [
+        ('export const config = { schedule: "@daily" };', True),
+        ('export const config: Config = { schedule: "@daily" };', True),
+        ('export const config: { schedule: string } = { schedule: "@daily" };', True),
+        (
+            'export const config: { run: () => void; schedule: string } = { schedule: "@daily" };',
+            True,
+        ),
+        ('export const config = <Config>{ schedule: "@daily" };', True),
+        ('export const config = { schedule: "@daily" } satisfies Config;', True),
+        ('export const config = { schedule: "@daily" } as Config;', True),
+        ('export const config =\n  {\n    schedule: "@daily",\n  };', True),
+        # Not an object written here: what the call or the other name gives is not known.
+        ('export const config = define({ schedule: "@daily" });', False),
+        ('export const config = other;\nconst later = { schedule: "@daily" };', False),
+        ('export const config;\nconst later = { schedule: "@daily" };', False),
+        ('export const config = a === b ? { schedule: "@daily" } : {};', False),
+    ],
+)
+def test_the_config_object_of_a_function_is_found_in_each_way_it_is_declared(
+    config: RunConfig, clock: Iterator[datetime], declaration: str, read: bool
+) -> None:
+    _write(config.target, "netlify/functions/job.ts", declaration + "\n")
+
+    report = _run(config, clock)
+
+    assert [job.schedules for job in _automations(report).values()] == (
+        [["@daily"]] if read else []
+    )
+
+
+def test_a_commented_out_job_name_is_not_the_job_that_is_altered(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "select cron.schedule('paused', '0 1 * * *', 'select 1');\n"
+        "select cron.schedule('daily', '0 2 * * *', 'select 2');\n"
+        "select cron.alter_job((select jobid from cron.job\n"
+        "  where /* jobname = 'paused' */ jobname = 'daily'), active := false);\n",
+    )
+
+    report = _run(config, clock)
+
+    jobs = _automations(report)
+    assert (jobs["paused"].suspended, jobs["daily"].suspended) == (False, True)
