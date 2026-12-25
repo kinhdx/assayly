@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "0.3.0"
+SCHEMA_VERSION = "0.4.0"
 
 DEFAULT_TENANT = "local"
 
@@ -237,7 +237,14 @@ class ConnectorInventory(_Model):
 
 
 AutomationSource = Literal[
-    "github-actions", "vercel", "cloudflare-workers", "kubernetes", "crontab"
+    "github-actions",
+    "vercel",
+    "cloudflare-workers",
+    "kubernetes",
+    "crontab",
+    "render",
+    "netlify",
+    "supabase-cron",
 ]
 ModelTier = Literal["frontier", "mid", "small"]
 
@@ -260,7 +267,8 @@ class Automation(_Model):
     timezone: str | None = Field(default=None, description="Declared time zone, if any.")
     suspended: bool = Field(
         default=False,
-        description="Declared but not scheduled (Kubernetes `spec.suspend`); no frequency or cost.",
+        description="Declared but not scheduled (Kubernetes `spec.suspend`, a pg_cron job set "
+        "inactive); no frequency or cost.",
     )
     runs_per_day: float | None = Field(
         default=None,
@@ -268,7 +276,10 @@ class Automation(_Model):
         description="Average over a reference year; None when no schedule could be read.",
     )
     min_interval_minutes: int | None = Field(
-        default=None, ge=0, description="Shortest gap between two runs; None for one run or none."
+        default=None,
+        ge=0,
+        description="Shortest gap between two runs, in whole minutes (0: several runs a minute); "
+        "None for one run or none.",
     )
     runs: str | None = Field(
         default=None, description="What the job runs (path, image or command name), no arguments."

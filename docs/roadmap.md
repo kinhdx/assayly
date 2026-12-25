@@ -86,7 +86,7 @@ Done when:
 | F1 | Time limit for checks that run in Python, in a separate process | done |
 | F2 | Fuzzing: Hypothesis in the tests, Atheris in CI | done |
 | F3 | Release checks in the repository, a weekly check of the published release | done |
-| F4 | `ai.automations`: Render, Netlify, Supabase `pg_cron` and Railway schedules | planned |
+| F4 | `ai.automations`: Render, Netlify and Supabase `pg_cron` schedules (Railway left out: its config files stop being read on 2027-01-01) | done |
 | F5 | Release 0.5.0: demo and benchmark refreshed | planned |
 
 ## Rules for findings

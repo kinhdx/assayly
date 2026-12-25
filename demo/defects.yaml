@@ -197,6 +197,12 @@ defects:
     severity: low
     expect:
       - {check: ai.automations, rule: automation-overlap, status: needs_review}
+  - id: D44
+    title: Database job scheduled every twenty seconds
+    path: supabase/migrations/20260315000000_search_refresh.sql
+    severity: low
+    expect:
+      - {check: ai.automations, rule: automation-frequent-schedule, status: needs_review}
 
   # --- Evaluation ------------------------------------------------------------------------------
   - id: D24
@@ -347,6 +353,7 @@ decoys:
   - {id: N17, title: Report history with the customer as a query parameter, path: services/reports/history.py, rules: ["sql-*"]}
   - {id: N18, title: Package pipeline pinned by commit and digest, with a token from GitLab, path: packages/ui/.gitlab-ci.yml, rules: ["gitlab-*"]}
   - {id: N19, title: Test fixture on a local database of its own, path: services/worker/conftest.py, rules: ["destructive-*"]}
+  - {id: N20, title: Render cron job once a day with a small model, path: render.yaml, rules: ["automation-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive
