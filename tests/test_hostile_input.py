@@ -164,6 +164,24 @@ def test_brackets_that_never_close_are_read_without_an_error(target: str) -> Non
             harness.run(target, name, (before + repeated * 3_000).encode())
 
 
+# (text before, text after) a number of more digits than Python converts (4,300).
+_NUMBERS = {
+    ".json": [("", ""), ('{"a": ', "}"), ("[", "]")],
+    ".toml": [("a = ", "\n"), ("[a]\nb = [", "]\n")],
+    ".yml": [("", ""), ("a: ", "\n"), ("- ", "\n"), ("a: 0x", "\n"), ("a: [", "]\n")],
+    "": [("", "\n"), ("x = ", "\n"), ("timeout ", "\n")],
+}
+_NUMBERS[".yaml"] = _NUMBERS[".yml"]
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_a_number_too_long_to_convert_is_read_without_an_error(target: str) -> None:
+    for name in harness.TARGETS[target].names:
+        suffix = Path(name.rsplit("/", 1)[-1]).suffix
+        for before, after in [*_NUMBERS.get(suffix, _NUMBERS[""]), *_NUMBERS[".json"]]:
+            harness.run(target, name, (before + "1" * 5_000 + after).encode())
+
+
 def test_fuzzer_input_names_the_file() -> None:
     for target in TARGETS:
         names = list(harness.TARGETS[target].names)

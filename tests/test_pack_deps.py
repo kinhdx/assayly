@@ -373,6 +373,22 @@ def test_a_manifest_nested_too_deeply_is_reported_not_an_error(
     ]
 
 
+def test_a_manifest_with_a_number_too_long_to_convert_is_reported_not_an_error(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    # Python refuses to convert a number of more than 4,300 digits: a ValueError, not a parse error.
+    _write(online.target, "package.json", '{"version": ' + "1" * 5_000 + "}")
+    _write(online.target, "pyproject.toml", "a = " + "1" * 5_000 + "\n")
+
+    report = _run(online, clock, FakeHttp())
+
+    assert report.run.checks[0].outcome is CheckOutcome.FAILED
+    assert sorted((f.rule_id, f.locations[0].path) for f in report.findings) == [
+        ("manifest-not-readable", "package.json"),
+        ("manifest-not-readable", "pyproject.toml"),
+    ]
+
+
 def test_location_points_at_the_whole_package_name(
     online: RunConfig, clock: Iterator[datetime]
 ) -> None:
