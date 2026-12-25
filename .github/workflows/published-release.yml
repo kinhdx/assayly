@@ -1,0 +1,115 @@
+name: Published release
+
+# Checks what users of the latest release get, long after the release workflow ran: the image tags,
+# their signed attestations, advisories published since on the packages in the images, and the
+# Action with its default image. A failure here says the release needs a successor.
+on:
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to check, such as 0.4.3. Empty - the latest release.
+        default: ""
+      build-image:
+        description: Also run the Action with the image built from the release's Dockerfile.
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/published-release.yml
+      - scripts/check_release.py
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      latest: ${{ steps.version.outputs.latest }}
+    steps:
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          latest="${latest#v}"
+          version="${ASKED:-$latest}"
+          if ! printf '%s' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "not a version: $version" >&2; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The moving tags (latest, full) belong to the latest release only.
+          if [ "$version" = "$latest" ]; then echo "latest=--latest" >> "$GITHUB_OUTPUT"; fi
+
+  images:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The script needs Python 3.11 or later and nothing else; the runner's own will do.
+      - name: Tags, attestations and advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          LATEST: ${{ needs.version.outputs.latest }}
+        run: python3 scripts/check_release.py "$VERSION" $LATEST
+
+  action:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # The Action as a user of the release gets it: the release's own action.yml, so its default
+      # image. In a subfolder, because `uses:` takes a path but no expression.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.version.outputs.version }}
+          path: released
+          persist-credentials: false
+      - id: default
+        uses: ./released
+        with:
+          path: released/demo/app
+          upload-sarif: "false"
+          artifact-name: ""
+      - id: built
+        if: inputs.build-image
+        uses: ./released
+        with:
+          path: released/demo/app
+          image: ""
+          upload-sarif: "false"
+          artifact-name: ""
+      # A run that audits nothing also ends with 0: look at what it wrote.
+      - name: Each audit ran, with the released version
+        env:
+          DEFAULT: ${{ steps.default.outputs.exit-code }} ${{ steps.default.outputs.run-dir }}
+          BUILT: ${{ steps.built.outputs.exit-code }} ${{ steps.built.outputs.run-dir }}
+          WITH_BUILT: ${{ inputs.build-image }}
+        run: |
+          audited() {
+            test "$1" = 0 || { echo "assayly run ended with '$1'" >&2; return 1; }
+            python3 - "$2/findings.json" "$VERSION" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              report = json.load(f)
+          run = report["run"]
+          errors = [check["check_id"] for check in run["checks"] if check["outcome"] == "error"]
+          print(run["assayly_version"], len(report["findings"]), "findings,", len(run["checks"]), "checks")
+          assert run["assayly_version"] == sys.argv[2], "another version ran"
+          assert report["findings"], "no finding on the demo project"
+          assert not errors, f"checks ended with an error: {errors}"
+          PY
+          }
+          audited $DEFAULT
+          if [ "$WITH_BUILT" = true ]; then audited $BUILT; fi

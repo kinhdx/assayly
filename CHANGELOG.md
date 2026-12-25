@@ -30,6 +30,10 @@ versioning: [SemVer](https://semver.org/).
 - The checks that read files in Python are now tried with generated input: in the tests (Hypothesis),
   and by coverage-guided fuzzing (Atheris) on pull requests and every week. See `CONTRIBUTING.md`
   for what is covered. The fixes above came from it.
+- The latest release is now checked every week (`published-release.yml`): its image tags, its signed
+  provenance and SBOM, and advisories published since on the packages in the images. An advisory
+  that has a fixed version and is older than 45 days fails the run. The same check for any version:
+  `scripts/check_release.py`, see `docs/ci.md`.
 
 ## [0.4.3] - 2026-12-24
 
