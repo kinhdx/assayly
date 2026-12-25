@@ -18,6 +18,7 @@ versioning: [SemVer](https://semver.org/).
 - `ai.agent-config` and `app.deps-exist` no longer end with an error on a `package.json` nested too
   deeply to parse, nor `app.deps-exist` on such a `pyproject.toml`. The file is reported as not
   readable, like any other file that cannot be parsed, and the rest of the check's findings are kept.
+  The same for a `package.json` or `pyproject.toml` that holds a number of several thousand digits.
 - `app.deps-exist` no longer ends with an error on a requirements file whose `-r` line names a path
   that no file can have (a NUL character, a name longer than the file system allows), nor
   `app.gitlab-ci` on such a local `include`. The line is skipped, as for any include that is not a
