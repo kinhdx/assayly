@@ -5,6 +5,9 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Reports count what they leave out in words that agree ("1 more group", not "1 more groups").
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

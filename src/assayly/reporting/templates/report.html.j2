@@ -91,7 +91,7 @@ Findings marked "to review" have no reproducible evidence yet and are never coun
 <p>"Nothing to check" means the check found no file it applies to, so its rules were not exercised.</p>
 {% endif %}
 {% if run.coverage %}
-<p>Files in the target by type ({{ run.coverage.files }} files; installed and generated folders such
+<p>Files in the target by type ({{ run.coverage.files }} file{{ "" if run.coverage.files == 1 else "s" }}; installed and generated folders such
 as .venv are left out). "Read" counts the files a check found it applies to; a check may look for
 one narrow thing in them (model ids, say), so read is not the same as reviewed.</p>
 <div class="table-wrap"><table>
@@ -103,7 +103,7 @@ one narrow thing in them (model ids, say), so read is not the same as reviewed.<
 <tr><td colspan="4" class="muted">No files.</td></tr>
 {% endfor %}
 {% if view.file_types_omitted %}
-<tr><td colspan="4" class="muted">{{ view.file_types_omitted }} more types</td></tr>
+<tr><td colspan="4" class="muted">{{ view.file_types_omitted }} more type{{ "" if view.file_types_omitted == 1 else "s" }}</td></tr>
 {% endif %}
 </tbody></table></div>
 {% if run.coverage.read_all_types %}
@@ -186,8 +186,8 @@ apply to.</p>
 {% for group in view.review %}
 <li class="review"><strong>{{ group.title }}</strong> ({{ group.severity.value }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}): <code>{{ group.check_id }}: {{ group.rule_id }}</code>. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.</li>
 {% endfor %}
-{% if view.review_count > view.review | length %}
-<li>and {{ view.review_count - view.review | length }} more groups in the evidence appendix.</li>
+{% if view.review_omitted %}
+<li>and {{ view.review_omitted }} more group{{ "" if view.review_omitted == 1 else "s" }} in the evidence appendix.</li>
 {% endif %}
 </ul>
 {% endif %}
@@ -264,7 +264,7 @@ apply to.</p>
 </section>
 {% endfor %}
 {% if view.appendix_omitted %}
-<p class="muted">{{ view.appendix_omitted }} more findings are in findings.json.</p>
+<p class="muted">{{ view.appendix_omitted }} more finding{{ " is" if view.appendix_omitted == 1 else "s are" }} in findings.json.</p>
 {% endif %}
 </body>
 </html>

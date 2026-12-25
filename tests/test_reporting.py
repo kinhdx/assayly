@@ -546,6 +546,35 @@ def test_appendix_is_capped_with_a_note(tmp_path: Path) -> None:
     assert text.count("\n- x/") == 2 and "3 more findings are in findings.json." in text
 
 
+@pytest.mark.parametrize(
+    ("left_out", "review", "types", "appendix"),
+    [
+        (0, None, None, None),
+        (1, "and 1 more group in the", "1 more type", "1 more finding is in findings.json."),
+        (2, "and 2 more groups in the", "2 more types", "2 more findings are in findings.json."),
+    ],
+)
+def test_what_a_report_leaves_out_is_counted_in_words_that_agree(
+    tmp_path: Path, left_out: int, review: str | None, types: str | None, appendix: str | None
+) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text("limits: {appendix_findings: 1, review_items: 1}\n", encoding="utf-8")
+    profile = load_profile(profile_file)
+    shown = 1 + left_out
+    findings = [_finding("x", f"x-{i}", n=i, confirmed=False) for i in range(1, shown + 1)]
+    kinds = [FileTypeCount(type=f".t{i}", files=1, read=0) for i in range(10 + left_out)]
+    report = _report([_check("x", rules=[SEC])], findings)
+    coverage = Coverage(files=shown, file_types=kinds, read_all_types=[])
+    report = report.model_copy(update={"run": report.run.model_copy(update={"coverage": coverage})})
+    for reporter in (MarkdownReporter(profile=profile), HtmlReporter(profile=profile)):
+        text = _render(report, reporter)
+        for expected in (review, types, appendix):
+            assert expected is None or expected in text
+        assert (" more group" in text) == (" more type" in text) == bool(left_out)
+        assert (" more finding" in text) == bool(left_out)
+        assert f"by type ({shown} file{'' if shown == 1 else 's'};" in text
+
+
 def test_the_appendix_groups_a_rule_and_shows_proved_findings_in_full() -> None:
     findings = [_finding("x", "x-a", Severity.LOW, n=i) for i in range(1, 7)]
     proof = ProofTest(

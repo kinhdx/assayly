@@ -231,7 +231,7 @@ For maintainers. The version is `X.Y.Z` below.
    attests them and moves `latest` and `full` last.
 6. `python scripts/check_release.py X.Y.Z --latest` must pass. Then create the GitHub Release for
    the tag as the latest one, with the changelog entries as its notes. The Marketplace page of the
-   Action showed 0.4.3 by itself after that; look at the page, and only if it still shows the
+   Action showed 0.4.3 and 0.5.0 by itself after that; look at the page, and only if it still shows the
    previous version, save the release's edit page with "Publish this Action to the GitHub
    Marketplace" ticked (that asks for the owner's second factor).
 7. Run `published-release.yml` by hand once: it must be green on the new release.
