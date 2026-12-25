@@ -90,17 +90,19 @@ def walkable(target: Path, path: Path) -> bool:
     no link, junction or vendored folder."""
     try:
         parts = Path(os.path.normpath(path)).relative_to(os.path.normpath(target)).parts
-    except ValueError:
-        return False
-    if not parts or any(part in VENDORED_DIRS for part in parts[:-1]):
-        return False
-    real_target = os.path.realpath(target)
-    current = Path(os.path.normpath(target))
-    for part in parts:
-        current = current / part
-        if not _stays_inside(str(current), real_target):
+        if not parts or any(part in VENDORED_DIRS for part in parts[:-1]):
             return False
-    return current.is_file()
+        real_target = os.path.realpath(target)
+        current = Path(os.path.normpath(target))
+        for part in parts:
+            current = current / part
+            if not _stays_inside(str(current), real_target):
+                return False
+        return current.is_file()
+    except (OSError, ValueError):
+        # Outside the target, or a path read from a file that no file can have: a NUL character,
+        # a name longer than the file system allows. The calls raise for those.
+        return False
 
 
 def is_reparse_point(path: str) -> bool:
@@ -462,9 +464,16 @@ def _npm_private_registry(config: str) -> bool:
 
 
 def _host(url: str) -> str:
-    """Exact host name of a registry URL, also when the scheme is missing."""
-    parsed = urlsplit(url if "//" in url else f"//{url}")
-    return (parsed.hostname or "").rstrip(".")
+    """Exact host name of a registry URL, also when the scheme is missing.
+
+    Empty for a value that is not a URL, such as one with an unmatched bracket: that is not a
+    public registry, so the callers count it as a private one.
+    """
+    try:
+        parsed = urlsplit(url if "//" in url else f"//{url}")
+        return (parsed.hostname or "").rstrip(".")
+    except ValueError:
+        return ""
 
 
 def _npm_registry_name(name: str, spec: str) -> str | None:
@@ -481,7 +490,8 @@ def _npm_registry_name(name: str, spec: str) -> str | None:
 def _load_json(target: Path, path: Path, problems: list[str]) -> dict[str, Any]:
     try:
         data = json.loads(_read(path))
-    except json.JSONDecodeError:
+    # Not JSON, nested too deeply, or (a plain ValueError) a number too long to convert.
+    except (ValueError, RecursionError):
         problems.append(_rel(target, path))
         return {}
     return data if isinstance(data, dict) else {}
@@ -493,7 +503,8 @@ def _python(target: Path, problems: list[str]) -> Iterator[Declaration]:
         text = _read(path)
         try:
             projects.append((path, text, tomllib.loads(text)))
-        except tomllib.TOMLDecodeError:
+        # Not TOML, nested too deeply, or (a plain ValueError) a number too long to convert.
+        except (ValueError, RecursionError):
             problems.append(_rel(target, path))
     local = {name for _, _, data in projects if (name := _project_name(data))}
     # A project of a uv workspace (its root or a member) resolves the other members locally;

@@ -6,8 +6,8 @@ check runs (promptfoo is not included: `ai.promptfoo` needs an authorized endpoi
 engagement). Each release publishes both images to GitHub Container Registry (linux/amd64):
 
 ```bash
-docker pull ghcr.io/kinhdx/assayly:0.4.3       # slim: Assayly only, checks that need an analyser are skipped
-docker pull ghcr.io/kinhdx/assayly:0.4.3-full  # full: with the analysers
+docker pull ghcr.io/kinhdx/assayly:0.5.0       # slim: Assayly only, checks that need an analyser are skipped
+docker pull ghcr.io/kinhdx/assayly:0.5.0-full  # full: with the analysers
 ```
 
 `latest` and `full` follow the newest release; pin a version (or a digest) in CI. To build the
@@ -138,7 +138,7 @@ that can, or write the output elsewhere and copy it into the project directory f
 mkdir -p runs
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/my-app:/target:ro" -v "$PWD/runs:/out" \
-  ghcr.io/kinhdx/assayly:0.4.3-full run /target --out /out --fail-on high
+  ghcr.io/kinhdx/assayly:0.5.0-full run /target --out /out --fail-on high
 ```
 
 `HOME=/tmp` gives the analysers a writable home when `--user` names a user the image does not
@@ -151,7 +151,7 @@ tag and commit built it) and an SBOM in SPDX format. Both are signed with the re
 identity (Sigstore, no long-lived key) and checked with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-version=0.4.3
+version=0.5.0
 image="oci://ghcr.io/kinhdx/assayly:$version-full"
 gh attestation verify "$image" --repo kinhdx/assayly \
   --signer-workflow kinhdx/assayly/.github/workflows/release.yml \
@@ -171,7 +171,7 @@ A tag can be moved; to keep the image you verified, use it by digest (`...@sha25
 more. It needs Python 3.11 or later and the GitHub CLI, nothing else:
 
 ```bash
-python scripts/check_release.py 0.4.3            # add --latest for the newest release
+python scripts/check_release.py 0.5.0            # add --latest for the newest release
 ```
 
 - The tags are in the registry; with `--latest`, `latest` and `full` name the version's images.

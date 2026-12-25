@@ -42,7 +42,7 @@ Assayly is designed to process confidential code and configuration:
 
 ## Known advisories in the images
 
-Looked up in [OSV](https://osv.dev) on 2026-12-24 for the packages of 0.4.3. To check an image
+Looked up in [OSV](https://osv.dev) on 2026-12-25 for the packages of 0.5.0. To check an image
 yourself, scan its [SBOM](docs/ci.md#verify-a-release-image).
 
 - **Debian packages of the base image** (both images): advisories that Debian 13 has published no fix
