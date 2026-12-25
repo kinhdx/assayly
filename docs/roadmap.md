@@ -87,7 +87,7 @@ Done when:
 | F2 | Fuzzing: Hypothesis in the tests, Atheris in CI | done |
 | F3 | Release checks in the repository, a weekly check of the published release | done |
 | F4 | `ai.automations`: Render, Netlify and Supabase `pg_cron` schedules (Railway left out: its config files stop being read on 2027-01-01) | done |
-| F5 | Release 0.5.0: demo and benchmark refreshed | planned |
+| F5 | Release 0.5.0: demo and benchmark refreshed | done |
 
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.

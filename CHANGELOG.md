@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Added
 - `check_timeout_seconds` (default 600): a check that starts no external tool now has a time limit too.
   `assayly run` runs these checks in a separate process. One that hangs or crashes is reported as an
@@ -378,7 +380,8 @@ benchmark).
   package URL are removed whatever precedes `://` and for every URL in an argument; `env` options
   such as `-i` no longer hide the program.
 
-[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/kinhdx/assayly/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kinhdx/assayly/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/kinhdx/assayly/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/kinhdx/assayly/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/kinhdx/assayly/compare/v0.4.0...v0.4.1
