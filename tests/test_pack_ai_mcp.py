@@ -8,7 +8,15 @@ from pathlib import Path
 import pytest
 
 from assayly.config import RunConfig
-from assayly.models import Capability, CheckOutcome, FindingStatus, Report, Severity
+from assayly.models import (
+    Capability,
+    CheckOutcome,
+    Connector,
+    Finding,
+    FindingStatus,
+    Report,
+    Severity,
+)
 from assayly.packs.ai._jsonc import load_jsonc
 from assayly.packs.ai._mcp_entry import _RUNNERS, _package, secret_name
 from assayly.packs.ai.mcp_config import McpConfigCheck, load_catalog, normalize_package
@@ -93,73 +101,78 @@ def test_flow_split_across_servers_and_disabled_servers(
     assert clients == ["cursor", "windsurf"]
 
 
-@pytest.mark.parametrize(
-    ("args", "private"),
-    [
-        # The newest release, or one from 2026.10.10 on, refuses internal addresses.
-        (["mcp-server-fetch"], False),
-        (["mcp-server-fetch@latest"], False),
-        (["mcp-server-fetch==2026.10.10"], False),
-        (["mcp_server_fetch@2026.12.18", "--user-agent", "x"], False),
-        (["--from", "mcp-server-fetch>=2025.1", "mcp-server-fetch"], False),
-        (["mcp-server-fetch>=2026.10.10,<2027"], False),
-        (["mcp-server-fetch~=2026.11.4"], False),
-        (["mcp-server-fetch<2027"], False),
-        (["mcp-server-fetch~=2026.8"], False),
-        (["mcp-server-fetch~=2026.10"], False),
-        (["mcp-server-fetch!=2026.10.10"], False),
-        (["mcp-server-fetch==2026.10.10.0"], False),
-        (["mcp-server-fetch!=2026.10.10,<=2026.12.18"], False),
-        (["mcp-server-fetch>=2025.1,<=2026.10.10"], False),
-        # An older release, or the guard turned off (argparse accepts a shortened flag).
-        (["mcp-server-fetch==2026.8.18"], True),
-        (["mcp-server-fetch@2025.4.7"], True),
-        (["mcp-server-fetch<2026"], True),
-        (["mcp-server-fetch<2026.10.10"], True),
-        (["mcp-server-fetch<2026.10.10.0"], True),
-        (["mcp-server-fetch<=2026.10.10,!=2026.10.10"], True),
-        (["mcp-server-fetch~=2026.8.18"], True),
-        (["mcp-server-fetch~=2026.8,<2026.10"], True),
-        (["mcp-server-fetch>=2025.1,<2026.10"], True),
-        (["mcp-server-fetch~=2025.4"], True),
-        (["mcp-server-fetch", "--allow-private-ips"], True),
-        (["mcp-server-fetch==2026.12.18", "--allow-private"], True),
-        # Versions this reading does not know.
-        (["mcp-server-fetch==2026.10.10rc1"], True),
-        (["mcp-server-fetch==2026.*"], True),
-        (["mcp-server-fetch==${VERSION}"], True),
-        (["mcp-server-fetch==" + "9" * 5000], True),
-    ],
-)
-def test_fetch_reaches_private_data_only_without_its_guard(
-    config: RunConfig, clock: Iterator[datetime], args: list[str], private: bool
-) -> None:
-    servers = {"fetch": {"command": "uvx", "args": args}}
-    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+CONFIRMED, REVIEW = [FindingStatus.CONFIRMED], [FindingStatus.NEEDS_REVIEW]
 
+
+def _fetch(
+    config: RunConfig, clock: Iterator[datetime], server: dict[str, object]
+) -> tuple[Connector, list[Finding]]:
+    """The inventory entry and the toxic flows of a file with this one fetch server."""
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": {"fetch": server}}))
     report = _run(config, clock)
-
     [connector] = report.inventories[0].connectors
     assert connector.catalog_id == "fetch"
-    assert (Capability.READS_PRIVATE in connector.capabilities) is private
-    flows = [f.status for f in report.findings if f.rule_id == "mcp-toxic-flow"]
-    assert flows == ([FindingStatus.CONFIRMED] if private else [])
+    return connector, [f for f in report.findings if f.rule_id == "mcp-toxic-flow"]
 
 
 @pytest.mark.parametrize(
-    ("args", "env", "private"),
+    ("args", "flows"),
     [
-        (["--resolution", "lowest", "mcp-server-fetch>=2025.1"], {}, True),
-        (["--exclude-newer=2026-09-01", "mcp-server-fetch"], {}, True),
-        (["mcp-server-fetch"], {"UV_EXCLUDE_NEWER": "2026-09-01"}, True),
+        # Surely a release from 2026.10.10 on, which refuses internal addresses.
+        (["mcp-server-fetch@latest"], []),
+        (["mcp-server-fetch==2026.10.10"], []),
+        (["mcp-server-fetch==2026.10.10.0"], []),
+        (["mcp_server_fetch@2026.12.18", "--user-agent", "x"], []),
+        (["--from", "mcp-server-fetch>=2026.10.10,<2027", "mcp-server-fetch"], []),
+        (["mcp-server-fetch>=2026.10.10,!=2026.11.*"], []),
+        (["mcp-server-fetch~=2026.11.4"], []),
+        (["mcp-server-fetch~=2026.11"], []),
+        # Surely an older release, or the guard turned off (argparse accepts a shortened flag).
+        (["mcp-server-fetch==2026.8.18"], CONFIRMED),
+        (["mcp-server-fetch@2025.4.7"], CONFIRMED),
+        (["mcp-server-fetch<2026"], CONFIRMED),
+        (["mcp-server-fetch<2026.10.10.0"], CONFIRMED),
+        (["mcp-server-fetch<=2026.8.18"], CONFIRMED),
+        (["mcp-server-fetch~=2026.8.18"], CONFIRMED),
+        (["mcp-server-fetch~=2025.4"], CONFIRMED),
+        (["mcp-server-fetch>=2025.1,<2026.10"], CONFIRMED),
+        (["mcp-server-fetch", "--allow-private-ips"], CONFIRMED),
+        (["mcp-server-fetch==2026.12.18", "--allow-private"], CONFIRMED),
+        # Not settled: the runner may reuse an older release it has cached.
+        (["mcp-server-fetch"], REVIEW),
+        (["--from", "mcp-server-fetch>=2025.1", "mcp-server-fetch"], REVIEW),
+        (["mcp-server-fetch<2027"], REVIEW),
+        (["mcp-server-fetch<=2026.10.10"], REVIEW),
+        (["mcp-server-fetch~=2026.8"], REVIEW),
+        (["mcp-server-fetch!=2026.10.10"], REVIEW),
+        # Versions this reading does not know.
+        (["mcp-server-fetch==2026.10.10rc1"], REVIEW),
+        (["mcp-server-fetch==2026.*"], REVIEW),
+        (["mcp-server-fetch==${VERSION}"], REVIEW),
+        (["mcp-server-fetch==" + "9" * 5000], REVIEW),
+    ],
+)
+def test_fetch_alone_is_a_toxic_flow_unless_its_release_refuses_internal_addresses(
+    config: RunConfig, clock: Iterator[datetime], args: list[str], flows: list[FindingStatus]
+) -> None:
+    connector, found = _fetch(config, clock, {"command": "uvx", "args": args})
+
+    assert [f.status for f in found] == flows
+    assert (Capability.READS_PRIVATE in connector.capabilities) is bool(flows)
+
+
+@pytest.mark.parametrize(
+    ("args", "env", "flows"),
+    [
+        (["--exclude-newer=2026-09-01", "mcp-server-fetch@latest"], {}, REVIEW),
+        (["mcp-server-fetch@latest"], {"UV_EXCLUDE_NEWER": "2026-09-01"}, REVIEW),
         # An override replaces even an exact version.
-        (["--overrides", "o.txt", "mcp-server-fetch==2026.12.18"], {}, True),
-        (["mcp-server-fetch==2026.12.18"], {"UV_OVERRIDE": "o.txt"}, True),
+        (["--overrides", "o.txt", "mcp-server-fetch==2026.12.18"], {}, REVIEW),
+        (["mcp-server-fetch==2026.12.18"], {"UV_OVERRIDE": "o.txt"}, REVIEW),
         # The package spec itself leaves no older release.
-        (["--resolution", "lowest", "mcp-server-fetch>=2026.10.10"], {}, False),
-        (["--exclude-newer=2026-12-20", "mcp-server-fetch==2026.12.18"], {}, False),
+        (["--resolution", "lowest", "mcp-server-fetch>=2026.10.10"], {}, []),
         # Settings that pick no release.
-        (["--python", "3.12", "mcp-server-fetch"], {"UV_CACHE_DIR": "/cache"}, False),
+        (["--python", "3.12", "mcp-server-fetch@latest"], {"UV_CACHE_DIR": "/cache"}, []),
     ],
 )
 def test_runner_settings_that_pick_the_fetch_release(
@@ -167,34 +180,50 @@ def test_runner_settings_that_pick_the_fetch_release(
     clock: Iterator[datetime],
     args: list[str],
     env: dict[str, str],
-    private: bool,
+    flows: list[FindingStatus],
 ) -> None:
-    servers = {"fetch": {"command": "uvx", "args": args, "env": env}}
-    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+    _, found = _fetch(config, clock, {"command": "uvx", "args": args, "env": env})
 
-    [connector] = _run(config, clock).inventories[0].connectors
-
-    assert connector.catalog_id == "fetch"
-    assert (Capability.READS_PRIVATE in connector.capabilities) is private
+    assert [f.status for f in found] == flows
 
 
 @pytest.mark.parametrize(
     ("command", "args"),
     [
-        ("env", ["UV_RESOLUTION=lowest", "uvx", "mcp-server-fetch>=2025.1"]),
-        ("UV_RESOLUTION=lowest uvx", ["mcp-server-fetch>=2025.1"]),
+        ("env", ["UV_RESOLUTION=lowest", "uvx", "mcp-server-fetch@latest"]),
+        ("UV_RESOLUTION=lowest uvx", ["mcp-server-fetch@latest"]),
     ],
 )
 def test_runner_variables_before_the_command_count_too(
     config: RunConfig, clock: Iterator[datetime], command: str, args: list[str]
 ) -> None:
-    servers = {"fetch": {"command": command, "args": args}}
+    connector, found = _fetch(config, clock, {"command": command, "args": args})
+
+    assert [f.status for f in found] == REVIEW
+    assert connector.env_keys == []
+
+
+def test_review_of_an_unsettled_release_says_how_to_settle_it(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _, [finding] = _fetch(config, clock, {"command": "uvx", "args": ["mcp-server-fetch"]})
+
+    assert "require 2026.10.10 or later" in finding.message
+    assert "read-only mode" not in finding.message
+
+
+def test_an_unsettled_release_does_not_matter_when_another_server_reads_private_data(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    servers = {
+        "files": {"command": "npx", "args": ["@modelcontextprotocol/server-filesystem@2.4.1"]},
+        "fetch": {"command": "uvx", "args": ["mcp-server-fetch"]},
+    }
     _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
 
-    [connector] = _run(config, clock).inventories[0].connectors
+    flows = [f for f in _run(config, clock).findings if f.rule_id == "mcp-toxic-flow"]
 
-    assert Capability.READS_PRIVATE in connector.capabilities
-    assert connector.env_keys == []
+    assert [f.status for f in flows] == CONFIRMED
 
 
 def test_unknown_server_completing_a_partial_flow_needs_review(
