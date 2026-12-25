@@ -75,7 +75,8 @@ def render(ctx: _Context, rel: str, text: str, budget: int) -> list[Job]:
         if service.get("type") != "cron" or not schedule:
             continue
         name = _string(service.get("name")) or f"cron[{index}]"
-        root = _join(base, _safe_directory(_string(service.get("rootDir")) or ""))
+        # Relative to the repository, wherever the blueprint is kept.
+        root = _safe_directory(_string(service.get("rootDir")) or "")
         command = _string(service.get("startCommand")) or _string(service.get("dockerCommand"))
         command = (command or "")[:MAX_COMMAND]
         found.append(
@@ -212,7 +213,8 @@ def _netlify_schedule(text: str) -> re.Match[str] | None:
         if key[1] and text[key.start() + 1 : key.start() + 9] != "schedule":
             continue  # a quoted key of the same length
         value = _NETLIFY_VALUE.match(text, key.end())
-        if value is not None:
+        # The whole value: a string that code goes on to change is not the schedule.
+        if value is not None and code[value.end() : index + 1].lstrip()[:1] in {",", "}"}:
             return value
     return None
 
@@ -516,7 +518,7 @@ def _pg_where(given: dict[str, tuple[str, str]], current: str) -> str:
         argument = given.get(name)
         if argument is None or _pg_code(argument) == "null":
             return before
-        return " ".join(argument[1].split())
+        return argument[1].strip()
 
     return f"{written('database', database)}\n{written('username', user)}"
 

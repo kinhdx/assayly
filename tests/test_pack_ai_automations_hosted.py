@@ -227,6 +227,11 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
         "netlify/functions/built.mjs",
         "export const config = { schedule: `*/${STEP} * * * *` };\n",
     )
+    _write(
+        config.target,
+        "netlify/functions/changed.mjs",
+        'export const config = { schedule: "* * * * *".replace("*", "0") };\n',
+    )
     _write(config.target, "src/jobs.ts", 'export const config = { schedule: "* * * * *" };\n')
     # A declaration quoted in a string is not one; a quoted key is the same key.
     _write(
@@ -649,6 +654,8 @@ def test_the_same_statement_in_another_database_is_other_work(
         "select cron.schedule_in_database('b', '0 3 * * *', 'VACUUM', 'db_b');\n"
         "select cron.schedule_in_database('c', '0 3 * * *', 'VACUUM', 'db_c');\n"
         "select cron.schedule_in_database('d', '0 3 * * *', 'VACUUM', 'db_d');\n"
+        "select cron.schedule_in_database('e', '0 3 * * *', 'VACUUM', 'db  a');\n"
+        "select cron.schedule_in_database('f', '0 3 * * *', 'VACUUM', 'db a');\n"
         # Moved to the database of job c: now the same work as c.
         "select cron.alter_job(job_id := (select jobid from cron.job where jobname = 'd'),\n"
         "  database := 'db_c');\n",
@@ -659,3 +666,21 @@ def test_the_same_statement_in_another_database_is_other_work(
     [overlap] = report.findings
     assert overlap.rule_id == "automation-overlap"
     assert sorted(loc.start_line for loc in overlap.locations) == [3, 4]
+
+
+def test_a_render_root_directory_is_read_from_the_repository_root(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "infra/render.yaml",
+        "services:\n  - type: cron\n    name: triage\n    runtime: python\n    rootDir: jobs\n"
+        "    schedule: '0 6 * * *'\n    startCommand: python triage.py\n",
+    )
+    _write(config.target, "jobs/triage.py", 'MODEL = "claude-haiku-5-5"\n')
+    _write(config.target, "infra/jobs/triage.py", 'MODEL = "gpt-6.2-astra"\n')
+
+    report = _run(config, clock)
+
+    [job] = _automations(report).values()
+    assert (job.id, job.models) == ("infra/render.yaml#triage", ["claude-haiku-5-5"])
