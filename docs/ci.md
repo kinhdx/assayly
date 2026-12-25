@@ -165,6 +165,33 @@ gh attestation verify "$image" --repo kinhdx/assayly \
 
 A tag can be moved; to keep the image you verified, use it by digest (`...@sha256:<digest>`).
 
+## Check a published release
+
+`scripts/check_release.py` makes these verifications for both images of a version and adds two
+more. It needs Python 3.11 or later and the GitHub CLI, nothing else:
+
+```bash
+python scripts/check_release.py 0.4.3            # add --latest for the newest release
+```
+
+- The tags are in the registry; with `--latest`, `latest` and `full` name the version's images.
+- Provenance and SBOM verify for the image's digest, were signed by the release workflow on the
+  version's tag at the commit the tag names today, and are refused when verified against another
+  tag.
+- No package in either SBOM has an advisory in [OSV](https://osv.dev) that has a fixed version and
+  was published more than 45 days ago (`--max-age-days`).
+
+It exits with 1 when a check fails or could not be made. The workflow
+[`published-release.yml`](../.github/workflows/published-release.yml) runs it every week on the
+latest release, and runs the Action of that release with its default image on the demo project:
+no check may end with an error or be skipped for a missing analyser (`ai.promptfoo` is skipped as
+always: promptfoo is not in the image). A red run there means the release needs a successor:
+usually a dependency of an image has a fix that the image lacks.
+
+What it does not show: OSV is asked by package and version, so software that is not a package in
+the SBOM is not covered (the Python interpreter of the base image, which follows the base image
+pin). An advisory without a fixed version never fails it; `SECURITY.md` lists those in words.
+
 ## Update the pinned analysers
 
 Change the version in `ci/analyser-versions.sh`. gitleaks and osv-scanner are compiled from their
@@ -177,3 +204,34 @@ fixes: also run `go get -tool <package>@v<version>` and `go mod tidy` in `ci/git
 `ci/semgrep/overrides.txt` replaces a version Semgrep requires with one that has security fixes:
 remove it once the new Semgrep release allows that version. The build
 backend is locked the same way in `ci/hatchling/`.
+
+## Make a release
+
+For maintainers. The version is `X.Y.Z` below.
+
+1. On a branch, set the version in `pyproject.toml` (then `uv lock`), in the default `image` of
+   `action.yml`, and where `README.md` and this page name it. Move the `Unreleased` entries of
+   `CHANGELOG.md` under the version and its date.
+2. Open the pull request. Its CI `tools` job measures the demo benchmark and uploads it as the
+   artifact `demo-benchmark`.
+3. Publish that benchmark, twice. The reports in the artifact quote the accuracy that was published
+   when they were made, so the first round's reports still quote the previous release:
+
+   ```bash
+   python scripts/refresh_benchmark.py <id of the CI run>   # then review the diff, test, commit, push
+   python scripts/refresh_benchmark.py <id of the CI run on that push>   # and again
+   ```
+
+   The script refuses a benchmark of another version or one below the thresholds of
+   `demo/defects.yaml`. It changes `docs/demo/`, `docs/benchmark.md`, the accuracy shown in every
+   report (`src/assayly/reporting/data/accuracy.yaml`) and the golden reports.
+4. Look the images' packages up again for `SECURITY.md` ("Known advisories in the images"), and
+   update its date.
+5. Merge, then tag the merge commit `vX.Y.Z` and push the tag. `release.yml` builds both images,
+   attests them and moves `latest` and `full` last.
+6. `python scripts/check_release.py X.Y.Z --latest` must pass. Then create the GitHub Release for
+   the tag as the latest one, with the changelog entries as its notes. The Marketplace page of the
+   Action showed 0.4.3 by itself after that; look at the page, and only if it still shows the
+   previous version, save the release's edit page with "Publish this Action to the GitHub
+   Marketplace" ticked (that asks for the owner's second factor).
+7. Run `published-release.yml` by hand once: it must be green on the new release.

@@ -37,7 +37,9 @@ def test_actions_are_pinned_to_a_commit_with_its_version(path: Path) -> None:
     unpinned = [
         use
         for use in used
-        if use != "./" and not re.fullmatch(r"[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)+", use)
+        # A path in the workspace is the code a checkout step of the same job put there.
+        if not use.startswith("./")
+        and not re.fullmatch(r"[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)+", use)
     ]
     assert used
     assert unpinned == []
