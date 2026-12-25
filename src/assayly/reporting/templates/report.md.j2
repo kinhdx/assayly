@@ -51,7 +51,7 @@ that describes no rules), so their findings are scored only where the report pro
 {% endif %}
 {% if run.coverage %}
 
-Files in the target by type ({{ run.coverage.files }} files; installed and generated folders such
+Files in the target by type ({{ run.coverage.files }} file{{ "" if run.coverage.files == 1 else "s" }}; installed and generated folders such
 as .venv are left out). "Read" counts the files a check found it applies to; a check may look
 for one narrow thing in them (model ids, say), so read is not the same as reviewed.
 
@@ -63,7 +63,7 @@ for one narrow thing in them (model ids, say), so read is not the same as review
 | (no files) | 0 | 0 | |
 {% endfor %}
 {% if view.file_types_omitted %}
-| {{ view.file_types_omitted }} more types | | | |
+| {{ view.file_types_omitted }} more type{{ "" if view.file_types_omitted == 1 else "s" }} | | | |
 {% endif %}
 {% if run.coverage.read_all_types %}
 
@@ -135,8 +135,8 @@ These need a person to confirm or dismiss them; they are not confirmed findings.
 {% for group in view.review %}
 - **{{ group.title }}** ({{ group.severity.value }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}): {{ group.check_id }}: {{ group.rule_id }}. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.
 {% endfor %}
-{% if view.review_count > view.review | length %}
-- and {{ view.review_count - view.review | length }} more groups in the evidence appendix.
+{% if view.review_omitted %}
+- and {{ view.review_omitted }} more group{{ "" if view.review_omitted == 1 else "s" }} in the evidence appendix.
 {% endif %}
 {% endif %}
 
@@ -217,5 +217,5 @@ findings.json).
 {% endfor %}
 {% if view.appendix_omitted %}
 
-{{ view.appendix_omitted }} more findings are in findings.json.
+{{ view.appendix_omitted }} more finding{{ " is" if view.appendix_omitted == 1 else "s are" }} in findings.json.
 {% endif %}

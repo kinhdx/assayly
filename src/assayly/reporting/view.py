@@ -253,6 +253,11 @@ class ReportView:
         )
 
     @property
+    def review_omitted(self) -> int:
+        """Groups to review that the list does not show."""
+        return self.review_count - len(self.review)
+
+    @property
     def appendix_omitted(self) -> int:
         return len(self.report.findings) - len(self.appendix)
 

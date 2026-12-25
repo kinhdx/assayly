@@ -331,8 +331,8 @@ def _write_and_run_proofs(
         specs = [spec for spec in specs if not facts_problem(spec)]
     if len(specs) > MAX_PROOF_TESTS:
         notes.append(
-            f"{len(specs)} findings have proof tests; only the first {MAX_PROOF_TESTS} were "
-            f"written, the other {len(specs) - MAX_PROOF_TESTS} findings have none."
+            f"{len(specs)} findings can have a proof test; only the first {MAX_PROOF_TESTS} got "
+            f"one, the other {len(specs) - MAX_PROOF_TESTS} did not."
         )
         specs = specs[:MAX_PROOF_TESTS]
     names = [file_name(n, spec.template) for n, spec in enumerate(specs, 1)]
