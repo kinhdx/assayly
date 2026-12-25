@@ -223,7 +223,7 @@ work of one run is bounded; what is left over is reported as not analysed.
 ### Automation inventory
 
 `findings.json` holds an inventory of kind `automations`: one row per job with its id
-(`<file>#<name>`; a crontab line, and a Supabase Cron job without a name, is named `line N`), scheduler, file and line, schedules, time
+(`<file>#<name>`; a crontab line, and a Supabase Cron job whose name is not given as one string, is named `line N`), scheduler, file and line, schedules, time
 zone, runs per day, shortest interval, what runs, whether it uses an LLM API, the model ids found,
 the highest tier among them, the tokens per run assumed and an estimated daily cost in USD.
 
@@ -272,7 +272,7 @@ All findings are for review: they point at spend and load worth a look, not at p
 | Rule | Severity | When |
 |---|---|---|
 | `automation-frontier-model-frequent` | medium | a frontier-tier model runs 24 times a day or more |
-| `automation-overlap` | low | jobs run the same work (GitHub: identical `jobs`, including step order, matrices, inputs, `env` and working directories, and the same workflow `env` and `defaults`; Vercel: the same project directory, request method and path including its query, or function; Kubernetes: the same namespace (or, without one, the same directory) and an identical `jobTemplate`; crontab: the same directory, entry text as written with standard input, user (system crontabs) and the variables it uses; Render: the same directory and `startCommand`; Supabase Cron: the same project and command; a Netlify function is one job) and fire at the same minute, comparing only schedules declared in the same time zone (GitHub entries without one run in UTC). One finding per group of such jobs, naming up to 20 |
+| `automation-overlap` | low | jobs run the same work (GitHub: identical `jobs`, including step order, matrices, inputs, `env` and working directories, and the same workflow `env` and `defaults`; Vercel: the same project directory, request method and path including its query, or function; Kubernetes: the same namespace (or, without one, the same directory) and an identical `jobTemplate`; crontab: the same directory, entry text as written with standard input, user (system crontabs) and the variables it uses; Render: the same blueprint directory and identical service settings, name and schedule aside; Supabase Cron: the same project, database, user and command as written; a Netlify function is one job) and fire at the same minute, comparing only schedules declared in the same time zone (GitHub entries without one run in UTC). One finding per group of such jobs, naming up to 20 |
 | `automation-frequent-schedule` | low | two runs can be less than five minutes apart |
 | `automation-model-unknown` | low | the job references an LLM API (SDK, endpoint, agent action, API key name) but no known model id was found |
 | `automation-overlap-incomplete` | low | more than 1,000 distinct pairs of schedules ran the same work, or the run's analysis budget was spent; the rest were not compared |

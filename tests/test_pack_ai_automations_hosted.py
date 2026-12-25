@@ -218,7 +218,8 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     _write(
         config.target,
         "netlify/functions/hello.mjs",
-        'export const config = { path: "/hello", note: "}" };\nconst schedule = "* * * * *";\n'
+        'export const config = { path: "/hello", note: "a \\" } b" };\n'
+        'const schedule = "* * * * *";\n'
         'export const other = { schedule: "* * * * *" };\n',
     )
     _write(
@@ -227,6 +228,18 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
         "export const config = { schedule: `*/${STEP} * * * *` };\n",
     )
     _write(config.target, "src/jobs.ts", 'export const config = { schedule: "* * * * *" };\n')
+    # A declaration quoted in a string is not one; a quoted key is the same key.
+    _write(
+        config.target,
+        "netlify/functions/docs.mjs",
+        "const help = 'export const config = { schedule: \"* * * * *\" }';\n",
+    )
+    _write(
+        config.target,
+        "netlify/functions/quoted.mjs",
+        'export const config = { note: "a \\" } b", "interval": "* * * * *",\n'
+        '  "schedule": "@weekly" };\n',
+    )
     _write(
         config.target,
         "netlify/functions/retired.mjs",
@@ -249,7 +262,8 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     report = _run(config, clock)
 
     jobs = _automations(report)
-    assert sorted(jobs) == ["missing", "nightly-report", "quiet", "sync"]
+    assert sorted(jobs) == ["missing", "nightly-report", "quiet", "quoted", "sync"]
+    assert jobs["quoted"].schedules == ["@weekly"]
     assert (jobs["quiet"].schedules, jobs["quiet"].config.start_line) == (["@monthly"], 3)
     nightly = jobs["nightly-report"]
     assert (nightly.source, nightly.id, nightly.schedules) == (
@@ -599,3 +613,49 @@ def test_the_same_command_at_the_same_minute_overlaps(
     report = _run(config, clock)
 
     assert _rules(report) == ["automation-overlap"]
+
+
+def test_render_services_with_other_settings_do_other_work(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    service = (
+        "  - type: cron\n    name: {name}\n    runtime: python\n    schedule: '0 5 * * *'\n"
+        "    startCommand: python process.py\n    envVars:\n"
+        "      - key: TENANT\n        value: {tenant}\n"
+    )
+    _write(
+        config.target,
+        "render.yaml",
+        "services:\n"
+        + service.format(name="north", tenant="north")
+        + service.format(name="south", tenant="south")
+        + service.format(name="south-again", tenant="south"),
+    )
+
+    report = _run(config, clock)
+
+    [overlap] = report.findings
+    assert overlap.rule_id == "automation-overlap"
+    assert "north" not in overlap.message.replace("render", "")
+
+
+def test_the_same_statement_in_another_database_is_other_work(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "select cron.schedule_in_database('a', '0 3 * * *', 'VACUUM', 'db_a');\n"
+        "select cron.schedule_in_database('b', '0 3 * * *', 'VACUUM', 'db_b');\n"
+        "select cron.schedule_in_database('c', '0 3 * * *', 'VACUUM', 'db_c');\n"
+        "select cron.schedule_in_database('d', '0 3 * * *', 'VACUUM', 'db_d');\n"
+        # Moved to the database of job c: now the same work as c.
+        "select cron.alter_job(job_id := (select jobid from cron.job where jobname = 'd'),\n"
+        "  database := 'db_c');\n",
+    )
+
+    report = _run(config, clock)
+
+    [overlap] = report.findings
+    assert overlap.rule_id == "automation-overlap"
+    assert sorted(loc.start_line for loc in overlap.locations) == [3, 4]

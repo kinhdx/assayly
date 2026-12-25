@@ -88,13 +88,18 @@ def render(ctx: _Context, rel: str, text: str, budget: int) -> list[Job]:
                 ),
                 schedules=[schedule],
                 runs=_label(_program(command)) if command else None,
-                # The directory keeps the same command of two services or blueprints apart.
-                key=f"render:{root}\n{command}" if command else None,
+                # Everything but the name and the schedule decides the work: two services with
+                # one command and different environment variables do different work.
+                key=f"render:{base}\n{_canonical(_work(service))}",
                 # The service's own settings (its environment variables may name the model).
                 texts=[_canonical(service), *_contents(ctx, _scripts(ctx, [command], root))],
             )
         )
     return found
+
+
+def _work(service: dict[str, object]) -> dict[str, object]:
+    return {k: v for k, v in service.items() if k not in {"name", "schedule"}}
 
 
 # --- Netlify ---------------------------------------------------------------------------------
@@ -104,7 +109,10 @@ _NETLIFY_DEFAULT = "netlify/functions"
 _NETLIFY_CONFIG = re.compile(r"\bexport\s+const\s+config\b")
 _NETLIFY_OBJECT = 20_000  # characters of the config object searched
 # A literal only: a schedule built in code is not read.
-_NETLIFY_SCHEDULE = re.compile(r"""\bschedule\s*:\s*(["'`])([^"'`\n\\$]{1,256})\1""")
+# In blanked code a quoted key is its quotes around eight spaces.
+_NETLIFY_KEY = re.compile(r"""(?:\bschedule|(["']) {8}\1)\s*:\s*(?=["'`])""")
+_NETLIFY_VALUE = re.compile(r"""(["'`])([^"'`\n\\$]{1,256})\1""")
+_BLANK = re.compile(r"[^\n]")
 
 
 @dataclass
@@ -185,55 +193,58 @@ def netlify_inline(ctx: _Context, scripts: list[str], budget: int) -> list[tuple
 
 def _netlify_schedule(text: str) -> re.Match[str] | None:
     """The schedule inside the object that ``export const config`` is set to, not one further
-    down the file."""
-    text = _js_without_comments(text)  # same offsets: the match gives the line
-    config = _NETLIFY_CONFIG.search(text)
-    start = text.find("{", config.end()) if config else -1
-    if config is None or start == -1 or "=" not in text[config.end() : start]:
+    down the file. The match is in ``text``: group 2 is the expression."""
+    code = _js_code(text)
+    config = _NETLIFY_CONFIG.search(code)
+    start = code.find("{", config.end()) if config else -1
+    if config is None or start == -1 or "=" not in code[config.end() : start]:
         return None
-    depth, index, limit = 0, start, min(len(text), start + _NETLIFY_OBJECT)
+    depth, index, limit = 0, start, min(len(code), start + _NETLIFY_OBJECT)
     while index < limit:
-        char = text[index]
-        if char in "\"'`":  # a string may hold braces
-            close = text.find(char, index + 1, limit)
-            index = limit if close == -1 else close
-        elif char == "{":
+        if code[index] == "{":
             depth += 1
-        elif char == "}":
+        elif code[index] == "}":
             depth -= 1
             if depth == 0:
                 break
         index += 1
-    return _NETLIFY_SCHEDULE.search(text, start, index)
+    for key in _NETLIFY_KEY.finditer(code, start, index):
+        if key[1] and text[key.start() + 1 : key.start() + 9] != "schedule":
+            continue  # a quoted key of the same length
+        value = _NETLIFY_VALUE.match(text, key.end())
+        if value is not None:
+            return value
+    return None
 
 
-def _js_without_comments(text: str) -> str:
-    """JavaScript with its comments blanked, in one pass; strings and line breaks are kept."""
+def _js_code(text: str) -> str:
+    """JavaScript with comments and the contents of strings blanked, in one pass. Offsets and
+    line breaks are those of ``text``, so brackets and words found here are code."""
     out: list[str] = []
     index, size = 0, len(text)
     while index < size:
         char = text[index]
-        if char in "\"'`":  # a string: copied as it is, escapes included
-            end = index + 1
+        if char in "\"'`":
+            end = index + 1  # to the closing quote; an escaped character is skipped
             while end < size and text[end] != char and (char == "`" or text[end] != "\n"):
                 end += 2 if text[end] == "\\" else 1
-            end = min(end + 1, size)
+            closed = end < size and text[end] == char
+            end = min(end, size)
+            out.append(char + _BLANK.sub(" ", text[index + 1 : end]) + (char if closed else ""))
+            index = end + 1 if closed else end
         elif text.startswith("//", index):
             end = text.find("\n", index)
             end = size if end == -1 else end
             out.append(" " * (end - index))
             index = end
-            continue
         elif text.startswith("/*", index):
             end = text.find("*/", index + 2)
             end = size if end == -1 else end + 2
-            out.append(re.sub(r"[^\n]", " ", text[index:end]))
+            out.append(_BLANK.sub(" ", text[index:end]))
             index = end
-            continue
         else:
-            end = index + 1
-        out.append(text[index:end])
-        index = end
+            out.append(char)
+            index += 1
     return "".join(out)
 
 
@@ -381,7 +392,7 @@ def _pg_replay(
                 location=_where(rel, line),
                 schedules=[_pg_literal(*given["schedule"]) or NOT_LITERAL],
             )
-            _pg_command(ctx, project, job, given.get("command"))
+            _pg_command(ctx, project, job, given.get("command"), _pg_where(given, "\n"))
             job.suspended = _pg_code(given.get("active")) == "false"
             jobs[key] = (rel, job)  # a name scheduled again: the new job replaces the old one
     return calls > 0
@@ -484,13 +495,35 @@ def _pg_skip_comments(text: str) -> str:
 def _pg_alter(ctx: _Context, project: str, job: Job, given: dict[str, tuple[str, str]]) -> None:
     if "schedule" in given and _pg_code(given["schedule"]) != "null":
         job.schedules = [_pg_literal(*given["schedule"]) or NOT_LITERAL]
+    # The key is the project, the database and user, and the command, a line each.
+    parts = job.key.split("\n", 3) if job.key else []
+    parts = parts if len(parts) == 4 else []
+    where = _pg_where(given, "\n".join(parts[1:3]) if parts else "\n")
     if "command" in given and _pg_code(given["command"]) != "null":
-        _pg_command(ctx, project, job, given["command"])
+        _pg_command(ctx, project, job, given["command"], where)
+    elif parts:
+        job.key = "\n".join([parts[0], where, parts[3]])
     if _pg_code(given.get("active")) in {"true", "false"}:
         job.suspended = _pg_code(given.get("active")) == "false"
 
 
-def _pg_command(ctx: _Context, project: str, job: Job, argument: tuple[str, str] | None) -> None:
+def _pg_where(given: dict[str, tuple[str, str]], current: str) -> str:
+    """The database and the user a job runs as, a line each as written (empty: the default).
+    The same command in another database is other work."""
+    database, user = current.split("\n", 1)
+
+    def written(name: str, before: str) -> str:
+        argument = given.get(name)
+        if argument is None or _pg_code(argument) == "null":
+            return before
+        return " ".join(argument[1].split())
+
+    return f"{written('database', database)}\n{written('username', user)}"
+
+
+def _pg_command(
+    ctx: _Context, project: str, job: Job, argument: tuple[str, str] | None, where: str
+) -> None:
     """What the job runs. The command may hold keys and URLs: only the kind of statement, a
     routine's name or an Edge Function's name is shown."""
     command = (_pg_literal(*argument) if argument else None) or ""
@@ -508,5 +541,5 @@ def _pg_command(ctx: _Context, project: str, job: Job, argument: tuple[str, str]
         runs = verb[1].upper() if verb else None
     job.runs = _label(runs)
     # As written: white space inside a literal of the command is part of the work.
-    job.key = f"pg_cron:{project}\n{command.strip()}" if command.strip() else None
+    job.key = f"pg_cron:{project}\n{where}\n{command.strip()}" if command.strip() else None
     job.texts = [command, *_contents(ctx, files)]
