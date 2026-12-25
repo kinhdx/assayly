@@ -108,7 +108,7 @@ def _work(service: dict[str, object]) -> dict[str, object]:
 NETLIFY_SUFFIXES = (".mts", ".mjs", ".ts", ".js", ".cts", ".cjs")
 _NETLIFY_DEFAULT = "netlify/functions"
 _NETLIFY_CONFIG = re.compile(r"\bexport\s+const\s+config\b")
-_NETLIFY_ASSIGNED = re.compile(r"(?<![=!<>])=(?![=>])\s*(?:<[^<>{}=;]{1,200}>\s*)?\{")
+_NETLIFY_HEAD = 2_000  # characters of a type annotation and a type assertion passed over
 _NETLIFY_OBJECT = 20_000  # characters of the config object searched
 # A literal only: a schedule built in code is not read.
 # In blanked code a quoted key is its quotes around eight spaces.
@@ -198,14 +198,9 @@ def _netlify_schedule(text: str) -> re.Match[str] | None:
     down the file. The match is in ``text``: group 2 is the expression."""
     code = _js_code(text)
     config = _NETLIFY_CONFIG.search(code)
-    # The object after the "=": a TypeScript type before it may have braces and arrows of its
-    # own, and a type assertion may stand between the two.
-    if config is None:
+    start = _netlify_object(code, config.end()) if config else -1
+    if start == -1:
         return None
-    opening = _NETLIFY_ASSIGNED.search(code, config.end())
-    if opening is None or _ends_statement(code[config.end() : opening.start()]):
-        return None
-    start = opening.end() - 1
     depth, index, limit = 0, start, min(len(code), start + _NETLIFY_OBJECT)
     while index < limit:
         if code[index] == "{":
@@ -227,14 +222,50 @@ def _netlify_schedule(text: str) -> re.Match[str] | None:
     return None
 
 
-def _ends_statement(code: str) -> bool:
-    """Whether a ``;`` outside braces is in ``code``: the declaration ended without an object."""
-    depth = 0
-    for char in code:
-        depth += (char == "{") - (char == "}")
-        if char == ";" and depth <= 0:
-            return True
-    return False
+def _netlify_object(code: str, at: int) -> int:
+    """Where the object that the declaration ending at ``at`` is set to opens, or -1. A type
+    before the ``=`` and a type assertion after it are passed over, braces, arrows and
+    semicolons in them included. A value that is anything but an object written there (another
+    name, a call, a condition) is not read, and neither is an object of a later statement."""
+    limit = min(len(code), at + _NETLIFY_HEAD)
+    index = _past_space(code, at)
+    if code[index : index + 1] == ":":  # a type: up to the "=" outside its brackets
+        depth = 0
+        while True:
+            index += 1
+            char = code[index : index + 1]
+            if index >= limit or (char == ";" and depth == 0):
+                return -1
+            if char in "{([<":
+                depth += 1
+            elif char in "})]" or (char == ">" and code[index - 1] != "="):
+                depth -= 1
+            elif char == "=" and depth == 0 and code[index + 1 : index + 2] != ">":
+                break
+    if code[index : index + 1] != "=":
+        return -1
+    index = _past_space(code, index + 1)
+    if code[index : index + 1] == "<":  # an assertion: up to the ">" that closes it
+        depth = 0
+        while True:
+            char = code[index : index + 1]
+            if index >= limit:
+                return -1
+            if char == "<":
+                depth += 1
+            elif char == ">" and code[index - 1] != "=":
+                depth -= 1
+                if depth == 0:
+                    break
+            index += 1
+        index = _past_space(code, index + 1)
+    return index if code[index : index + 1] == "{" else -1
+
+
+def _past_space(code: str, index: int) -> int:
+    while code[index : index + 1].isspace():
+        index += 1
+    return index
 
 
 def _js_code(text: str) -> str:
@@ -410,7 +441,9 @@ def _pg_replay(
         elif function == "alter_job":
             code_id, written_id = given.get("job_id", ("", ""))
             predicate = _PG_JOB_NAME.search(code_id)
-            wanted = _PG_QUOTED.match(written_id, predicate.end()) if predicate else None
+            # The name after the "=", past any comment between the two.
+            rest = _pg_skip_comments(written_id[predicate.end() :]) if predicate else ""
+            wanted = _PG_QUOTED.match(rest)
             current = jobs.get(wanted[1].replace("''", "'")) if wanted else None
             if current is not None:
                 _pg_alter(ctx, project, current[1], given)

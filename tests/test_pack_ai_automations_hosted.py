@@ -764,6 +764,16 @@ def test_an_escape_string_with_an_escape_is_not_taken_as_written(
             True,
         ),
         ('export const config = <Config>{ schedule: "@daily" };', True),
+        ('export const config = <{ schedule: string }>{ schedule: "@daily" };', True),
+        ('export const config = <Record<string, () => void>>{ schedule: "@daily" };', True),
+        ('export const config: Record<string, string> = { schedule: "@daily" };', True),
+        ('export const config: () => Config = { schedule: "@daily" };', True),
+        # No semicolons: the object of the next statement is not the config.
+        ('export const config = other\nconst later = { schedule: "@daily" }', False),
+        ('export const config: Config = other\nconst later = { schedule: "@daily" }', False),
+        ('export const config = <Config>other\nconst later = { schedule: "@daily" }', False),
+        ('export const config == { schedule: "@daily" };', False),
+        ('export const config: Config;\nlater = { schedule: "@daily" };', False),
         ('export const config = { schedule: "@daily" } satisfies Config;', True),
         ('export const config = { schedule: "@daily" } as Config;', True),
         ('export const config =\n  {\n    schedule: "@daily",\n  };', True),
@@ -795,10 +805,14 @@ def test_a_commented_out_job_name_is_not_the_job_that_is_altered(
         "select cron.schedule('paused', '0 1 * * *', 'select 1');\n"
         "select cron.schedule('daily', '0 2 * * *', 'select 2');\n"
         "select cron.alter_job((select jobid from cron.job\n"
-        "  where /* jobname = 'paused' */ jobname = 'daily'), active := false);\n",
+        "  where /* jobname = 'paused' */ jobname = 'daily'), active := false);\n"
+        "select cron.schedule('weekly', '0 3 * * 1', 'select 3');\n"
+        "select cron.alter_job((select jobid from cron.job\n"
+        "  where jobname = /* the weekly one */ -- really\n 'weekly'), active := false);\n",
     )
 
     report = _run(config, clock)
 
     jobs = _automations(report)
     assert (jobs["paused"].suspended, jobs["daily"].suspended) == (False, True)
+    assert jobs["weekly"].suspended
