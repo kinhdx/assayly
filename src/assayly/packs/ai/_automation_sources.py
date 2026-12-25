@@ -174,8 +174,8 @@ def find_jobs(target: Path) -> Found:
     # Jobs that take more than one file to read: a function's own schedule counts only when its
     # netlify.toml sets none, and migrations are replayed in order.
     later: list[Callable[[], list[tuple[str, Job]]]] = [
-        lambda: hosted.netlify_inline(ctx, functions),
-        lambda: hosted.pg_cron(ctx, migrations, found.inputs),
+        lambda: hosted.netlify_inline(ctx, functions, MAX_JOBS - len(found.jobs) + 1),
+        lambda: hosted.pg_cron(ctx, migrations, found.inputs, MAX_JOBS - len(found.jobs) + 1),
     ]
     for read in later:
         by_file: dict[str, list[Job]] = {}

@@ -50,7 +50,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.3.0",
+          "default": "0.4.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -117,7 +117,7 @@
             }
           ],
           "default": null,
-          "description": "Shortest gap between two runs; None for one run or none.",
+          "description": "Shortest gap between two runs, in whole minutes (0: several runs a minute); None for one run or none.",
           "title": "Min Interval Minutes"
         },
         "model_tier": {
@@ -1121,7 +1121,7 @@
       "type": "object"
     }
   },
-  "$id": "https://assayly.dev/schemas/0.3.0/report.schema.json",
+  "$id": "https://assayly.dev/schemas/0.4.0/report.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "The document written as ``findings.json``.",
@@ -1170,7 +1170,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.3.0",
+      "default": "0.4.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1186,5 +1186,5 @@
   ],
   "title": "Report",
   "type": "object",
-  "x-assayly-schema-version": "0.3.0"
+  "x-assayly-schema-version": "0.4.0"
 }

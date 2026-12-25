@@ -4,7 +4,8 @@ Formats checked against vendor documentation on 2026-12-25:
 
 - Render: ``render.yaml``, services with ``type: cron`` and a ``schedule`` in the root
   ``services`` list, in ``ungrouped.services`` and in ``projects[].environments[].services``;
-  ``startCommand`` is what runs, ``rootDir`` where; UTC;
+  ``startCommand`` (or ``dockerCommand``) is what runs, ``rootDir`` where; UTC. The lists are
+  those of Render's published JSON Schema for blueprints;
 - Netlify scheduled functions: ``[functions."<name>"] schedule = "..."`` in ``netlify.toml``, or
   ``export const config = { schedule: "..." }`` in a JavaScript or TypeScript function. Functions
   are ``<name>.<ext>``, ``<name>/<name>.<ext>`` or ``<name>/index.<ext>`` in the functions
@@ -75,7 +76,8 @@ def render(ctx: _Context, rel: str, text: str, budget: int) -> list[Job]:
             continue
         name = _string(service.get("name")) or f"cron[{index}]"
         root = _join(base, _safe_directory(_string(service.get("rootDir")) or ""))
-        command = (_string(service.get("startCommand")) or "")[:MAX_COMMAND]
+        command = _string(service.get("startCommand")) or _string(service.get("dockerCommand"))
+        command = (command or "")[:MAX_COMMAND]
         found.append(
             Job(
                 source="render",
@@ -100,6 +102,7 @@ def render(ctx: _Context, rel: str, text: str, budget: int) -> list[Job]:
 NETLIFY_SUFFIXES = (".mts", ".mjs", ".ts", ".js", ".cts", ".cjs")
 _NETLIFY_DEFAULT = "netlify/functions"
 _NETLIFY_CONFIG = re.compile(r"\bexport\s+const\s+config\b")
+_NETLIFY_OBJECT = 20_000  # characters of the config object searched
 # A literal only: a schedule built in code is not read.
 _NETLIFY_SCHEDULE = re.compile(r"""\bschedule\s*:\s*(["'`])([^"'`\n\\$]{1,256})\1""")
 
@@ -117,7 +120,9 @@ def netlify(ctx: _Context, rel: str, text: str, budget: int) -> list[Job]:
     base = _directory(rel)
     ctx.netlify[base] = None
     data = _load(text, "toml")
-    functions = _mapping(data.get("functions"))
+    functions = data.get("functions", {})
+    if not isinstance(functions, dict):
+        raise _Invalid("`functions` is not a table")
     declared = _string(functions.get("directory"))
     directory = _join(base, _safe_directory(declared) if declared else _NETLIFY_DEFAULT)
     site = NetlifySite(directory)
@@ -146,7 +151,7 @@ def netlify(ctx: _Context, rel: str, text: str, budget: int) -> list[Job]:
     return found
 
 
-def netlify_inline(ctx: _Context, scripts: list[str]) -> list[tuple[str, Job]]:
+def netlify_inline(ctx: _Context, scripts: list[str], budget: int) -> list[tuple[str, Job]]:
     """Schedules set in the functions themselves, as (file, job). A function that
     ``netlify.toml`` already schedules is one job, not two."""
     custom = {
@@ -157,6 +162,8 @@ def netlify_inline(ctx: _Context, scripts: list[str]) -> list[tuple[str, Job]]:
     found: list[tuple[str, Job]] = []
     seen: set[tuple[str, str]] = set()
     for rel in scripts:
+        if len(found) >= budget:
+            break
         placed = _netlify_function(ctx, custom, rel)
         if placed is None or placed in seen:
             continue
@@ -168,13 +175,66 @@ def netlify_inline(ctx: _Context, scripts: list[str]) -> list[tuple[str, Job]]:
         entry = _file(ctx, rel)
         if entry is None:
             continue
-        config = _NETLIFY_CONFIG.search(entry[1])
-        match = _NETLIFY_SCHEDULE.search(entry[1], config.end()) if config else None
+        match = _netlify_schedule(entry[1])
         if match is None:
             continue
         line = entry[1].count("\n", 0, match.start()) + 1
         found.append((rel, _netlify_job(ctx, base, name, match[2], _where(rel, line), entry)))
     return found
+
+
+def _netlify_schedule(text: str) -> re.Match[str] | None:
+    """The schedule inside the object that ``export const config`` is set to, not one further
+    down the file."""
+    text = _js_without_comments(text)  # same offsets: the match gives the line
+    config = _NETLIFY_CONFIG.search(text)
+    start = text.find("{", config.end()) if config else -1
+    if config is None or start == -1 or "=" not in text[config.end() : start]:
+        return None
+    depth, index, limit = 0, start, min(len(text), start + _NETLIFY_OBJECT)
+    while index < limit:
+        char = text[index]
+        if char in "\"'`":  # a string may hold braces
+            close = text.find(char, index + 1, limit)
+            index = limit if close == -1 else close
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                break
+        index += 1
+    return _NETLIFY_SCHEDULE.search(text, start, index)
+
+
+def _js_without_comments(text: str) -> str:
+    """JavaScript with its comments blanked, in one pass; strings and line breaks are kept."""
+    out: list[str] = []
+    index, size = 0, len(text)
+    while index < size:
+        char = text[index]
+        if char in "\"'`":  # a string: copied as it is, escapes included
+            end = index + 1
+            while end < size and text[end] != char and (char == "`" or text[end] != "\n"):
+                end += 2 if text[end] == "\\" else 1
+            end = min(end + 1, size)
+        elif text.startswith("//", index):
+            end = text.find("\n", index)
+            end = size if end == -1 else end
+            out.append(" " * (end - index))
+            index = end
+            continue
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            end = size if end == -1 else end + 2
+            out.append(re.sub(r"[^\n]", " ", text[index:end]))
+            index = end
+            continue
+        else:
+            end = index + 1
+        out.append(text[index:end])
+        index = end
+    return "".join(out)
 
 
 def _netlify_function(
@@ -232,6 +292,7 @@ def _netlify_job(
 _PG_CALL = re.compile(
     r"\bcron\s*\.\s*(schedule_in_database|schedule|unschedule|alter_job)\s*\(", re.IGNORECASE
 )
+_PG_MENTION = re.compile(r"cron", re.IGNORECASE)  # cheap test before a file is replayed
 _PG_NAMED = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?::=|=>)")
 _PG_DOLLAR = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
 _PG_JOB_NAME = re.compile(r"\bjobname\s*=\s*'((?:[^']|'')*)'", re.IGNORECASE)
@@ -256,7 +317,9 @@ def is_migration(rel: str) -> bool:
     )
 
 
-def pg_cron(ctx: _Context, migrations: list[str], inputs: list[str]) -> list[tuple[str, Job]]:
+def pg_cron(
+    ctx: _Context, migrations: list[str], inputs: list[str], budget: int
+) -> list[tuple[str, Job]]:
     """Jobs left after replaying each project's migrations in file-name order, as (file, job).
     A migration with a cron call is added to ``inputs``, whatever became of its jobs."""
     found: list[tuple[str, Job]] = []
@@ -267,19 +330,25 @@ def pg_cron(ctx: _Context, migrations: list[str], inputs: list[str]) -> list[tup
         jobs: dict[str, tuple[str, Job]] = {}
         for rel in sorted(files):
             file = _file(ctx, rel)
-            if file is not None and "cron" in file[1] and _pg_replay(ctx, project, file, jobs):
+            if len(jobs) > budget:  # past the limit of jobs per run: the rest is not analysed
+                break
+            if file is None or not _PG_MENTION.search(file[1]):
+                continue
+            if _pg_replay(ctx, project, file, jobs, budget):
                 inputs.append(rel)
         found.extend(jobs.values())
     return found
 
 
-def _pg_replay(ctx: _Context, project: str, file: Text, jobs: dict[str, tuple[str, Job]]) -> bool:
+def _pg_replay(
+    ctx: _Context, project: str, file: Text, jobs: dict[str, tuple[str, Job]], budget: int
+) -> bool:
     """Apply one migration's cron calls to ``jobs``; whether it had any."""
     rel, sql = file
     calls = 0
     code = blank_non_code(sql)
     position, line, counted = 0, 1, 0
-    while (call := _PG_CALL.search(code, position)) is not None:
+    while len(jobs) <= budget and (call := _PG_CALL.search(code, position)) is not None:
         arguments, position = _pg_arguments(code, sql, call.end())
         if arguments is None:
             continue
@@ -368,15 +437,48 @@ def _pg_literal(code: str, written: str) -> str | None:
     """The value of an argument that is one string literal; None for anything else."""
     if code.strip() not in {"", "e", "E"}:  # a literal is blank in the code, but for an E prefix
         return None
-    text = written.strip()
-    if text[:1] in {"e", "E"}:
+    text = _pg_skip_comments(written)
+    escapes = text[:1] in {"e", "E"}
+    if escapes:
         text = text[1:]
-    if len(text) >= 2 and text[0] == "'" and text[-1] == "'":
-        return text[1:-1].replace("''", "'")
     tag = _PG_DOLLAR.match(text)
-    if tag and text.endswith(tag[0]) and len(text) >= 2 * len(tag[0]):
-        return text[len(tag[0]) : -len(tag[0])]
-    return None
+    if tag:
+        close = text.find(tag[0], len(tag[0]))
+        value, rest = text[len(tag[0]) : close], text[close + len(tag[0]) :]
+        return value if close != -1 and not _pg_skip_comments(rest) else None
+    if not text.startswith("'"):
+        return None
+    index = 1
+    while index < len(text):
+        if (escapes and text[index] == "\\") or text.startswith("''", index):
+            index += 2
+        elif text[index] == "'":
+            break
+        else:
+            index += 1
+    if index >= len(text) or _pg_skip_comments(text[index + 1 :]):  # open, or a second literal
+        return None
+    return text[1:index].replace("''", "'")
+
+
+def _pg_skip_comments(text: str) -> str:
+    """The text without the white space and comments it starts with."""
+    while True:
+        text = text.lstrip()
+        if text.startswith("--"):
+            text = text.partition("\n")[2]
+        elif text.startswith("/*"):
+            depth, index = 1, 2
+            while index < len(text) and depth:  # PostgreSQL block comments nest
+                if text.startswith("/*", index):
+                    depth, index = depth + 1, index + 2
+                elif text.startswith("*/", index):
+                    depth, index = depth - 1, index + 2
+                else:
+                    index += 1
+            text = text[index:]
+        else:
+            return text
 
 
 def _pg_alter(ctx: _Context, project: str, job: Job, given: dict[str, tuple[str, str]]) -> None:

@@ -10,7 +10,9 @@ import pytest
 
 from assayly.config import RunConfig
 from assayly.models import Automation, AutomationInventory, Report
+from assayly.packs.ai import _automation_hosted as hosted
 from assayly.packs.ai import _cron
+from assayly.packs.ai._automation_sources import _Context
 from assayly.packs.ai.automations import AutomationsCheck
 from conftest import FakeRunner, run_checks
 
@@ -106,6 +108,7 @@ projects:
             name: prune
             runtime: docker
             schedule: "30 3 * * *"
+            dockerCommand: python prune.py --all
 """
 
 
@@ -134,7 +137,7 @@ def test_render_cron_services_wherever_a_blueprint_lists_them(
         8,
     )
     assert jobs["digest"].runs_per_day == pytest.approx(1 / 7, abs=0.001)
-    assert (jobs["prune"].runs, jobs["prune"].runs_per_day) == (None, 1)
+    assert (jobs["prune"].runs, jobs["prune"].runs_per_day) == ("python prune.py", 1)
     assert _rules(report) == ["automation-frequent-schedule", "automation-frontier-model-frequent"]
     assert all(f.locations[0].path == "render.yaml" for f in report.findings)
 
@@ -215,7 +218,8 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     _write(
         config.target,
         "netlify/functions/hello.mjs",
-        'export const config = { path: "/hello" };\nconst schedule = "* * * * *";\n',
+        'export const config = { path: "/hello", note: "}" };\nconst schedule = "* * * * *";\n'
+        'export const other = { schedule: "* * * * *" };\n',
     )
     _write(
         config.target,
@@ -225,6 +229,19 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     _write(config.target, "src/jobs.ts", 'export const config = { schedule: "* * * * *" };\n')
     _write(
         config.target,
+        "netlify/functions/retired.mjs",
+        '// export const config = { schedule: "* * * * *" };\nexport default async () => {};\n'
+        '/*\nexport const config = { schedule: "* * * * *" };\n*/\n'
+        'const url = "https://example.test/*"; // export const config = { schedule: "@daily" }\n',
+    )
+    _write(
+        config.target,
+        "netlify/functions/quiet.mjs",
+        'export const config = {\n  // schedule: "* * * * *",\n'
+        '  note: "https://example.test", schedule: "@monthly",\n};\n',
+    )
+    _write(
+        config.target,
         "netlify/functions/plain.mjs",
         'const options = { schedule: "* * * * *" };\nexport default async () => options;\n',
     )
@@ -232,7 +249,8 @@ def test_netlify_schedules_from_the_configuration_file_and_from_functions(
     report = _run(config, clock)
 
     jobs = _automations(report)
-    assert sorted(jobs) == ["missing", "nightly-report", "sync"]
+    assert sorted(jobs) == ["missing", "nightly-report", "quiet", "sync"]
+    assert (jobs["quiet"].schedules, jobs["quiet"].config.start_line) == (["@monthly"], 3)
     nightly = jobs["nightly-report"]
     assert (nightly.source, nightly.id, nightly.schedules) == (
         "netlify",
@@ -303,7 +321,15 @@ def test_a_malformed_netlify_file_is_reported_and_its_functions_left_alone(
     report = _run(config, clock)
 
     assert list(_automations(report)) == ["odd"]
-    assert _rules(report) == ["automation-config-unreadable", "automation-schedule-unreadable"]
+    assert _rules(report) == [
+        "automation-config-unreadable",  # not TOML
+        "automation-config-unreadable",  # `functions` is not a table
+        "automation-schedule-unreadable",
+    ]
+    assert sorted(f.locations[0].path for f in report.findings)[:2] == [
+        "netlify.toml",
+        "other/netlify.toml",
+    ]
     assert SECRET not in report.model_dump_json()
     assert report.run.checks[0].outcome.value in {"passed", "failed"}
 
@@ -470,3 +496,70 @@ def test_a_cron_call_ends_with_its_statement_and_a_name_is_one_literal(
 
     assert sorted(_automations(report)) == ["daily", "line 4"]
     assert report.findings == []
+
+
+def test_cron_calls_in_capitals_and_with_comments_between_arguments(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "SELECT CRON.SCHEDULE(\n"
+        "  /* name */ 'sweep', -- it's the name\n"
+        "  -- every hour\n"
+        "  '0 * * * *' /* a /* nested */ note */,\n"
+        "  $$ select sweep() $$ -- what runs\n"
+        ");\n"
+        "SELECT CRON.SCHEDULE('gone', '* * * * *', 'select 1');\n"
+        "SELECT CRON.SCHEDULE('two', '0 0 * * *' '', 'select 1');\n",
+    )
+    _write(config.target, "supabase/migrations/2_drop.sql", "SELECT CRON.UNSCHEDULE('gone');\n")
+
+    report = _run(config, clock)
+
+    jobs = _automations(report)
+    assert sorted(jobs) == ["sweep", "two"]
+    assert (jobs["sweep"].schedules, jobs["sweep"].runs) == (["0 * * * *"], "select sweep")
+    # Two literals side by side are not one value this check reads.
+    assert _rules(report) == ["automation-schedule-unreadable"]
+    assert report.findings[0].locations[0].start_line == 8
+
+
+def test_jobs_past_the_limit_are_not_read_from_migrations_or_functions(
+    config: RunConfig, clock: Iterator[datetime], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("assayly.packs.ai._automation_sources.MAX_JOBS", 3)
+    _write(
+        config.target,
+        "supabase/migrations/1_jobs.sql",
+        "".join(f"select cron.schedule('job{i}', '0 {i} * * *', 'select 1');\n" for i in range(9)),
+    )
+    for index in range(9):
+        _write(
+            config.target,
+            f"netlify/functions/fn{index}.mjs",
+            'export const config = { schedule: "@daily" };\n',
+        )
+
+    report = _run(config, clock)
+
+    assert len(_automations(report)) == 3
+    [finding] = report.findings
+    assert (finding.rule_id, "more than 3 jobs" in finding.message) == (
+        "automation-config-unreadable",
+        True,
+    )
+
+
+def test_reading_stops_at_the_job_budget(tmp_path: Path) -> None:
+    sql = "".join(f"select cron.schedule('job{i}', '0 {i} * * *', 'select 1');\n" for i in range(9))
+    migrations = [f"supabase/migrations/{n}_jobs.sql" for n in (1, 2)]
+    functions = [f"netlify/functions/fn{i}.mjs" for i in range(9)]
+    for rel in migrations:
+        _write(tmp_path, rel, sql.replace("job", f"job{rel[20]}_"))
+    for rel in functions:
+        _write(tmp_path, rel, 'export const config = { schedule: "@daily" };\n')
+
+    # One more than the budget is enough to know that the limit was passed.
+    assert len(hosted.pg_cron(_Context(tmp_path), migrations, [], 3)) == 4
+    assert len(hosted.netlify_inline(_Context(tmp_path), functions, 3)) == 3

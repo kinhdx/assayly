@@ -189,7 +189,7 @@ Cron on 2026-12-25.
 | Cloudflare Workers | `wrangler.toml`, `wrangler.json`, `wrangler.jsonc` | `triggers.crons`, `env.<name>.triggers.crons` (one job per environment; an environment without `triggers` or `main` inherits the top-level ones) | UTC | `main`; the environment's own settings are searched too (`vars` are not inherited) |
 | Kubernetes | any `*.yaml`, `*.yml` with a `batch/*` `CronJob` | `spec.schedule`; a job with `spec.suspend: true` is listed as suspended, with no frequency, cost or findings | `spec.timeZone` | container images without their registry host; `command`/`args` are followed |
 | crontab | `crontab`, `*.cron`, `*.crontab`, files without a dot in their name in a `cron.d` directory | five fields or a macro (a leading `-` is ignored); files in `cron.d` and `etc/crontab` have a user field | `CRON_TZ=` lines (`TZ=` only sets the job's environment) | the program and its script |
-| Render | `render.yaml` | `schedule` of services with `type: cron`, in the root `services`, in `ungrouped.services` and in `projects[].environments[].services` | UTC | the program and script of `startCommand`, followed from `rootDir`; the service's own settings are searched too |
+| Render | `render.yaml` | `schedule` of services with `type: cron`, in the root `services`, in `ungrouped.services` and in `projects[].environments[].services` | UTC | the program and script of `startCommand` (or `dockerCommand`), followed from `rootDir`; the service's own settings are searched too |
 | Netlify | `netlify.toml`; JavaScript and TypeScript functions in the functions directory (`netlify/functions`, or `[functions] directory`) | `[functions."<name>"] schedule`; in a function, the string after `schedule:` in `export const config`. A function scheduled in both places is one job, read from `netlify.toml` | UTC | the function: `<name>.<ext>`, `<name>/<name>.<ext>` or `<name>/index.<ext>` |
 | Supabase Cron (`pg_cron`) | `supabase/migrations/*.sql`, replayed in file-name order | `cron.schedule(...)` and `cron.schedule_in_database(...)`; a name scheduled again replaces the job, `cron.unschedule('<name>')` removes it, `cron.alter_job` changes it when the job is looked up by `jobname`; `active := false` lists it as suspended | not read (GMT unless the database sets `cron.timezone`) | the kind of statement (`VACUUM`), the routine (`select refresh()`), or the Edge Function of a command that posts to `/functions/v1/<name>`, whose `supabase/functions/<name>/index.ts` is followed |
 
@@ -223,7 +223,7 @@ work of one run is bounded; what is left over is reported as not analysed.
 ### Automation inventory
 
 `findings.json` holds an inventory of kind `automations`: one row per job with its id
-(`<file>#<name>`; a crontab line is named `line N`), scheduler, file and line, schedules, time
+(`<file>#<name>`; a crontab line, and a Supabase Cron job without a name, is named `line N`), scheduler, file and line, schedules, time
 zone, runs per day, shortest interval, what runs, whether it uses an LLM API, the model ids found,
 the highest tier among them, the tokens per run assumed and an estimated daily cost in USD.
 
@@ -239,7 +239,8 @@ text). Route paths are shown as written, so a token placed in a path segment wou
 ### Models and cost
 
 Model ids are looked up in the job definition, the local scripts it names (also absolute paths,
-tried by their trailing components), Vercel route files and Worker entry files, plus files these
+tried by their trailing components), Vercel route files, Worker entry files, Netlify functions
+and Supabase Edge Functions, plus files these
 import by relative path, one level deep. The price table
 `src/assayly/packs/ai/data/models.yaml` lists Anthropic, OpenAI and Gemini model ids with their list
 prices (USD per million tokens, standard tier, shortest context tier), a tier (`frontier`, `mid`,
@@ -276,7 +277,7 @@ All findings are for review: they point at spend and load worth a look, not at p
 | `automation-model-unknown` | low | the job references an LLM API (SDK, endpoint, agent action, API key name) but no known model id was found |
 | `automation-overlap-incomplete` | low | more than 1,000 distinct pairs of schedules ran the same work, or the run's analysis budget was spent; the rest were not compared |
 | `automation-schedule-unreadable` | low | a schedule expression cannot be parsed |
-| `automation-config-unreadable` | low | a workflow, `vercel.json` or wrangler file cannot be parsed or has an unexpected shape, a scheduler file is not readable UTF-8 text or is over 1 MB (other YAML files are skipped silently, since any of them could hold a CronJob), or the job limit was reached |
+| `automation-config-unreadable` | low | a workflow, `vercel.json`, `render.yaml`, `netlify.toml` or wrangler file cannot be parsed or has an unexpected shape, a scheduler file is not readable UTF-8 text or is over 1 MB (other YAML files are skipped silently, since any of them could hold a CronJob), or the job limit was reached |
 
 LLM-related findings are classified `LLM10:2025` (unbounded consumption).
 
@@ -290,8 +291,9 @@ LLM-related findings are classified `LLM10:2025` (unbounded consumption).
 - Railway is not read. Its `railway.toml` and `railway.json` files (`deploy.cronSchedule`) stop
   being read by Railway on 2027-01-01, and the documentation of their replacement
   (`.railway/railway.ts`) names no schedule setting (read 2026-12-25).
-- Render: a cron job that runs a Docker image has no command in the file, so only its settings
-  are searched. Netlify: `[build] base` is not applied, schedules built in code are not read, and
+- Render: a cron job without `startCommand` or `dockerCommand` (a Docker image run as built) has
+  no command to follow, so only its settings are searched. Any file named `render.yaml` is read
+  as a blueprint: one that is not valid YAML is reported as unreadable. Netlify: `[build] base` is not applied, schedules built in code are not read, and
   functions in other languages are found only through `netlify.toml`. Supabase Cron: only string
   literals are read (a schedule written as an expression is reported as unreadable), calls inside
   `do` blocks or functions are not seen, nor jobs changed or removed by number, nor jobs created
