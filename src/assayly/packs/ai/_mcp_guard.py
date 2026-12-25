@@ -16,6 +16,13 @@ _VERSION = re.compile(r"\d{1,9}(?:\.\d{1,9}){0,9}")
 _CONSTRAINT = re.compile(r"(===|==|~=|!=|>=|<=|>|<)\s*([^\s,;]+)")
 # Constraints that nothing older than their version meets.
 _LOWER = {"==", "===", "~=", ">=", ">"}
+# Options of uvx and pipx, and uv's variables for them, that can pick another release than the
+# newest one the package spec allows.
+_SELECTS = {
+    "--resolution", "--exclude-newer", "--exclude-newer-package", "--constraints", "--constraint",
+    "-c", "--overrides", "--override", "--with", "--with-requirements", "--offline", "--pip-args",
+    "UV_RESOLUTION", "UV_EXCLUDE_NEWER", "UV_CONSTRAINT", "UV_OVERRIDE", "UV_OFFLINE",
+}  # fmt: skip
 
 Version = tuple[int, ...]
 _NEWEST: Version = (10**9,)  # later than any version read here
@@ -27,11 +34,12 @@ class Guard:
     since: str
     unless_args: tuple[str, ...]
 
-    def applies(self, spec: str | None, args: list[str]) -> bool:
+    def applies(self, spec: str | None, args: list[str], env_keys: list[str]) -> bool:
         """Whether the Python package ``spec``, started with ``args``, runs with the guard on."""
         if spec is None or any(_is_flag(arg, flag) for arg in args for flag in self.unless_args):
             return False
-        return _reaches(spec, self.since)
+        options = {arg.partition("=")[0] for arg in args} | set(env_keys)
+        return _reaches(spec, self.since, newest=not options & _SELECTS)
 
 
 def _is_flag(arg: str, flag: str) -> bool:
@@ -39,18 +47,19 @@ def _is_flag(arg: str, flag: str) -> bool:
     return len(arg) > 2 and arg.startswith("--") and flag.startswith(arg)
 
 
-def _reaches(spec: str, since: str) -> bool:
-    """Whether the newest release ``spec`` allows is ``since`` or later, as far as it can be read.
+def _reaches(spec: str, since: str, *, newest: bool = True) -> bool:
+    """Whether the release ``spec`` installs is ``since`` or later, as far as it can be read.
 
     ``pkg`` and ``pkg@latest`` take the newest release. A range is late enough when it starts at
     ``since`` or later, or when it leaves open ``since`` itself, a later release it names, or
-    everything after them. Releases it does not name are not guessed.
+    everything after them. Releases it does not name are not guessed. Unless the ``newest`` release
+    is taken, only a range that starts at ``since`` or later will do.
     """
     first = _parsed(since)
     requirement = spec.split(";", 1)[0].strip()
     rest = re.sub(r"^[A-Za-z0-9._-]+(?:\[[^\]]*\])?\s*", "", requirement)
     if not rest or rest == "@latest":
-        return True
+        return newest
     if rest.startswith("@"):
         rest = "==" + rest[1:].strip()
     if _CONSTRAINT.sub("", rest).strip(" ,"):  # something this reading does not know
@@ -61,6 +70,8 @@ def _reaches(spec: str, since: str) -> bool:
         return False
     if any(op in _LOWER and _key(bound) >= _key(first) for op, bound in known):
         return True
+    if not newest:
+        return False
     later = [bound for _, bound in known if _key(bound) > _key(first)]
     return any(all(_allows(op, b, v) for op, b in known) for v in (first, *later, _NEWEST))
 

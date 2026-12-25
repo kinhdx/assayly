@@ -72,7 +72,11 @@ class CatalogEntry:
         """The capabilities, less those the configured release refuses by default."""
         if not entry.python_package:
             return list(self.capabilities)
-        off = {g.capability for g in self.guards if g.applies(entry.package, entry.args)}
+        off = {
+            g.capability
+            for g in self.guards
+            if g.applies(entry.package, entry.args, entry.env_keys)
+        }
         return [c for c in self.capabilities if c not in off]
 
 

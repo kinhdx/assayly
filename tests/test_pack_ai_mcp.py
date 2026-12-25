@@ -146,6 +146,35 @@ def test_fetch_reaches_private_data_only_without_its_guard(
     assert flows == ([FindingStatus.CONFIRMED] if private else [])
 
 
+@pytest.mark.parametrize(
+    ("args", "env", "private"),
+    [
+        (["--resolution", "lowest", "mcp-server-fetch>=2025.1"], {}, True),
+        (["--exclude-newer=2026-09-01", "mcp-server-fetch"], {}, True),
+        (["mcp-server-fetch"], {"UV_EXCLUDE_NEWER": "2026-09-01"}, True),
+        # The package spec itself leaves no older release.
+        (["--resolution", "lowest", "mcp-server-fetch>=2026.10.10"], {}, False),
+        (["--exclude-newer=2026-12-20", "mcp-server-fetch==2026.12.18"], {}, False),
+        # Settings that pick no release.
+        (["--python", "3.12", "mcp-server-fetch"], {"UV_CACHE_DIR": "/cache"}, False),
+    ],
+)
+def test_runner_settings_that_pick_the_fetch_release(
+    config: RunConfig,
+    clock: Iterator[datetime],
+    args: list[str],
+    env: dict[str, str],
+    private: bool,
+) -> None:
+    servers = {"fetch": {"command": "uvx", "args": args, "env": env}}
+    _write(config.target, ".mcp.json", json.dumps({"mcpServers": servers}))
+
+    [connector] = _run(config, clock).inventories[0].connectors
+
+    assert connector.catalog_id == "fetch"
+    assert (Capability.READS_PRIVATE in connector.capabilities) is private
+
+
 def test_unknown_server_completing_a_partial_flow_needs_review(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:

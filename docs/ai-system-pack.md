@@ -79,9 +79,10 @@ parser errors are reported by line number only.
   a review item.
 - Codex `default_tools_approval_mode` and per-tool approval settings are not read.
 - `mcp-server-fetch` without a version counts as the newest release. A version this reading does not
-  know (a pre-release, a wildcard, a variable, a range that leaves out 2026.10.10 and names no later
-  release it allows) counts as an older one, which reaches internal URLs. Behind a proxy the server
-  cannot check host names that only the proxy resolves; that is not reported.
+  know (a pre-release, a wildcard, a variable) counts as an older one, which reaches internal URLs.
+  So does a range that may install a release before 2026.10.10 when an option or `env` variable of
+  the runner picks the release (`--resolution`, `--exclude-newer`, constraints and the like). Behind
+  a proxy the server cannot check host names that only the proxy resolves; that is not reported.
 - An unknown flag before the package name leaves the package undecided (no pin finding).
 - Variables are not resolved: a host or package given only through a variable is left unknown.
 - A value counts as literal when it has at least 6 characters, holds no `${...}`, `$NAME` or
