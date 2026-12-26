@@ -51,6 +51,8 @@ class TestIsolationCheck(Check):
         unread = list(project.unread)
         for rel in project.tests():
             ctx.note_input(rel)
+            if not project.worth_reading(rel):
+                continue
             module = project.module(rel)
             if module is None or (module.broken and not module.destroys):
                 unread.append(rel)

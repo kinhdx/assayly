@@ -71,6 +71,7 @@ def test_ways_to_destroy(config: RunConfig, clock: Iterator[datetime], statement
         'await pool.query("SELECT 1");',
         'await pool.query("DELETE FROM orders WHERE id = $1", [id]);',
         'await pool.query("DROP TABLE tmp_orders");',
+        "const name = `test_${id}`;\nawait pool.query(`DROP SCHEMA ${name} CASCADE`);",
         'await pool.query("CREATE SCHEMA scratch"); await pool.query("DROP SCHEMA scratch");',
         "await prisma.order.deleteMany({ where: { id } });",
         "await prisma.order.deleteMany(filter);",

@@ -66,6 +66,8 @@ _MAY_DESTROY = re.compile(rb"(?i)drop|truncate|delete")
 _SCRIPT_MAY_DESTROY = re.compile(
     rb"(?i)drop|truncate|delete|\.del\(|\bsync|clear|refresh|reset|destroy"
 )
+_IMPORTS = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'`]([^"'`\n]{1,300})["'`]""")
+_PASSES_ON = re.compile(rb"\bexport\s*(\*|\{[^}]*\}\s*from)")
 _MAX_HELPERS = 20
 _MAX_FORWARDS = 5  # files that only pass an export on
 # With stand-ins in the test, what a called function gets may not be a connection at all.
@@ -134,6 +136,32 @@ class Project:
             else:
                 self._modules[rel] = read_python(path, rel)
         return self._modules[rel]
+
+    def worth_reading(self, rel: str) -> bool:
+        """Whether a test can lead to a finding, from a quick look at its text.
+
+        Most tests of a large project neither destroy anything nor import a file that does, and
+        reading them all takes minutes.
+        """
+        if rel not in self._scripts.files or rel in self._setup_files:
+            return True
+        try:
+            path = self._files[rel]
+            if path.stat().st_size > MAX_BYTES or self.may_destroy(rel):
+                return True
+            text = path.read_bytes()
+        except OSError:
+            return True
+        named = {found.group(1) for found in _IMPORTS.finditer(text)}
+        files = [self._scripts.resolve(rel, name.decode("utf-8", "replace")) for name in named]
+        near = [self._scripts.named[name] for name in files if name is not None]
+        return any(self.may_destroy(name) or self._forwards(name) for name in near)
+
+    def _forwards(self, rel: str) -> bool:
+        try:
+            return bool(_PASSES_ON.search(self._files[rel].read_bytes()))
+        except OSError:
+            return True
 
     def may_destroy(self, rel: str) -> bool:
         if rel not in self._destructive:

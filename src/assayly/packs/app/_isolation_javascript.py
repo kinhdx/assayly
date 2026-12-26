@@ -812,6 +812,10 @@ class _Reader:
         if node.type != "template_substitution":
             return _string_part(node)
         inner = node.named_children[0] if node.named_children else node
+        value = self.constants.get(_text(inner)) if inner.type == "identifier" else None
+        if value is not None and value.type in {"string", "template_string"}:
+            parts = value.named_children  # `test_${id}` keeps what is written in it
+            return "".join(_string_part(p) if "fragment" in p.type else HOLE for p in parts)
         if inner.type in {"identifier", "member_expression"}:
             return f"{{{_words(_name(inner))}}}"
         return HOLE
