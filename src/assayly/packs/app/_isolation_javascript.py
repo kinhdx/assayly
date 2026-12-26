@@ -197,14 +197,18 @@ class _Reader:
     test_mode: bool = False  # compares NODE_ENV or the like with "test"
     test_text: bool = False  # names a test database or the URL of one somewhere
     options_left: int = _MAX_OPTIONS
+    objects: list[int] = field(default_factory=lambda: [0])  # number of an object -> the one around
+    within: int = 0  # the object the node being read is in
+    roots: dict[int, str] = field(default_factory=dict)  # object -> its `rootDir`
+    named_setups: list[tuple[int, str]] = field(default_factory=list)  # object, setup file
     temporary: set[str] = field(default_factory=set)  # tables that last as long as the connection
 
     def walk(self, root: Node) -> None:
         module = self.module
-        # The function a node is in, and whether it is one (or a class or object).
-        waiting: list[tuple[Node, str, bool]] = [(root, "", False)]
+        # The function a node is in, whether it is one (or a class or object), the object around it.
+        waiting: list[tuple[Node, str, bool, int]] = [(root, "", False, 0)]
         while waiting:
-            node, owner, inside = waiting.pop()
+            node, owner, inside, self.within = waiting.pop()
             named = self._function(node)
             if named is not None and len(owner) < _MAX_NAME:
                 name, body, runs = named
@@ -216,7 +220,12 @@ class _Reader:
             self._read(node)
             if node.type == "import_statement":
                 continue
-            waiting += [(child, owner, inside) for child in reversed(node.named_children)]
+            around = self.within
+            if node.type == "object":
+                self.objects.append(around)
+                around = len(self.objects) - 1
+            waiting += [(child, owner, inside, around) for child in reversed(node.named_children)]
+        module.setups = {(self._root(within), name) for within, name in self.named_setups}
         self._name_exports()
         module.destroys = [found for found in module.destroys if found[2] not in self.temporary]
         module.guarded |= self.test_mode and (module.test_target or self.test_text)
@@ -602,11 +611,20 @@ class _Reader:
                 self._variable(key, sets=True)
         elif key in _SETUP_KEYS:
             values = value.named_children if value.type == "array" else [value]
-            self.module.setups.update(filter(None, (self._path(item, 0) for item in values)))
+            names = filter(None, (self._path(item, 0) for item in values))
+            self.named_setups += [(self.within, name) for name in names]
         elif key in {"rootDir", "root"} and (root := self._path(value, 0)):
-            self.module.root = root
+            self.roots[self.within] = root
         elif key == "dropSchema" and _text(value) == "true":
             self.module.destroys.append((_line(node), "dropSchema", HOLE))
+
+    def _root(self, within: int) -> str:
+        """`rootDir` of Jest or `root` of Vitest, in an object or one around it."""
+        for _ in range(_MAX_CHAIN):
+            if within in self.roots:
+                return self.roots[within]
+            within = self.objects[within]
+        return "."
 
     def _path(self, node: Node, depth: int) -> str:
         """`"./setup.ts"`, a constant that holds it, or `path.resolve(__dirname, "setup.ts")`."""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 from bisect import bisect_left
 from collections.abc import Iterable
@@ -134,20 +135,32 @@ class Project:
         scripts = self._scripts
         found: dict[str, list[str]] = {}
         for config in scripts.configs:
-            module = self.module(config)
-            folder = PurePosixPath(config).parent
-            homes = [folder, folder / module.root.lstrip("/")] if module else []
-            names = sorted(module.setups) if module else []
-            named = [scripts.setup(home, name) for name in names for home in homes]
-            found.setdefault(str(folder), []).extend([config, *filter(None, named)])
+            folder = str(PurePosixPath(config).parent)
+            for place, names in self._configured(config, folder).items():
+                found.setdefault(place, []).extend([config, *names])
         for place, config in scripts.named_configs:  # `vitest --config config/vitest.config.ts`
-            if config in scripts.files and (module := self.module(config)) is not None:
-                homes = [PurePosixPath(place), PurePosixPath(config).parent]
-                named = [scripts.setup(home, n) for n in sorted(module.setups) for home in homes]
-                found.setdefault(place, []).extend([config, *filter(None, named)])
+            if config in scripts.files:
+                for home in (place, str(PurePosixPath(config).parent)):
+                    for names in self._configured(config, home).values():
+                        found.setdefault(place, []).extend([config, *names])
         for place, names in scripts.package_setups.items():
             named = [scripts.setup(PurePosixPath("."), name) for name in names]
             found.setdefault(place, []).extend(filter(None, named))
+        return found
+
+    def _configured(self, config: str, home: str) -> dict[str, list[str]]:
+        """Folder of tests -> the setup files a configuration names for it, read from ``home``."""
+        found: dict[str, list[str]] = {home: []}
+        module = self.module(config)
+        for root, name in sorted(module.setups) if module is not None else []:
+            start = posixpath.normpath(posixpath.join(home, root.lstrip("/")))
+            setup = self._scripts.setup(PurePosixPath(start), name)
+            if setup is None and "<rootDir>" not in name:
+                setup = self._scripts.setup(PurePosixPath(home), name)
+            if setup is not None:
+                found.setdefault(start, []).append(setup)
+        if len(found) == 2:  # one root, not one for each project: for the folder it is in as well
+            found[home] = [setup for setups in found.values() for setup in setups]
         return found
 
     @cached_property

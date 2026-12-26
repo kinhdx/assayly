@@ -804,6 +804,40 @@ def test_a_file_of_the_application_that_a_test_imports(
     assert _found(config, clock, files) == []
 
 
+@pytest.mark.parametrize(
+    ("configuration", "reported"),
+    [
+        # Each project has its own root, before or after the files it names.
+        (
+            '{ projects: [{ setupFiles: ["<rootDir>/env.ts"], rootDir: "../one" }, '
+            '{ rootDir: "../two", setupFiles: ["<rootDir>/env.ts"] }] }',
+            ["two/a.test.ts"],
+        ),
+        # The file next to the configuration is not the one that is named.
+        (
+            '{ rootDir: "../two", setupFiles: ["<rootDir>/env.ts"] }',
+            ["one/a.test.ts", "two/a.test.ts"],
+        ),
+        ('{ rootDir: "..", setupFiles: ["<rootDir>/one/env.ts"] }', []),
+    ],
+)
+def test_the_root_of_setup_files(
+    config: RunConfig, clock: Iterator[datetime], configuration: str, reported: list[str]
+) -> None:
+    sets = 'process.env.DATABASE_URL = "postgres://localhost/shop";\n'
+    files = {
+        "config/jest.config.js": f"module.exports = {configuration};\n",
+        "config/env.ts": sets,
+        "one/env.ts": sets,
+        "two/env.ts": "start();\n",
+        "src/db.ts": DB,
+        "one/a.test.ts": WIPE,
+        "two/a.test.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == reported
+
+
 def test_a_configuration_of_playwright(config: RunConfig, clock: Iterator[datetime]) -> None:
     files = {
         "src/db.ts": DB,
