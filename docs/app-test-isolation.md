@@ -92,7 +92,7 @@ template (`sql`, `$executeRaw`); and calls that empty or drop whole tables:
 **Isolated**, besides the cases above, when the test, its helpers or its setup files
 
 - use Testcontainers, PGlite, `pg-mem`, an embedded Postgres, a mocked driver, or in-memory SQLite;
-- create a database or schema, or undo every change (`ROLLBACK`, with no `COMMIT` in the file);
+- create a database or schema (with `IF NOT EXISTS`, only under a name made at run time), or undo every change (`ROLLBACK`, with no `COMMIT` in the file);
 - **speak of a test database**, in code or in a comment: a name ending in `_test`, `DB_NAME_TEST`,
   "a throwaway database", `.env.test`, `docker compose`. Projects keep tests off other databases in more
   ways than a check can tell apart, and those that do nearly always say so somewhere. This keeps
@@ -110,7 +110,13 @@ A statement inside `expect(...)` or `assert.rejects()` is taken for one that mus
 
 ### Measured
 
-PRECISION_TEXT
+The rules were written and corrected on about 1,100 small public projects (up to 20 stars). The check
+was then run once on 1,286 others, drawn from GitHub by library name; 696 of them had JavaScript or
+TypeScript tests. It reported 17 files in 11 projects. Read by hand, 10 projects were reported rightly:
+nothing in the code kept their tests off a shared database. One was not: its test made a schema of its
+own in a way the check did not know, and now does. Eleven projects are few, so the true share of right
+reports may well be lower than 10 in 11. How many unprotected projects the check misses was not measured
+on these; of 6 found by hand in an earlier survey of 30, it reports 4.
 
 ## Limits
 

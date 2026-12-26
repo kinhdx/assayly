@@ -204,6 +204,8 @@ def test_connections_that_do_not(config: RunConfig, clock: Iterator[datetime], m
         ("const OK = ['shop', 'ci'];\nif (!OK.includes(process.env.DB_NAME)) stop();", True),
         ("await admin.query(`CREATE DATABASE ${name}`);", False),
         ('await runAs(owner, `CREATE SCHEMA "${schema}"`);', False),
+        ('await runAs(owner, `CREATE SCHEMA IF NOT EXISTS "${schema}"`);', False),
+        ('await runAs(owner, "CREATE SCHEMA IF NOT EXISTS shop");', True),
         ("const db = createDb(TEST_DATABASE_URLS.owner);", False),
         ('process.env.API_URL = "http://localhost";', True),
         ("const TEST_DB = process.env.TEST_DB_NAME ?? `${name()}_test`;", False),

@@ -79,7 +79,11 @@ _LITERAL_URL = re.compile(r"(?i)^[a-z][a-z0-9+]*://[^/]|^(localhost|127\.0\.0\.1
 _DATABASE_VARIABLE = re.compile(
     r"(?i)(^|_)(db|database|pg|postgres(ql)?|mysql|mariadb|mssql|sql|dsn|neon|direct)(_|$)|^PG[A-Z]+$"
 )
-_CREATES = re.compile(r"(?i)^\s*create\s+(database|schema)\s+(?!if\s)")
+# IF NOT EXISTS may keep one that was there, unless its name is made at run time.
+_CREATES = re.compile(
+    r"(?i)^\s*create\s+(database|schema)\s+(?!if\s|authorization\s)"
+    r"|^\s*create\s+(database|schema)\s+if\s+not\s+exists\s+[^\s;{]*\{"
+)
 # A setting or connection made for tests: testDb, TEST_DATABASE_URLS, scratchPool.
 _OF_TESTS = re.compile(
     r"(?i)(^|_)(e2e|tests?|testing|tmp|temp|scratch|ephemeral|throwaway)_([a-z]+_)?"
