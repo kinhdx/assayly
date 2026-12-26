@@ -69,7 +69,7 @@ def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Fin
     imports = set().union(*(part.imports for part in unit))
     if (
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
-        or any(part.throwaway for part in unit)
+        or any(part.throwaway or part.own_database for part in unit)
         or project.test_command(rel)
         or test_settings(unit)
         or throwaway(imports)

@@ -73,6 +73,19 @@ _TARGET_KEYS = frozenset(
     {"host", "hostname", "server", "connectionstring", "url", "uri", "datasourceurl", "database"}
 )
 _LITERAL_URL = re.compile(r"(?i)^[a-z][a-z0-9+]*://[^/]|^(localhost|127\.0\.0\.1|::1)$")
+# A variable that names a database server; a bare URL is mostly that of a web service.
+_DATABASE_VARIABLE = re.compile(
+    r"(?i)(^|_)(db|database|pg|postgres(ql)?|mysql|mariadb|mssql|sql|dsn|neon|direct)(_|$)|^PG[A-Z]+$"
+)
+_CREATES = re.compile(r"(?i)^\s*create\s+(database|schema)\s+(?!if\s)")
+# A setting or connection made for tests: testDb, TEST_DATABASE_URLS, scratchPool.
+_OF_TESTS = re.compile(
+    r"(?i)(^|_)(e2e|tests?|testing|tmp|temp|scratch|ephemeral|throwaway)_([a-z]+_)?"
+    r"(dbs?|databases?|urls?|dsn|pg|postgres|schema|pool|conn(ection)?|admin)(_|$)"
+)
+_STEPS = frozenset(
+    {"await_expression", "expression_statement", "return_statement", "arrow_function"}
+)
 _ENVIRONMENTS = frozenset({"process.env", "Bun.env", "import.meta.env"})
 _MODE = re.compile(r"(?i)node_?env|(^|\.|_)(env|environment|mode|stage)$")
 _TARGET_NAME = re.compile(r"(?i)url|uri|dsn|host|server|database|(^|[._])db|conn")
@@ -131,6 +144,9 @@ class _Reader:
     filtered: set[int] = field(default_factory=set)  # calls followed by a `.where()`
     links: dict[int, int] = field(default_factory=dict)  # call -> calls after it in its chain
     defaults: set[int] = field(default_factory=set)  # assignments made only when unset
+    for_tests: set[str] = field(default_factory=set)  # names that hold a variable for tests
+    lists: dict[str, bool] = field(default_factory=dict)  # name of a list -> has a test name
+    run: set[int] = field(default_factory=set)  # calls that are awaited or stand by themselves
     following: set[str] = field(default_factory=set)  # names that hold an ordinary variable
     files: set[str] = field(default_factory=set)  # names of the project files it imports
     test_mode: bool = False  # compares NODE_ENV or the like with "test"
@@ -204,6 +220,8 @@ class _Reader:
 
     def _read(self, node: Node) -> None:
         kind = node.type
+        if kind in _STEPS and node.named_children:
+            self.run.add(_unwrap(node.named_children[-1]).id)
         if kind == "import_statement":
             self._import(node)
         elif kind == "export_statement":
@@ -227,8 +245,11 @@ class _Reader:
             self._class(node)
         elif kind == "pair":
             self._pair(node)
+        elif kind == "template_string":
+            self.module.own_database |= bool(_CREATES.match(self._sql(node)))
         elif kind == "string":
             text = _string(node)
+            self.module.own_database |= bool(_CREATES.match(text))
             self.module.sets_target |= bool(_TEST_FILE.search(text))
             self.test_text |= bool(TEST_DATABASE.match(text) or _LITERAL_URL.match(text))
         elif kind in {"call_expression", "new_expression"}:
@@ -315,7 +336,7 @@ class _Reader:
                 key = left.child_by_field_name("key") or left
                 local = left.child_by_field_name("value") or left
                 if from_environment:
-                    note_variable(self.module, _key(key), sets=False)
+                    self._variable(_key(key), sets=False)
                 elif source:
                     names[_text(local)] = f"{source}.{_key(key)}"
             return
@@ -325,6 +346,10 @@ class _Reader:
         self.skipped.add(name.id)
         if _follows_environment(value):
             self.following.add(held)
+        elif self._for_tests(value):
+            self.for_tests.add(held)
+        if value.type == "array":
+            self.lists[held] = any(map(_is_test, _texts(value.named_children)))
         if source:
             names[held] = source
         elif value.type == "new_expression":
@@ -342,6 +367,24 @@ class _Reader:
         if value.type in {"new_expression", "call_expression"} and self._opens(value) == "sqlite":
             self.module.sqlite.add(held)
 
+    def _variable(self, name: str, *, sets: bool) -> None:
+        if not _DATABASE_VARIABLE.search(name):
+            self.module.reads_environment |= not sets
+        else:
+            note_variable(self.module, name, sets=sets)
+
+    def _for_tests(self, node: Node) -> bool:
+        """Whether an expression holds a variable for tests, and no ordinary one to fall back on."""
+        if _follows_environment(node):
+            return False
+        for name in _names_in(node):
+            first, _, last = name.rpartition(".")
+            if first in _ENVIRONMENTS and names_target(last) and _is_test(last):
+                return True
+            if name.split(".")[0] in self.for_tests:
+                return True
+        return False
+
     def _assign(self, node: Node) -> None:
         left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
         if left is None or right is None:
@@ -350,7 +393,7 @@ class _Reader:
         if variable is not None:
             self.skipped.add(left.id)
             if node.id not in self.defaults and not _follows_environment(right):
-                note_variable(self.module, variable, sets=True)
+                self._variable(variable, sets=True)
         elif _name(left) in {"module.exports", "exports"}:
             value = _unwrap(right)
             if value.type == "identifier":
@@ -404,7 +447,7 @@ class _Reader:
             return
         variable = _environment_read(node)
         if variable is not None:
-            note_variable(self.module, variable, sets=False)
+            self._variable(variable, sets=False)
         elif _name(node) in _ENVIRONMENTS:
             self.module.reads_environment = True
         else:
@@ -440,7 +483,7 @@ class _Reader:
         key = _key(name)
         if key.isupper() and names_target(key):
             if not _follows_environment(value):
-                note_variable(self.module, key, sets=True)
+                self._variable(key, sets=True)
         elif key in _SETUP_KEYS:
             values = value.named_children if value.type == "array" else [value]
             self.module.setups.update(_texts(values))
@@ -458,6 +501,13 @@ class _Reader:
         arguments = _arguments(node)
         first = arguments[0] if arguments else None
         passed = [_name(argument) for argument in arguments]
+        # `new Pool({ connectionString: testUrl })`, `withDatabase(url, TEST_DB)`
+        given = {name for argument in arguments for name in _names_in(argument)}
+        module.literal_target |= any(
+            _OF_TESTS.search(_words(text)) and text.split(".")[0] not in self.following
+            for text in given
+            if text.split(".")[0] not in module.functions
+        )
         if method in {"require", "import"}:
             self._loaded(node)
         if not any(FAKE.search(text) or THROWAWAY.search(_words(text)) for text in passed):
@@ -468,7 +518,7 @@ class _Reader:
         self._test_tools(name, method, arguments)
         variable = _environment_read(node)
         if variable is not None:
-            note_variable(module, variable, sets=False)
+            self._variable(variable, sets=False)
         elif re.search(r"(^|\.)(dotenv(\.default)?\.config|configDotenv|loadEnvFile)$", name):
             module.reads_environment = True
         elif first is not None and method in {
@@ -519,7 +569,7 @@ class _Reader:
         first = _unwrap(arguments[0]) if arguments else None
         if method == "stubEnv" and first is not None and len(arguments) > 1:
             if not _follows_environment(arguments[1]):
-                note_variable(module, _string(first), sets=True)
+                self._variable(_string(first), sets=True)
         elif method in {"mock", "doMock", "unstable_mockModule"} and first is not None:
             module.mocks = True
             if first.type == "call_expression":  # vi.mock(import("./db"))
@@ -537,10 +587,12 @@ class _Reader:
         looked = called.child_by_field_name("object") if called is not None else None
         if looked is None:
             return
+        if method == "includes" and self.lists.get(_name(looked)):  # ALLOWED.includes(dbName)
+            self.module.guarded |= any(map(_TARGET_NAME.search, _names_in(first)))
         pattern, subject = (looked, first) if method == "test" else (first, looked)
         text = _text(pattern) if pattern.type == "regex" else _string(pattern)
         if re.search(r"(?i)localhost|127\b|(^|[^a-z])tests?([^a-z]|$)", text):
-            self.module.guarded |= bool(_TARGET_NAME.search(_name(subject)))
+            self.module.guarded |= any(map(_TARGET_NAME.search, _names_in(subject)))
 
     def _opens(self, node: Node) -> str:
         """What a call connects to: `server`, `sqlite`, `prisma`, or nothing."""
@@ -587,7 +639,7 @@ class _Reader:
             module.connects = module.reads_environment = True
             module.opened.append("PrismaClient")
             for variable in self.prisma.variables:
-                note_variable(module, variable, sets=False)
+                self._variable(variable, sets=False)
 
     def _connect(self, name: str, arguments: list[Node]) -> None:
         module = self.module
@@ -596,12 +648,9 @@ class _Reader:
         module.literal_target |= any(self._literal(argument, 0) for argument in arguments)
         names = {name for argument in arguments for name in _names_in(argument)}
         module.settings |= names
-        # `new Pool({ connectionString: testUrl })`, `withDatabase(url, TEST_DB)`
-        module.literal_target |= any(
-            THROWAWAY.search(_words(name).replace("_", " ")) for name in names - self.following
-        )
+        module.literal_target |= any(map(self._for_tests, arguments))
         if not arguments and _package(imported(name, module).split(".")[0]) == "pg":
-            note_variable(module, "PGHOST", sets=False)  # what the driver itself reads
+            self._variable("PGHOST", sets=False)  # what the driver itself reads
 
     def _literal(self, node: Node, depth: int) -> bool:
         """Whether options name a host or URL, or a test database, written in the file."""
@@ -638,7 +687,8 @@ class _Reader:
         given = node.child_by_field_name("arguments")
         first = arguments[0] if arguments else None
         if given is not None and given.type == "template_string":
-            if method in _SQL_TAGS or _DATABASE_NAME.match(method):
+            runs = method.startswith("$") or node.id in self.run
+            if runs and (method in _SQL_TAGS or _DATABASE_NAME.match(method)):
                 self._statements(line, self._sql(given))
             elif method == "$":
                 self._command(line, [given])
@@ -806,6 +856,10 @@ def _key(node: Node) -> str:
 def _words(name: str) -> str:
     """`testDb` as `test_Db`, so that words can be told apart."""
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+
+
+def _is_test(name: str) -> bool:
+    return bool(THROWAWAY.search(_words(name).replace("_", " ")))
 
 
 def _package(source: str) -> str:

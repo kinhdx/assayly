@@ -83,6 +83,7 @@ class Module:
     # JavaScript and TypeScript only.
     script: bool = False
     rolls_back: bool = False
+    own_database: bool = False  # creates a database or schema
     throwaway: bool = False  # uses a server or database made for the run, or a stand-in for one
     forwards: list[tuple[str, str, str]] = field(default_factory=list)  # `export { a } from "./b"`
     settings: set[str] = field(default_factory=set)  # names passed to a call that connects

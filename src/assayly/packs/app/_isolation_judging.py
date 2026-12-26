@@ -66,6 +66,7 @@ _MAY_DESTROY = re.compile(rb"(?i)drop|truncate|delete")
 _SCRIPT_MAY_DESTROY = re.compile(
     rb"(?i)drop|truncate|delete|\.del\(|\bsync|clear|refresh|reset|destroy"
 )
+_MAX_HELPERS = 20
 _MAX_FORWARDS = 5  # files that only pass an export on
 # With stand-ins in the test, what a called function gets may not be a connection at all.
 _MOCKS = frozenset({"unittest.mock", "mock", "pytest_mock"})
@@ -154,12 +155,22 @@ class Project:
         if rel in self._scripts.files:
             above = [str(folder) for folder in PurePosixPath(rel).parents]
             near = [name for folder in above for name in self._setups.get(folder, [])]
-            module = self.module(rel)
-            helpers = self.first_party(module.imports) if module is not None else []
-            near += [name for name in helpers if TEST_PATH.search(name)]
+            near += self._helpers(rel)
             return [name for name in dict.fromkeys(near) if name != rel]
         found = [str(folder / "conftest.py") for folder in PurePosixPath(rel).parents]
         return [name for name in found if name in self._files and name != rel]
+
+    def _helpers(self, rel: str) -> list[str]:
+        """The test helpers a script imports, and those they import."""
+        found, waiting = [rel], [rel]
+        while waiting and len(found) < _MAX_HELPERS:
+            module = self.module(waiting.pop(0))
+            for name in self.first_party(module.imports) if module is not None else []:
+                # `testing.ts`, `test-utils/db.ts`: outside the folders of tests, for tests.
+                if name not in found and (TEST_PATH.search(name) or THROWAWAY.search(name)):
+                    found.append(name)
+                    waiting.append(name)
+        return found[1:]
 
     def first_party(self, names: Iterable[str]) -> list[str]:
         """The project files that imported names refer to; the shortest path wins."""
@@ -203,7 +214,8 @@ class Project:
             if module is None or TEST_PATH.search(rel):
                 continue
             if function in module.functions:
-                return rel, function
+                # The steps of a migration are tested on a database made for it.
+                return None if function.endswith((".up", ".down")) else (rel, function)
             first, dot, rest = function.partition(".")
             for exported, owner, name in module.forwards:
                 target = self._scripts.named.get(owner)

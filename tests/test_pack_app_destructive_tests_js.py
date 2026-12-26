@@ -90,6 +90,7 @@ def test_ways_to_destroy(config: RunConfig, clock: Iterator[datetime], statement
         "execSync('npx prisma migrate deploy');",
         "console.log('DROP TABLE orders');",
         "/DROP TABLE/.exec('DROP TABLE orders');",
+        "const denied = [sql`DROP TABLE orders`, sql`TRUNCATE orders`];",
         "// pool.query('DROP TABLE orders')",
         "await expect(pool.query('DROP TABLE orders')).rejects.toThrow();",
         "await expect(() => pool.query('DROP TABLE orders')).rejects.toThrow(/denied/);",
@@ -190,6 +191,16 @@ def test_connections_that_do_not(config: RunConfig, clock: Iterator[datetime], m
         ('if (!process.env.DATABASE_URL.includes("localhost")) throw new Error();', False),
         ("if (!/_test$/.test(databaseName)) throw new Error();", False),
         ('if (dbName !== "test") throw new Error();', False),
+        (
+            "if (!/@(127\\.0\\.0\\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? '')) stop();",
+            False,
+        ),
+        ("const OK = ['shop_test', 'ci'];\nif (!OK.includes(process.env.DB_NAME)) stop();", False),
+        ("const OK = ['shop', 'ci'];\nif (!OK.includes(process.env.DB_NAME)) stop();", True),
+        ("await admin.query(`CREATE DATABASE ${name}`);", False),
+        ('await runAs(owner, `CREATE SCHEMA "${schema}"`);', False),
+        ("const db = createDb(TEST_DATABASE_URLS.owner);", False),
+        ('process.env.API_URL = "http://localhost";', True),
         ('if (process.env.NODE_ENV !== "test") throw new Error();', True),
         ('expect(title.includes("test"));', True),
     ],
@@ -416,12 +427,38 @@ def test_a_test_that_connects_by_itself(config: RunConfig, clock: Iterator[datet
         "tests/d.test.ts": 'import { Pool } from "pg";\n'
         "const testUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;\n"
         "const pool = new Pool({ connectionString: testUrl });\n" + wipe,
+        "tests/f.test.ts": 'import { Pool } from "pg";\nimport "../src/config";\n'
+        "const url = process.env.ARCHIVE_TEST_DATABASE_URL;\n"
+        "log(process.env.DATABASE_URL);\nconst pool = new Pool({ connectionString: url });\n"
+        + wipe,
         # On the same server, but in a database of its own.
         "tests/e.test.ts": 'import { Pool } from "pg";\nconst pool = new Pool({ connectionString: '
         "withDatabase(process.env.DATABASE_URL, TEST_DB) });\n" + wipe,
     }
 
     assert _found(config, clock, files) == [f"tests/{name}.test.ts" for name in "abcd"]
+
+
+def test_a_helper_that_makes_a_database(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "packages/kit/testing.ts": "export const make = (n) => run(`CREATE DATABASE ${n}`);\n",
+        "tests/helpers.ts": 'export { make } from "../packages/kit/testing";\n',
+        "tests/a.test.ts": 'import { make } from "./helpers";\n' + WIPE,
+        "tests/b.test.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == ["tests/b.test.ts"]
+
+
+def test_a_migration_run_backwards(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/one.ts": DB
+        + "export class One { async down() { await pool.query(`DROP TABLE a`); } }",
+        "tests/a.test.ts": 'import { One } from "../src/one";\nawait new One().down();\n',
+    }
+
+    assert _found(config, clock, files) == []
 
 
 def test_a_setup_file_that_empties_tables(config: RunConfig, clock: Iterator[datetime]) -> None:
