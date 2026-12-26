@@ -217,6 +217,45 @@ def test_a_url_fixture_in_conftest(config: RunConfig, clock: Iterator[datetime])
     assert _reported(_run(config, clock, files)) == ["tests/test_a.py"]
 
 
+SQLITE = "create_engine(url, connect_args={'check_same_thread': False})"
+
+
+@pytest.mark.parametrize(
+    ("engine", "reported"),
+    [
+        (f"engine = {SQLITE}", False),
+        (f"engine = {SQLITE}\nwith engine.connect() as conn:\n    pass", False),
+        ("engine = create_engine(f'sqlite:///{path}')", False),
+        # One that can be a server, next to it.
+        (f"engine = {SQLITE} if lite else create_engine(url)", True),
+        (f"engine = {SQLITE}\nimport psycopg\nconn = psycopg.connect(url)", True),
+        (f"engine = {SQLITE}\nfrom shop.db import connect\nconn = connect()", True),
+        # The option is chosen at run time.
+        ("engine = create_engine(url, connect_args=lite if x else {})", True),
+        ("engine = create_engine(url, connect_args={'connect_timeout': 5})", True),
+    ],
+)
+def test_engines_that_can_only_be_sqlite(
+    config: RunConfig, clock: Iterator[datetime], engine: str, reported: bool
+) -> None:
+    head = "import os\nfrom sqlalchemy import create_engine\nurl = os.environ['DATABASE_URL']\n"
+    drop = "Base.metadata.drop_all(engine)\n"
+    in_test = {"shop/db.py": APP_DB, "tests/test_a.py": f"{head}{engine}\n{drop}"}
+    assert bool(_reported(_run(config, clock, in_test))) is reported
+
+
+def test_an_application_whose_engine_can_only_be_sqlite(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "shop/db.py": "import os\nfrom sqlalchemy import create_engine\n"
+        f"url = os.environ['DATABASE_URL']\nengine = {SQLITE}\n",
+        "tests/test_a.py": "from shop.db import engine\nBase.metadata.drop_all(engine)\n",
+    }
+
+    assert _run(config, clock, files).findings == []
+
+
 def test_an_imported_module_on_sqlite(config: RunConfig, clock: Iterator[datetime]) -> None:
     module = "import os, sqlite3\ndef connect():\n    return sqlite3.connect(os.environ['DB'])\n"
     test = "from shop import db\nconn = db.connect()\n" + DROP

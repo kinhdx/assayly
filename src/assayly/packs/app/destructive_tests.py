@@ -38,6 +38,7 @@ _MAX_FUNCTIONS = 100  # followed from one call, within a file
 
 _EXECUTE = frozenset({"execute", "executemany", "executescript", "exec_driver_sql"})
 _CONNECT = re.compile(r"(?i)^(create_(async_)?engine|(async_)?connect(_\w+)?|create_pool)$")
+_CREATES = re.compile(r"(?i)(^|\.)create_")
 _STATEMENT = re.compile(
     r"""(?isx) ^\s*
     (?: (?P<verb>drop\s+(?:table|database|schema|user|role|view|materialized\s+view)
@@ -114,6 +115,8 @@ class _Module:
     variables: set[str] = field(default_factory=set)  # environment variables that name a target
     reads_environment: bool = False
     connects: bool = False
+    sqlite: bool = False  # creates an engine that can only be SQLite
+    opened: list[str] = field(default_factory=list)  # other calls that connect, by name
     literal_target: bool = False  # connects to a host or URL written in the file
     guarded: bool = False  # compares something with a local host or a test mark
     test_target: bool = False  # reads such a variable named for tests
@@ -467,6 +470,13 @@ def _parse(path: Path, rel: str) -> _Module | None:
         for name in module.functions:
             if name.endswith(">"):
                 module.nested.setdefault(name.rpartition(".<")[0], []).append(name)
+        # `engine.connect()` uses an engine; it is no other server.
+        packages = {name.split(".")[0] for name in module.imports}
+        if module.sqlite and not any(
+            "." not in name or _CREATES.search(name) or name.split(".")[0] in packages
+            for name in module.opened
+        ):
+            module.literal_target = True
         module.calls.sort(key=lambda call: call[0])
         for line, action, name in module.destroys:
             module.destroys_at.setdefault(line, []).append((action, name))
@@ -587,12 +597,29 @@ def _call(node: ast.Call, module: _Module) -> None:
     called = _imported(name, module)
     if _CONNECT.match(called.rsplit(".", 1)[-1]) and called.split(".")[0] not in _LOCAL_DRIVERS:
         module.connects = True
+        if _sqlite_engine(node):
+            module.sqlite = True
+        else:
+            module.opened.append(called)
         # A host given by name is a target whatever it says; a first argument may be anything.
         named = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]
         module.literal_target |= any(text for value in named for text in _strings(value))
         module.literal_target |= any(
             _LITERAL_TARGET.search(text) for value in node.args[:1] for text in _strings(value)
         )
+
+
+def _sqlite_engine(node: ast.Call) -> bool:
+    """`create_engine(f"sqlite:///{path}")`, or one with an option no other driver takes."""
+    return any(_sql(value).lower().startswith("sqlite") for value in node.args[:1]) or any(
+        word.arg == "connect_args"
+        and isinstance(word.value, ast.Dict)
+        and any(
+            isinstance(key, ast.Constant) and key.value == "check_same_thread"
+            for key in word.value.keys
+        )
+        for word in node.keywords
+    )
 
 
 def _rolls_back(word: ast.keyword) -> bool:
