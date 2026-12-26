@@ -332,6 +332,12 @@ defects:
     severity: medium
     expect:
       - {check: app.test-isolation, rule: destructive-test-on-shared-settings, status: needs_review}
+  - id: D45
+    title: JavaScript test fixture empties the tables of whatever database DATABASE_URL names
+    path: server/fixtures/invoices-db.js
+    severity: medium
+    expect:
+      - {check: app.test-isolation, rule: destructive-test-on-shared-settings, status: needs_review}
 
 decoys:
   - {id: N01, title: Dotenv template with empty values, path: .env.example, rules: ["client-exposed-*", "secret/*", "config-*"]}
@@ -354,6 +360,7 @@ decoys:
   - {id: N18, title: Package pipeline pinned by commit and digest, with a token from GitLab, path: packages/ui/.gitlab-ci.yml, rules: ["gitlab-*"]}
   - {id: N19, title: Test fixture on a local database of its own, path: services/worker/conftest.py, rules: ["destructive-*"]}
   - {id: N20, title: Render cron job once a day with a small model, path: render.yaml, rules: ["automation-*"]}
+  - {id: N21, title: JavaScript test fixture on a local database of its own, path: server/fixtures/search-db.js, rules: ["destructive-*"]}
 
 # Rules whose results come from live data (advisory databases, package registries). Their
 # findings about packages the manifest does not plant (a new advisory, a vulnerable transitive

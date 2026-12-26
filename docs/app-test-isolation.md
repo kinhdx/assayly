@@ -144,6 +144,8 @@ by hand in an earlier survey of 30 are all reported, but the rules were correcte
 - SQL is read where it is passed to `execute()`; a statement held in a variable or read from a file
   is not followed.
 - Any one of the signs for the whole file clears the whole file, even when it concerns another connection.
+- Nor is a call followed when the test rolls back and the function takes its connection from another
+  module: whether that is the connection rolled back is not known, so a wipe on another one is missed.
 - Calls are followed one file deep, and only by name: not through an instance held in a variable, a
   command-line runner, a fixture defined elsewhere or a name a package re-exports.
 - A value kept in a variable first (`url = os.getenv("DATABASE_URL", "..."); os.environ["DATABASE_URL"]
