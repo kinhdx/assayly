@@ -148,12 +148,13 @@ class ScriptFiles:
         for part in [options, *parts]:
             root = part.get("rootDir")
             root = _join(folder, root) if isinstance(root, str) else folder
+            place = root if len(parts) > 1 and part is not options else folder
             for key in _SETUP_KEYS:
                 values = part.get(key)
                 for value in values if isinstance(values, list) else [values]:
                     if isinstance(value, str):
                         name = _join(root, value.replace("<rootDir>", ".").lstrip("/"))
-                        self.package_setups.setdefault(folder, []).append(name)
+                        self.package_setups.setdefault(place, []).append(name)
 
     def _wrapped(self, target: Path) -> None:
         """Note the packages whose test command runs a script that makes a database first."""

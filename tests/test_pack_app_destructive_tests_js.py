@@ -157,6 +157,7 @@ def test_connections_that_follow_the_environment(
     "module",
     [
         'import { Pool } from "pg";\nexport const pool = new Pool({ host: "localhost" });\n',
+        'import { Pool } from "pg";\nexport const pool = new Pool({ ...options, max: 10 });\n',
         'import { Pool } from "pg";\nconst url = "postgres://localhost/shop";\n'
         "export const pool = new Pool({ connectionString: url });\nlog(process.env.LEVEL);\n",
         'import { Pool } from "pg";\n'
@@ -709,6 +710,7 @@ def test_ways_to_name_a_setup_file(
     [
         'import pg from "pg";\nconst { Pool } = pg;\n'
         "export const pool = new Pool({ connectionString: process.env.DATABASE_URL });\n",
+        'import { Pool } from "pg";\nexport const pool = new Pool({ max: 10 });\n',
         'export const pool = require("knex")({ connection: process.env.DATABASE_URL });\n',
         'import { TypeOrmModule } from "@nestjs/typeorm";\n'
         "export const pool = TypeOrmModule.forRoot({ url: process.env.DATABASE_URL });\n",
@@ -813,6 +815,11 @@ def test_a_file_of_the_application_that_a_test_imports(
             '{ rootDir: "../two", setupFiles: ["<rootDir>/env.ts"] }] }',
             ["two/a.test.ts"],
         ),
+        (
+            '{ "projects": [{ "rootDir": "../one", "setupFiles": ["<rootDir>/env.ts"] }, '
+            '{ "rootDir": "../two", "setupFiles": ["<rootDir>/env.ts"] }] }',
+            ["two/a.test.ts"],
+        ),
         # The file next to the configuration is not the one that is named.
         (
             '{ rootDir: "../two", setupFiles: ["<rootDir>/env.ts"] }',
@@ -825,8 +832,11 @@ def test_the_root_of_setup_files(
     config: RunConfig, clock: Iterator[datetime], configuration: str, reported: list[str]
 ) -> None:
     sets = 'process.env.DATABASE_URL = "postgres://localhost/shop";\n'
+    in_json = configuration.startswith('{ "')
     files = {
-        "config/jest.config.js": f"module.exports = {configuration};\n",
+        f"config/jest.config.{'json' if in_json else 'js'}": configuration
+        if in_json
+        else f"module.exports = {configuration};\n",
         "config/env.ts": sets,
         "one/env.ts": sets,
         "two/env.ts": "start();\n",

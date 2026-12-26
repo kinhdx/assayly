@@ -818,8 +818,16 @@ class _Reader:
         names = {name for argument in arguments for name in _names_in(argument)}
         module.settings |= names
         module.literal_target |= any(map(self._for_tests, arguments))
-        if not arguments and _package(imported(name, module).split(".")[0]) == "pg":
+        driver = _package(imported(name, module).split(".")[0])
+        if driver == "pg" and all(map(self._leaves_target, arguments)):
             self._variable("PGHOST", sets=False)  # what the driver itself reads
+
+    def _leaves_target(self, node: Node) -> bool:
+        """Whether options are written out and do not say where to connect: `{ max: 10 }`."""
+        node = self._constant(node)
+        if node.type != "object" or any(c.type == "spread_element" for c in node.named_children):
+            return False
+        return not any(key in {"host", "connectionString"} for key, _ in self._options(node))
 
     def _literal(self, node: Node, depth: int) -> bool:
         """Whether options name a host or URL, or a test database, written in the file."""
