@@ -96,7 +96,7 @@ _LOSES_DATA = frozenset(
     }
 )
 # A quick look before a module is parsed for the functions a test calls.
-_MAY_DESTROY = re.compile(rb"(?i)\bdrop\s|\btruncate\b|\bdelete\s+from\b|drop_all")
+_MAY_DESTROY = re.compile(rb"(?i)drop|truncate|delete")
 # With stand-ins in the test, what a called function gets may not be a connection at all.
 _MOCKS = frozenset({"unittest.mock", "mock", "pytest_mock"})
 _FAKE = re.compile(r"(?i)fake|mock|stub|dummy|spy")

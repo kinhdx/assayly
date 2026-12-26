@@ -417,6 +417,7 @@ def test_calls_that_are_followed(
         ("os.environ['DATABASE_URL']", "'TRUNCATE a'", True),
         ("os.environ['DATABASE_URL']", "f'TRUNCATE {table}'", True),
         ("os.environ['DATABASE_URL']", "'DROP TABLE a'", True),
+        ("os.environ['DATABASE_URL']", r"'\nDELETE\nFROM a'", True),
         ("os.environ['DATABASE_URL']", "f'DROP TABLE {partition}'", False),
         ("os.environ['DATABASE_URL']", "'DROP TABLE %s' % partition", False),
         ("os.environ['DATABASE_URL']", "'DROP VIEW a'", False),
