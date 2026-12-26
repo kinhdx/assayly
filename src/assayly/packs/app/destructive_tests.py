@@ -127,6 +127,7 @@ class _Module:
     stand_ins: set[str] = field(default_factory=set)  # classes of the file and their instances
     failing: set[int] = field(default_factory=set)  # lines expected to raise
     functions: dict[str, tuple[int, int]] = field(default_factory=dict)  # name -> its lines
+    nested: dict[str, list[str]] = field(default_factory=dict)  # function -> those defined in it
     mocks: bool = False  # uses stand-ins for objects
     cleans_up: bool = False  # rolls back, creates a schema or names a test database
     # Nodes that set a variable to what it was, or only when it was missing.
@@ -309,7 +310,7 @@ def _through_calls(
             for line in reached & owner.destroys_at.keys()
             for action, name in owner.destroys_at[line]
             # What is dropped under a name built at run time is mostly the function's own.
-            if not (action.startswith("DROP") and "{" in name)
+            if not (action.startswith("DROP") and re.search("[{%]", name))
         ]
         actions = {action for _, action in _shared(inside, created | owner.created)} & _LOSES_DATA
         if not actions:
@@ -344,7 +345,7 @@ def _project_function(project: _Project, module: _Module, name: str) -> tuple[st
 
 
 def _reached(module: _Module, function: str) -> set[int]:
-    """The lines of a function and of those of the same file it calls."""
+    """The lines of a function and of those of the same file it calls or passes on."""
     lines: set[int] = set()
     seen: set[str] = set()
     waiting = [function]
@@ -354,14 +355,26 @@ def _reached(module: _Module, function: str) -> set[int]:
             continue
         seen.add(name)
         start, end = module.functions[name]
-        lines.update(range(start, end + 1))
-        owner = name.rpartition(".")[0]
+        own = set(range(start, end + 1))
+        # The body of a function defined inside runs only when that one is called.
+        for inner in module.nested.get(name, []):
+            first_line, last_line = module.functions[inner]
+            own.difference_update(range(first_line, last_line + 1))
+        own.add(start)
+        lines |= own
+        owner = name.split(".<")[0].rpartition(".")[0]
         first_call = bisect_left(module.calls, start, key=lambda call: call[0])
-        for line, called, _ in islice(module.calls, first_call, None):
+        for line, called, arguments in islice(module.calls, first_call, None):
             if line > end:
                 break
+            if line not in own:
+                continue
             first, _, rest = called.partition(".")
             waiting.append(f"{owner}.{rest}" if owner and first in {"self", "cls"} else called)
+            scope = name
+            while scope:
+                waiting += [f"{scope}.<{used}>" for used in (called, *sorted(arguments))]
+                scope = scope.rpartition(".<")[0]
     return lines
 
 
@@ -442,6 +455,9 @@ def _parse(path: Path, rel: str) -> _Module | None:
         for node in ast.walk(tree):
             _read(node, module, package)
         module.functions = dict(_functions(tree))
+        for name in module.functions:
+            if name.endswith(">"):
+                module.nested.setdefault(name.rpartition(".<")[0], []).append(name)
         module.calls.sort(key=lambda call: call[0])
         for line, action, name in module.destroys:
             module.destroys_at.setdefault(line, []).append((action, name))
@@ -451,13 +467,20 @@ def _parse(path: Path, rel: str) -> _Module | None:
 
 
 def _functions(tree: ast.Module) -> Iterator[tuple[str, tuple[int, int]]]:
-    """The functions of a file and the methods of its classes, with their lines."""
-    for node in tree.body:
-        inner = node.body if isinstance(node, ast.ClassDef) else [node]
-        prefix = f"{node.name}." if isinstance(node, ast.ClassDef) else ""
-        for item in inner:
-            if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
-                yield prefix + item.name, (item.lineno, item.end_lineno or item.lineno)
+    """The functions of a file with their lines: `f`, `Class.method`, and `f.<g>` for g inside f."""
+    waiting: list[tuple[ast.AST, str, bool]] = [(tree, "", False)]
+    while waiting:
+        node, owner, inside = waiting.pop()
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            name = f"{owner}.<{node.name}>" if inside else f"{owner}.{node.name}".lstrip(".")
+            yield name, (node.lineno, node.end_lineno or node.lineno)
+            owner, inside = name, True
+        elif isinstance(node, ast.ClassDef) and not inside:
+            owner = f"{owner}.{node.name}".lstrip(".")
+        steps = (ast.stmt, ast.ExceptHandler, ast.match_case)
+        children = [child for child in ast.iter_child_nodes(node) if isinstance(child, steps)]
+        # The last definition of a name is the one in force.
+        waiting += [(child, owner, inside) for child in reversed(children)]
 
 
 def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
@@ -514,7 +537,7 @@ def _call(node: ast.Call, module: _Module) -> None:
     passed_names = [_name(value) for value in [*node.args, *(word.value for word in node.keywords)]]
     module.cleans_up |= (
         method == "rollback"
-        or any(word.arg == "force_rollback" for word in node.keywords)
+        or any(map(_rolls_back, node.keywords))
         # Not as the default of a variable, which gives way to a value from the shell.
         or (
             not re.search(r"environ|getenv|setenv", name)
@@ -561,6 +584,11 @@ def _call(node: ast.Call, module: _Module) -> None:
         module.literal_target |= any(
             _LITERAL_TARGET.search(text) for value in node.args[:1] for text in _strings(value)
         )
+
+
+def _rolls_back(word: ast.keyword) -> bool:
+    off = isinstance(word.value, ast.Constant) and not word.value.value
+    return word.arg == "force_rollback" and not off
 
 
 def _environment_read(node: ast.AST) -> str | None:

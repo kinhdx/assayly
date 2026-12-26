@@ -380,6 +380,11 @@ def test_a_call_to_a_function_that_empties_tables(
             "    Orders().reload(c)",
             False,
         ),
+        (
+            "from shop.reset import Orders\nwith c.transaction(force_rollback=False):\n"
+            "    Orders().reload(c)",
+            True,
+        ),
         # Expected to stop before it connects.
         ("from shop.reset import wipe\nwith pytest.raises(ValueError):\n    wipe()", False),
         ("from shop.reset import Orders\ndef test_x(mocker):\n    Orders().reload(c)", False),
@@ -406,6 +411,7 @@ def test_calls_that_are_followed(
         ("os.environ['DATABASE_URL']", "f'TRUNCATE {table}'", True),
         ("os.environ['DATABASE_URL']", "'DROP TABLE a'", True),
         ("os.environ['DATABASE_URL']", "f'DROP TABLE {partition}'", False),
+        ("os.environ['DATABASE_URL']", "'DROP TABLE %s' % partition", False),
         ("os.environ['DATABASE_URL']", "'DROP VIEW a'", False),
         ("os.environ['DATABASE_URL']", "'TRUNCATE tmp_a'", False),
         ("os.environ['TEST_DATABASE_URL']", "'TRUNCATE a'", False),
@@ -435,6 +441,28 @@ def test_a_function_with_a_test_setting_next_to_an_ordinary_connection(
     }
 
     assert _run(config, clock, files).findings == []
+
+
+@pytest.mark.parametrize(
+    ("use", "reported"),
+    [
+        ("return clear", False),
+        ("pass", False),
+        ("clear()", True),
+        ("in_transaction(clear)", True),
+    ],
+)
+def test_a_function_defined_inside_the_called_one(
+    config: RunConfig, clock: Iterator[datetime], use: str, reported: bool
+) -> None:
+    files = {
+        "shop/db.py": APP_DB,
+        "shop/reset.py": "from shop.db import connect\ndef wipe():\n    def clear():\n"
+        f"        connect().execute('TRUNCATE orders')\n    {use}\n",
+        "tests/test_a.py": "from shop.reset import wipe\nwipe()\n",
+    }
+
+    assert bool(_reported(_run(config, clock, files))) is reported
 
 
 def test_a_helper_among_the_tests_is_reported_itself(
