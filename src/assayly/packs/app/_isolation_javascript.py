@@ -95,7 +95,7 @@ _OWN_TABLE = re.compile(r"(?i)(^|_)(spec|e2e|scratch|throwaway|probe)(_|$)")
 # Written since the grammar was: `importActual<typeof import("./db")>()` and `using`. Both are
 # changed to something of the same length that it knows, so that lines and names stay.
 _TYPE_OF_IMPORT = re.compile(rb"""<\s*typeof\s+import\(\s*["'][^"'\n]*["']\s*\)[\w.]*\s*>""")
-_USING = re.compile(rb"(?m)^(\s*)(await )?using(?= \w+ =)")
+_USING = re.compile(rb"(?m)^([ \t]*)(await )?using(?= \w+ =)")
 _LOSES = re.compile(rb"(?i)drop|truncate|delete")
 _STEPS = frozenset(
     {"await_expression", "expression_statement", "return_statement", "arrow_function"}
@@ -609,7 +609,11 @@ class _Reader:
             self.filtered.add(inner.id)
         start, end = _line(inner), inner.end_point[0] + 1
         # Also `expect(await codeOf(db.query("TRUNCATE a"))).toBe("42501")`.
-        fails = any(map(_THROWS.match, properties)) or _name(inner) == "expect"
+        fails = any(map(_THROWS.match, properties)) or (
+            (tested := inner.child_by_field_name("function")) is not None
+            and tested.type == "identifier"
+            and _text(tested) == "expect"
+        )
         fails = fails and "not" not in properties
         if fails and not {start, end} <= self.module.failing:
             self.module.failing.update(range(start, end + 1))

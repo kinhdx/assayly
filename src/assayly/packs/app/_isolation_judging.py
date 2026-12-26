@@ -91,7 +91,7 @@ _TEST_DATABASE = re.compile(
     | \btestcontainers\b | \bdocker[\ -]compose\b"""
 )
 _IMPORTS = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'`]([^"'`\n]{1,300})["'`]""")
-_PASSES_ON = re.compile(rb"\bexport\s*(\*|\{[^}]*\}\s*from)")
+_PASSES_ON = re.compile(rb"\bexport\s*[*{]")
 _MAX_HELPERS = 20
 _MAX_FORWARDS = 5  # files that only pass an export on
 # With stand-ins in the test, what a called function gets may not be a connection at all.
