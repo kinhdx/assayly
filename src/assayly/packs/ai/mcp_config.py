@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.resources import files
 from typing import ClassVar
 
@@ -68,16 +68,19 @@ class CatalogEntry:
     archived: frozenset[str]
     guards: tuple[Guard, ...] = ()
 
-    def capabilities_of(self, entry: Entry) -> list[Capability]:
-        """The capabilities, less those the configured release refuses by default."""
+    def capabilities_of(self, entry: Entry) -> tuple[list[Capability], dict[Capability, str]]:
+        """The capabilities, less those the configured release refuses by default.
+
+        Also those it may refuse, with the first release that does: the configuration does not
+        settle which release runs.
+        """
         if not entry.python_package:
-            return list(self.capabilities)
-        off = {
-            g.capability
-            for g in self.guards
-            if g.applies(entry.package, entry.args, [*entry.env_keys, *entry.assigned])
-        }
-        return [c for c in self.capabilities if c not in off]
+            return list(self.capabilities), {}
+        names = [*entry.env_keys, *entry.assigned]
+        state = {g: g.holds(entry.package, entry.args, names) for g in self.guards}
+        off = {g.capability for g, holds in state.items() if holds}
+        unsettled = {g.capability: g.since for g, holds in state.items() if holds is None}
+        return [c for c in self.capabilities if c not in off], unsettled
 
 
 @dataclass(frozen=True)
@@ -130,6 +133,8 @@ class Server:
     entry: Entry
     connector: Connector
     archived: bool = False
+    # Capabilities the release that runs may have given up, and the first release that did.
+    unsettled: dict[Capability, str] = field(default_factory=dict)
 
 
 class McpConfigCheck(Check):
@@ -192,6 +197,7 @@ def _server(config: ConfigFile, raw: RawServer, catalog: Catalog) -> Server:
             match = catalog.images.get(entry.package_name.lower())  # type: ignore[union-attr]
     if match is None and entry.host:
         match = catalog.hosts.get(entry.host)
+    capabilities, unsettled = match.capabilities_of(entry) if match else ([], {})
     connector = Connector(
         client=config.source.client,
         name=raw.name,
@@ -206,7 +212,7 @@ def _server(config: ConfigFile, raw: RawServer, catalog: Catalog) -> Server:
         disabled=entry.disabled,
         limited=entry.limited,
         catalog_id=match.id if match else None,
-        capabilities=match.capabilities_of(entry) if match else [],
+        capabilities=capabilities,
     )
     return Server(
         raw=raw,
@@ -214,6 +220,7 @@ def _server(config: ConfigFile, raw: RawServer, catalog: Catalog) -> Server:
         entry=entry,
         connector=connector,
         archived=bool(match and name and name in match.archived),
+        unsettled=unsettled,
     )
 
 
@@ -443,8 +450,8 @@ def _toxic_flow(ctx: CheckContext, config: ConfigFile, servers: list[Server]) ->
     """Private data + untrusted input + an outbound channel among the servers of one file.
 
     Confirmed only when catalog servers without tool restrictions cover all three; when servers
-    with tool lists or a read-only mode, or servers not in the catalog, are needed to complete
-    the path, it is reported for review.
+    with tool lists or a read-only mode, servers whose release is not settled, or servers not in
+    the catalog are needed to complete the path, it is reported for review.
     """
 
     def providers(pool: list[Server]) -> dict[Capability, list[str]]:
@@ -456,9 +463,17 @@ def _toxic_flow(ctx: CheckContext, config: ConfigFile, servers: list[Server]) ->
     known = providers(servers)
     if not any(known.values()):
         return []
-    full = providers([s for s in servers if not s.connector.limited])
+    full = {
+        leg: [
+            s.connector.name
+            for s in servers
+            if leg in s.connector.capabilities
+            and not s.connector.limited
+            and leg not in s.unsettled
+        ]
+        for leg in _LEGS
+    }
     unknown = [s.connector.name for s in servers if s.connector.catalog_id is None]
-    limited = [s.connector.name for s in servers if s.connector.limited and s.connector.catalog_id]
     location = Location(path=config.rel, start_line=1, end_line=1)
     summary = "; ".join(f"{_LEG_TEXT[leg]}: {', '.join(known[leg])}" for leg in _LEGS if known[leg])
 
@@ -492,11 +507,31 @@ def _toxic_flow(ctx: CheckContext, config: ConfigFile, servers: list[Server]) ->
             )
         ]
     if all(known.values()):
+        needed = [
+            (s, leg)
+            for s in servers
+            for leg in _LEGS
+            if not full[leg] and leg in s.connector.capabilities
+        ]
+        reasons = []
+        limited = dict.fromkeys(s.connector.name for s, _ in needed if s.connector.limited)
+        if limited:
+            reasons.append(
+                f"Tool lists or a read-only mode on {', '.join(limited)} may remove the "
+                "capabilities needed: check which tools stay enabled."
+            )
+        for s, leg in needed:
+            if leg in s.unsettled:
+                since = s.unsettled[leg]
+                reasons.append(
+                    f"{s.connector.name} {_LEG_TEXT[leg]} only in releases before {since}, and the "
+                    "configuration does not settle which release runs (a runner may reuse an older "
+                    f"one it has cached): require {since} or later."
+                )
         return [
             flow(
-                f"{config.rel} loads servers that may form a data-exfiltration path ({summary}), "
-                f"but tool lists or a read-only mode on {', '.join(limited)} may remove the "
-                "capabilities needed. Check which tools stay enabled.",
+                f"{config.rel} loads servers that may form a data-exfiltration path ({summary}). "
+                + " ".join(reasons),
                 [],
             )
         ]
