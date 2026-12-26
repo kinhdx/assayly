@@ -89,6 +89,14 @@ Done when:
 | F4 | `ai.automations`: Render, Netlify and Supabase `pg_cron` schedules (Railway left out: its config files stop being read on 2027-01-01) | done |
 | F5 | Release 0.5.0: demo and benchmark refreshed | done |
 
+## v0.6: JavaScript and TypeScript tests
+
+| # | Item | Status |
+|---|---|---|
+| G1 | `app.test-isolation` reads JavaScript and TypeScript tests | done |
+| G2 | Precision measured on public projects not used to write the rules | done |
+| G3 | Release 0.6.0: a planted test and a decoy in the demo, benchmark refreshed | open |
+
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.
 - Map to CWE and OWASP IDs with the list version recorded.

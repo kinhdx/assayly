@@ -4,8 +4,9 @@ A test that runs ``DROP``, ``TRUNCATE`` or ``metadata.drop_all()`` through the a
 connection settings is safe only while those settings name a throwaway database. Run in a shell
 where ``DATABASE_URL`` points to a shared or production server, it empties that server.
 
-Python test files are parsed (nothing is imported or run), each together with the ``conftest.py``
-files above it. A file is reported, for review, when it destroys data, itself or through a function
+Test files in Python, JavaScript and TypeScript are parsed (nothing is imported or run), each
+together with the ``conftest.py`` files above it, or its helpers and the setup files of its test
+runner. A file is reported, for review, when it destroys data, itself or through a function
 of the project it calls, its connection follows the environment, and nothing it can be seen to do
 ties the target to a local or test database. See
 ``docs/app-test-isolation.md`` for what counts as each.
@@ -26,6 +27,7 @@ from assayly.packs.app._isolation_judging import (
     test_settings,
     through_calls,
     throwaway,
+    undone,
 )
 from assayly.packs.app._isolation_records import Module
 
@@ -39,8 +41,9 @@ class TestIsolationCheck(Check):
     report_rules, report_covers = declared_rules("assayly.packs.app", id)
     title = "Tests that can destroy shared data"
     description: ClassVar[str] = (
-        "Reports Python tests that drop or empty database objects through connection settings "
-        "taken from the environment, with no sign of a local or test-only target."
+        "Reports Python, JavaScript and TypeScript tests that drop or empty database objects "
+        "through connection settings taken from the environment, with no sign of a local or "
+        "test-only target."
     )
     reports_inputs: ClassVar[bool] = True
 
@@ -48,12 +51,15 @@ class TestIsolationCheck(Check):
         project = Project(ctx.target)
         findings: list[Finding] = []
         unread = list(project.unread)
-        for rel in project.tests():
-            ctx.note_input(rel)
-            module = project.module(rel)
-            if module is None:
-                unread.append(rel)
-            else:
+        for find in (project.tests, project.helpers):  # helpers are known once tests are read
+            for rel in find():
+                ctx.note_input(rel)
+                if not project.worth_reading(rel):
+                    continue
+                module = project.module(rel)
+                if module is None or (module.broken and not module.destroys):
+                    unread.append(rel)
+                    continue
                 finding = _judge(ctx, project, rel, module)
                 if finding is not None:
                     findings.append(finding)
@@ -64,16 +70,21 @@ class TestIsolationCheck(Check):
 
 def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Finding | None:
     """A finding when what the file destroys, or has destroyed, can be on a shared server."""
-    unit = [module, *filter(None, map(project.module, project.conftests(rel)))]
+    unit = [module, *filter(None, map(project.module, project.around(rel)))]
     imports = set().union(*(part.imports for part in unit))
     if (
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
+        or any(part.throwaway or part.own_database for part in unit)
+        or project.test_command(rel)
+        or project.test_file(rel, unit)
+        or project.speaks_of_test_database(rel)
         or test_settings(unit)
         or throwaway(imports)
     ):
         return None
     created = set().union(*(part.created for part in unit))
-    destroys = shared(module.destroys, created)
+    rolled_back = undone(unit)
+    destroys = [found for found in shared(module.destroys, created) if found[0] not in rolled_back]
     # Says nothing about a function of the application, which may connect by itself.
     sqlite = only_sqlite(project, unit)
     source = environment_source(project, unit, imports) if destroys and not sqlite else None
@@ -84,12 +95,13 @@ def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Fin
         source, does, lines = through_calls(project, unit, created, sqlite)
     if source is None:
         return None
+    setup = "setup files" if module.script else "conftest.py"
     return ctx.finding(
         rule_id="destructive-test-on-shared-settings",
         title="Test destroys data on the server the environment points to",
         message=(
             f"{rel} {does} on a connection that follows {source}. Nothing in "
-            "the test or its conftest.py limits it to a local or test database, so running it "
+            f"the test or its {setup} limits it to a local or test database, so running it "
             "where those settings name a shared server destroys data there."
         ),
         severity=Severity.MEDIUM,
@@ -108,9 +120,7 @@ def _incomplete(ctx: CheckContext, unread: list[str]) -> Finding:
     return ctx.finding(
         rule_id="test-files-unreadable",
         title="Some test files could not be read",
-        message=(
-            f"{len(unread)} Python test file(s) or folder(s) could not be read or parsed: {shown}."
-        ),
+        message=(f"{len(unread)} test file(s) or folder(s) could not be read or parsed: {shown}."),
         severity=Severity.INFO,
         tool=TOOL,
         locations=[Location(path=rel) for rel in unread[:_MAX_LOCATIONS]],

@@ -16,13 +16,13 @@ from assayly.packs.app._isolation_records import (
     LOCAL,
     LOCAL_DRIVERS,
     MAX_BYTES,
-    MAX_FUNCTIONS,
     SAFE,
     TEST_DATABASE,
     THROWAWAY,
     Module,
     bare,
     destructive,
+    finish,
     imported,
     names_target,
     note_variable,
@@ -54,18 +54,7 @@ def read_python(path: Path, rel: str) -> Module | None:
         for node in ast.walk(tree):
             _read(node, module, package)
         module.functions = dict(_functions(tree))
-        for name in module.functions:
-            if name.endswith(">"):
-                module.nested.setdefault(name.rpartition(".<")[0], []).append(name)
-        # A fixture that makes the engine hands it to tests under its own name.
-        module.sqlite.update(
-            name.rsplit(".", 1)[-1].strip("<>")
-            for name, (start, end) in module.functions.items()
-            if any(start <= line <= end for line in module.sqlite_lines[:MAX_FUNCTIONS])
-        )
-        module.calls.sort(key=lambda call: call[0])
-        for line, action, name in module.destroys:
-            module.destroys_at.setdefault(line, []).append((action, name))
+        finish(module)
     except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):
         return None
     return module
@@ -109,7 +98,7 @@ def _read(node: ast.AST, module: Module, package: list[str]) -> None:
         _replaced(module, [node.slice])
     elif isinstance(node, ast.Subscript) and _name(node.value).endswith("environ"):
         if id(node) not in module.defaults:
-            note_variable(module, node.slice, sets=isinstance(node.ctx, ast.Store))
+            note_variable(module, _constant(node.slice), sets=isinstance(node.ctx, ast.Store))
     elif isinstance(node, ast.Assign):
         # Seen before the targets, which are deeper in the tree.
         if isinstance(node.value, ast.Call) and _name(node.value.func) in module.stand_ins:
@@ -180,11 +169,11 @@ def _call(node: ast.Call, module: Module) -> None:
         firsts = frozenset(passed.split(".")[0] for passed in passed_names)
         module.calls.append((node.lineno, name, firsts))
     if name.endswith(("environ.get", "getenv")) and first is not None:
-        note_variable(module, first, sets=False)
+        note_variable(module, _constant(first), sets=False)
     elif method == "setenv" and first is not None:
         if len(node.args) > 1 and _follows_environment(node.args[1]):
             return
-        note_variable(module, first, sets=True)
+        note_variable(module, _constant(first), sets=True)
     elif method in {"load_dotenv", "dotenv_values"}:
         module.reads_environment = True
     elif method == "setattr" or name.endswith(("patch", "patch.object")):
@@ -305,6 +294,10 @@ def _sql(node: ast.AST) -> str:
         if name == "format" and isinstance(node.func, ast.Attribute):
             return _sql(node.func.value)
     return HOLE
+
+
+def _constant(node: ast.AST) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
 def _strings(node: ast.AST) -> Iterator[str]:

@@ -63,6 +63,18 @@ class Target:
     seeds: dict[str, str]  # extra start inputs by name, for formats the demo does not have
 
 
+_TEST_TS = """import { Pool } from "pg";
+const pool = new Pool({ connectionString: process.env.DATABASE_URL! });
+vi.mock("./mail", async (get) => ({ ...(await get<typeof import("./mail")>()) }));
+beforeEach(async () => { await pool.query(`TRUNCATE ${"orders" as string}, items`); });
+it("fails", async () => { await expect(pool.query("DROP TABLE a")).rejects.toThrow(); });
+"""
+_TEST_JS = """const { Sequelize } = require("sequelize");
+const db = new Sequelize(process.env.DATABASE_URL);
+beforeEach(() => db.sync({ force: true }));
+"""
+
+
 class _Registry(DependencyExistenceCheck):
     """app.deps-exist with a registry that answers from the name alone, without the network."""
 
@@ -279,8 +291,18 @@ TARGETS: dict[str, Target] = {
     ),
     "test-isolation": Target(
         check_target("app.test-isolation"),
-        {"tests/test_a.py": "**/conftest.py", "conftest.py": "**/conftest.py"},
-        {},
+        {
+            "tests/test_a.py": "**/conftest.py",
+            "conftest.py": "**/conftest.py",
+            "tests/a.test.ts": "",
+            "tests/a.test.tsx": "",
+            "tests/a.spec.js": "",
+        },
+        {
+            "tests/a.test.ts": _TEST_TS,
+            "tests/a.test.tsx": _TEST_TS,
+            "tests/a.spec.js": _TEST_JS,
+        },
     ),
     "deps-exist": Target(
         check_target("app.deps-exist", _Registry()),
@@ -346,9 +368,17 @@ _CODE = ["import ", "def a", "(", ")", ":", "    ", '"', "'", '"""', "#", "//", 
 _TEXT = ["A=", "PASSWORD=", "x", '"', "'", "#", "$", "{", "}", "*/5 * * * *", "@daily", " root ",
          "==", "-r ", "[", "]", ">=1", "20", "lts/*", "python 3.12", "nodejs ", ";", "@",
 ]  # fmt: skip
+_SCRIPT = [
+    "import ", " from ", "'pg'", "export ", "{", "}", "(", ")", "=>", "async ", "await ", "`", "${",
+    "pool", ".query", "'DROP TABLE a'", "TRUNCATE a", ".deleteMany()", ".delete(a)", ".where(b)",
+    "process.env", ".DATABASE_URL", "[", "]", "??", "?", ":", "===", "'test'", "new Pool", "//",
+    "const a = ", "function a", "class A", "as any", "<", ">", "expect", ".rejects", ".toThrow()",
+    "vi.mock", "/*", "*/", ";", ",", "=", "using ", "typeof import('a')", "'", '"',
+]  # fmt: skip
 _BY_SUFFIX = {
     ".yml": _YAML, ".yaml": _YAML, ".json": _JSON, ".jsonc": _JSON, ".toml": _TOML, ".lock": _TOML,
-    ".sql": _SQL, ".py": _CODE, ".js": _CODE, ".sh": _SHELL,
+    ".sql": _SQL, ".py": _CODE, ".js": [*_CODE, *_SCRIPT], ".sh": _SHELL,
+    ".ts": _SCRIPT, ".tsx": [*_SCRIPT, "<A>", "</A>", "<a b={"],
 }  # fmt: skip
 _BY_NAME = {"Dockerfile": _SHELL, "Makefile": _SHELL, "Jenkinsfile": _CODE, "yarn.lock": _YAML}
 

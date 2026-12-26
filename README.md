@@ -154,7 +154,7 @@ reads as known, since nothing that depends on a secret value is kept.
 | `app.config-credentials` | Docker Compose environment variables and build arguments, env files and dbt profiles: settings named as credentials with a value, or a variable's default, written in the file (review, names only) | nothing |
 | `app.supabase-rls` | Public tables in `supabase/migrations` without row level security; always-true policies (review) | nothing |
 | `app.project-hygiene` | Node.js and Python pins (version files, Dockerfile images, `engines`, `requires-python`) that allow only end-of-life versions; manifests without a lockfile and code without tests (review) | nothing |
-| `app.test-isolation` | Python tests that drop or empty database objects through connection settings from the environment, with no sign of a local or test-only target (review) | nothing |
+| `app.test-isolation` | Python, JavaScript and TypeScript tests that drop or empty database objects through connection settings from the environment, with no sign of a local or test-only target (review) | nothing |
 
 What the Semgrep rules confirm, what they leave for review, and their known limits:
 [docs/app-semgrep-rules.md](docs/app-semgrep-rules.md). The workflow rules, their sources and
