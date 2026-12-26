@@ -370,12 +370,21 @@ def _reached(module: _Module, function: str) -> set[int]:
             if line not in own:
                 continue
             first, _, rest = called.partition(".")
-            waiting.append(f"{owner}.{rest}" if owner and first in {"self", "cls"} else called)
-            scope = name
-            while scope:
-                waiting += [f"{scope}.<{used}>" for used in (called, *sorted(arguments))]
-                scope = scope.rpartition(".<")[0]
+            if owner and first in {"self", "cls"}:
+                waiting.append(f"{owner}.{rest}")
+            else:
+                waiting.append(_inner(module, name, called) or called)
+            waiting += filter(None, (_inner(module, name, passed) for passed in sorted(arguments)))
     return lines
+
+
+def _inner(module: _Module, scope: str, name: str) -> str | None:
+    """The nearest function of that name defined in a function or in one around it."""
+    while scope:
+        if (found := f"{scope}.<{name}>") in module.functions:
+            return found
+        scope = scope.rpartition(".<")[0]
+    return None
 
 
 def _local_driver(imports: set[str]) -> bool:
@@ -608,6 +617,8 @@ def _follows_environment(node: ast.AST) -> bool:
 
     One that is changed on the way (`os.environ["X"] + "_test"`) is a value of the test's own.
     """
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
+        return _follows_environment(node.values[-1])  # an earlier one only when it is empty
     if isinstance(node, ast.BoolOp):
         return any(map(_follows_environment, node.values))
     if isinstance(node, ast.IfExp):

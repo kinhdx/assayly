@@ -286,6 +286,9 @@ def test_a_file_that_cannot_be_parsed_is_said(config: RunConfig, clock: Iterator
         # Falls back to the ordinary one.
         ("os.environ['DATABASE_URL'] = os.getenv('TEST_DB_URL', os.getenv('DATABASE_URL'))", True),
         ("os.environ['DATABASE_URL'] = os.getenv('TEST_DB_URL') or 'postgres://x/t'", False),
+        # The value that was there is replaced.
+        ("os.environ['DATABASE_URL'] = os.getenv('DATABASE_URL') and 'postgres://x/t'", False),
+        ("os.environ['DATABASE_URL'] = os.getenv('CI') and os.environ['DATABASE_URL']", True),
         # Another database on the same server.
         ("os.environ['DATABASE_URL'] = os.environ['DATABASE_URL'] + '_test'", False),
         ("if 'CI' not in os.environ:\n    os.environ['DATABASE_URL'] = 'x'", False),
@@ -463,6 +466,20 @@ def test_a_function_defined_inside_the_called_one(
     }
 
     assert bool(_reported(_run(config, clock, files))) is reported
+
+
+def test_a_function_that_hides_one_of_the_same_name(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "shop/db.py": APP_DB,
+        "shop/reset.py": "from shop.db import connect\n"
+        "def clear():\n    connect().execute('TRUNCATE orders')\n"
+        "def count():\n    def clear():\n        connect().execute('SELECT 1')\n    clear()\n",
+        "tests/test_a.py": "from shop.reset import count\ncount()\n",
+    }
+
+    assert _run(config, clock, files).findings == []
 
 
 def test_a_helper_among_the_tests_is_reported_itself(
