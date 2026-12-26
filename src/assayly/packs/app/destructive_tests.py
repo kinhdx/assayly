@@ -78,6 +78,7 @@ _TARGET_ARGUMENTS = frozenset(
     {"host", "hostname", "server", "address", "url", "uri", "dsn", "conninfo"}
 )
 # What a test replaces to keep a module from connecting.
+_HANDLE = re.compile(r"(?i)(^|_)(conn|connection|engine|session|db|cursor)$")
 _CONNECTION = re.compile(r"(?i)connect|engine|session|pool|cursor|^(get_)?(db|database|client)$")
 _THROWAWAY_MODULES = frozenset(
     {"testcontainers", "pytest_postgresql", "pytest_mysql", "pytest_docker"}
@@ -304,7 +305,7 @@ def _through_calls(
     lines: dict[tuple[str, str], list[int]] = {}
     for line, written, arguments in module.calls:
         # `wipe(session)`: the function works on the SQLite connection it is given.
-        if sqlite and (arguments & engines or any(map(_CONNECTION.search, arguments))):
+        if sqlite and (arguments & engines or any(map(_HANDLE.search, arguments))):
             continue
         if arguments & module.stand_ins or line in module.failing:
             continue
@@ -317,8 +318,6 @@ def _through_calls(
         if owner is None or owner.guarded or owner.sets_target or owner.literal_target:
             continue
         if _throwaway(owner.imports) or _local_driver(owner.imports) or _test_settings([owner]):
-            continue
-        if _only_sqlite(project, [owner]):
             continue
         reached = _reached(owner, function)
         inside = [
@@ -664,9 +663,10 @@ def _call(node: ast.Call, module: _Module) -> None:
     called = _imported(name, module)
     if _CONNECT.match(called.rsplit(".", 1)[-1]) and called.split(".")[0] not in _LOCAL_DRIVERS:
         module.connects = True
+        made = node.func.value if isinstance(node.func, ast.Attribute) else None
         if _sqlite_engine(node):
             module.sqlite_lines.append(node.lineno)
-        else:
+        elif not (isinstance(made, ast.Call) and _sqlite_engine(made)):
             module.opened.append(called)
         # A host given by name is a target whatever it says; a first argument may be anything.
         named = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]

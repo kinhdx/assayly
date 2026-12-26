@@ -234,6 +234,7 @@ SQLITE = "create_engine(url, connect_args={'check_same_thread': False})"
             False,
         ),
         (f"engine: Engine = {SQLITE}\nengine.connect()", False),
+        (f"conn = {SQLITE}.connect()", False),
         (
             f"engine = {SQLITE}\nfrom shop.db import connect\n"
             "app.dependency_overrides = {connect: local}",
@@ -262,7 +263,13 @@ def test_engines_that_can_only_be_sqlite(
 
 
 @pytest.mark.parametrize(
-    ("call", "reported"), [("wipe()", True), ("wipe(engine)", False), ("wipe(session)", False)]
+    ("call", "reported"),
+    [
+        ("wipe()", True),
+        ("wipe(engine)", False),
+        ("wipe(session)", False),
+        ("wipe(session_id)", True),
+    ],
 )
 def test_a_called_function_next_to_a_sqlite_engine(
     config: RunConfig, clock: Iterator[datetime], call: str, reported: bool
@@ -275,6 +282,19 @@ def test_a_called_function_next_to_a_sqlite_engine(
         f"from shop.reset import wipe\nengine = {SQLITE}\n{call}\n",
     }
     assert bool(_reported(_run(config, clock, files))) is reported
+
+
+def test_a_server_connection_given_to_a_file_with_a_sqlite_engine(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "shop/reset.py": f"from sqlalchemy import create_engine\nlocal = {SQLITE}\n"
+        "def wipe(conn):\n    conn.execute('TRUNCATE orders')\n",
+        "tests/test_a.py": "import os, psycopg\nfrom shop.reset import wipe\n"
+        "conn = psycopg.connect(os.environ['DATABASE_URL'])\nwipe(conn)\n",
+    }
+
+    assert _reported(_run(config, clock, files))
 
 
 def test_an_application_whose_engine_can_only_be_sqlite(
