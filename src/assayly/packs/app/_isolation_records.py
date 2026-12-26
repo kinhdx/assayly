@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import re
 from dataclasses import dataclass, field
 
@@ -81,20 +80,25 @@ class Module:
     cleans_up: bool = False  # rolls back, creates a schema or names a test database
     # Nodes that set a variable to what it was, or only when it was missing.
     defaults: set[int] = field(default_factory=set)
+    # JavaScript and TypeScript only.
+    script: bool = False
+    rolls_back: bool = False
+    throwaway: bool = False  # uses a server or database made for the run, or a stand-in for one
+    forwards: list[tuple[str, str, str]] = field(default_factory=list)  # `export { a } from "./b"`
+    settings: set[str] = field(default_factory=set)  # names passed to a call that connects
+    setups: set[str] = field(default_factory=set)  # setup files a test configuration names
+    broken: bool = False  # has a syntax error next to words that may destroy data
 
 
 def names_target(name: str) -> bool:
     return bool(_TARGET_VARIABLE.search(name)) and not _NOT_DATABASE.search(name)
 
 
-def note_variable(module: Module, node: ast.AST, *, sets: bool) -> None:
-    """Note a read or a write of an environment variable."""
+def note_variable(module: Module, name: str | None, *, sets: bool) -> None:
+    """Note a read or a write of an environment variable, if its name is known."""
     if not sets:
         module.reads_environment = True
-    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-        return
-    name = node.value
-    if not names_target(name):
+    if name is None or not names_target(name):
         return
     if sets:
         module.sets_target = True
@@ -135,6 +139,22 @@ def _filtered(rest: str) -> bool:
         if depth == 0 and text.lower() == "where":
             return True
     return False
+
+
+def finish(module: Module) -> None:
+    """Fill in what follows from the rest, once a file is read."""
+    for name in module.functions:
+        if name.endswith(">"):
+            module.nested.setdefault(name.rpartition(".<")[0], []).append(name)
+    # A fixture that makes the engine hands it to tests under its own name.
+    module.sqlite.update(
+        name.rsplit(".", 1)[-1].strip("<>")
+        for name, (start, end) in module.functions.items()
+        if any(start <= line <= end for line in module.sqlite_lines[:MAX_FUNCTIONS])
+    )
+    module.calls.sort(key=lambda call: call[0])
+    for line, action, name in module.destroys:
+        module.destroys_at.setdefault(line, []).append((action, name))
 
 
 def imported(name: str, module: Module) -> str:

@@ -39,7 +39,8 @@ class TestIsolationCheck(Check):
     report_rules, report_covers = declared_rules("assayly.packs.app", id)
     title = "Tests that can destroy shared data"
     description: ClassVar[str] = (
-        "Reports Python tests that drop or empty database objects through connection settings "
+        "Reports Python, JavaScript and TypeScript tests that drop or empty database objects "
+        "through connection settings "
         "taken from the environment, with no sign of a local or test-only target."
     )
     reports_inputs: ClassVar[bool] = True
@@ -51,7 +52,7 @@ class TestIsolationCheck(Check):
         for rel in project.tests():
             ctx.note_input(rel)
             module = project.module(rel)
-            if module is None:
+            if module is None or (module.broken and not module.destroys):
                 unread.append(rel)
             else:
                 finding = _judge(ctx, project, rel, module)
@@ -64,10 +65,12 @@ class TestIsolationCheck(Check):
 
 def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Finding | None:
     """A finding when what the file destroys, or has destroyed, can be on a shared server."""
-    unit = [module, *filter(None, map(project.module, project.conftests(rel)))]
+    unit = [module, *filter(None, map(project.module, project.around(rel)))]
     imports = set().union(*(part.imports for part in unit))
     if (
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
+        or any(part.throwaway for part in unit)
+        or project.test_command(rel)
         or test_settings(unit)
         or throwaway(imports)
     ):
@@ -84,12 +87,13 @@ def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Fin
         source, does, lines = through_calls(project, unit, created, sqlite)
     if source is None:
         return None
+    setup = "setup files" if module.script else "conftest.py"
     return ctx.finding(
         rule_id="destructive-test-on-shared-settings",
         title="Test destroys data on the server the environment points to",
         message=(
             f"{rel} {does} on a connection that follows {source}. Nothing in "
-            "the test or its conftest.py limits it to a local or test database, so running it "
+            f"the test or its {setup} limits it to a local or test database, so running it "
             "where those settings name a shared server destroys data there."
         ),
         severity=Severity.MEDIUM,
@@ -108,9 +112,7 @@ def _incomplete(ctx: CheckContext, unread: list[str]) -> Finding:
     return ctx.finding(
         rule_id="test-files-unreadable",
         title="Some test files could not be read",
-        message=(
-            f"{len(unread)} Python test file(s) or folder(s) could not be read or parsed: {shown}."
-        ),
+        message=(f"{len(unread)} test file(s) or folder(s) could not be read or parsed: {shown}."),
         severity=Severity.INFO,
         tool=TOOL,
         locations=[Location(path=rel) for rel in unread[:_MAX_LOCATIONS]],

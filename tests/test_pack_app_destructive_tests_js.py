@@ -1,0 +1,460 @@
+"""app.test-isolation on JavaScript and TypeScript tests. All code here is invented."""
+
+from collections.abc import Iterator
+from datetime import datetime
+
+import pytest
+
+from assayly.config import RunConfig
+from test_pack_app_destructive_tests import _reported, _run
+
+DB = """import { Pool } from "pg";
+export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+"""
+DRIZZLE = """import { drizzle } from "drizzle-orm/node-postgres";
+export const db = drizzle(process.env.DATABASE_URL!);
+"""
+PRISMA = 'datasource db {\n  provider = "postgresql"\n  url = env("DATABASE_URL")\n}\n'
+WIPE = 'import { pool } from "../src/db";\nbeforeEach(() => pool.query("TRUNCATE orders"));\n'
+IN_TEST = 'import { pool } from "../src/db";\nimport * as schema from "../src/schema";\n'
+DELETE = "export async function wipe() { await db.delete(users); }"
+
+
+def _found(config: RunConfig, clock: Iterator[datetime], files: dict[str, str]) -> list[str]:
+    return _reported(_run(config, clock, files))
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'await pool.query("DROP TABLE orders");',
+        'await pool.query({ text: "TRUNCATE orders" });',
+        "await pool.query(`TRUNCATE TABLE ${tables.join(', ')} CASCADE`);",
+        "await pool.query('DELETE ' + 'FROM orders');",
+        "await db.execute(sql`TRUNCATE orders`);",
+        "await db.execute(sql.raw(`DROP SCHEMA ${name} CASCADE`));",
+        "await sql`DELETE FROM orders`;",
+        "await prisma.$executeRaw`TRUNCATE orders`;",
+        "await prisma.$executeRawUnsafe('TRUNCATE orders');",
+        "await prisma.order.deleteMany();",
+        "await this.prisma.order.deleteMany({});",
+        "await prisma.order.deleteMany({ where: {} });",
+        "await prisma[model].deleteMany();",
+        "await db.delete(schema.orders);",
+        "for (const table of tables) await db.delete(table);",
+        "await db.deleteFrom('orders').execute();",
+        "await knex('orders').del();",
+        "await knex('orders').truncate();",
+        "await knex.schema.dropTableIfExists('orders');",
+        "await sequelize.sync({ force: true });",
+        "await sequelize.drop();",
+        "await Order.destroy({ truncate: true, cascade: true });",
+        "await Order.destroy({ where: {} });",
+        "await dataSource.dropDatabase();",
+        "await dataSource.synchronize(true);",
+        "await orderRepository.clear();",
+        "await dataSource.getRepository(Order).clear();",
+        "execSync('npx prisma migrate reset --force');",
+        "execSync(`npx prisma db push --force-reset --skip-generate`);",
+        "spawnSync('npx', ['prisma', 'migrate', 'reset', '--force']);",
+    ],
+)
+def test_ways_to_destroy(config: RunConfig, clock: Iterator[datetime], statement: str) -> None:
+    files = {"src/db.ts": DB, "tests/a.test.ts": f"{IN_TEST}{statement}\n"}
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'await pool.query("SELECT 1");',
+        'await pool.query("DELETE FROM orders WHERE id = $1", [id]);',
+        'await pool.query("DROP TABLE tmp_orders");',
+        'await pool.query("CREATE SCHEMA scratch"); await pool.query("DROP SCHEMA scratch");',
+        "await prisma.order.deleteMany({ where: { id } });",
+        "await prisma.order.deleteMany(filter);",
+        "await Order.deleteMany({});",  # Mongoose
+        "await db.collection('orders').deleteMany({});",
+        "await db.delete(schema.orders).where(eq(schema.orders.id, id));",
+        "cache.delete(schema.orders);",
+        "db.delete(key);",
+        "await request.delete('/orders');",
+        "await db.deleteFrom('orders').where('id', '=', id).execute();",
+        "await knex('orders').where({ id }).del();",
+        "await knex('orders').whereIn('id', ids).delete();",
+        "await sequelize.sync();",
+        "await Order.destroy({ where: { id } });",
+        "map.clear();",
+        "truncate(text);",
+        "execSync('npx prisma migrate deploy');",
+        "console.log('DROP TABLE orders');",
+        "/DROP TABLE/.exec('DROP TABLE orders');",
+        "// pool.query('DROP TABLE orders')",
+        "await expect(pool.query('DROP TABLE orders')).rejects.toThrow();",
+        "await expect(() => pool.query('DROP TABLE orders')).rejects.toThrow(/denied/);",
+    ],
+)
+def test_what_leaves_shared_data_alone(
+    config: RunConfig, clock: Iterator[datetime], statement: str
+) -> None:
+    files = {"src/db.ts": DB, "tests/a.test.ts": f"{IN_TEST}{statement}\n"}
+
+    assert _run(config, clock, files).findings == []
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        DB,
+        'const { Pool } = require("pg");\nconst { DATABASE_URL } = process.env;\n'
+        "exports.pool = new Pool({ connectionString: DATABASE_URL });\n",
+        'import pg from "pg";\n'
+        'export const pool = new pg.Pool({ host: process.env["DB_HOST"] });\n',
+        'import mysql from "mysql2/promise";\n'
+        "export const pool = mysql.createPool({ uri: process.env.DATABASE_URL });\n",
+        'import postgres from "postgres";\n'
+        'export const pool = postgres(process.env.DATABASE_URL ?? "postgres://localhost/shop");\n',
+        'import { Sequelize } from "sequelize";\n'
+        "export const pool = new Sequelize(process.env.DATABASE_URL);\n",
+        'import knex from "knex";\n'
+        'export const pool = knex({ client: "pg", connection: process.env.DATABASE_URL });\n',
+        'import { Pool } from "pg";\nimport { env } from "./env";\n'
+        "export const pool = new Pool({ connectionString: env.DATABASE_URL });\n",
+        # Another file passes it on.
+        'export * from "./client";\n',
+        'export { pool } from "./client.js";\n',
+        # Test runners set NODE_ENV by themselves: it protects nothing.
+        DB + 'if (process.env.NODE_ENV !== "test") pool.on("error", report);\n',
+    ],
+)
+def test_connections_that_follow_the_environment(
+    config: RunConfig, clock: Iterator[datetime], module: str
+) -> None:
+    files = {
+        "src/db.ts": module,
+        "src/client.ts": DB,
+        "src/env.ts": "export const env = parse(process.env);\n",
+        "tests/a.test.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        'import { Pool } from "pg";\nexport const pool = new Pool({ host: "localhost" });\n',
+        'import { Pool } from "pg";\nconst url = "postgres://localhost/shop";\n'
+        "export const pool = new Pool({ connectionString: url });\nlog(process.env.LEVEL);\n",
+        'import { Pool } from "pg";\n'
+        "export const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });\n",
+        'import { Sequelize } from "sequelize";\nexport const pool = new Sequelize({ dialect: '
+        '"sqlite", storage: process.env.DATABASE });\n',
+        'import Database from "better-sqlite3";\n'
+        "export const pool = new Database(process.env.DATABASE);\n",
+        # Tests get a variable of their own.
+        'import { Pool } from "pg";\nconst url = process.env.NODE_ENV === "test"\n'
+        "  ? process.env.TEST_DATABASE_URL : process.env.DATABASE_URL;\n"
+        "export const pool = new Pool({ connectionString: url });\n",
+    ],
+)
+def test_connections_that_do_not(config: RunConfig, clock: Iterator[datetime], module: str) -> None:
+    files = {"src/db.ts": module, "tests/a.test.ts": WIPE}
+
+    assert _run(config, clock, files).findings == []
+
+
+@pytest.mark.parametrize(
+    ("line", "reported"),
+    [
+        ("", True),
+        ('process.env.DATABASE_URL = "postgres://localhost/shop_test";', False),
+        ('process.env["DATABASE_URL"] = container.getConnectionUri();', False),
+        ("process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;", False),
+        ('vi.stubEnv("DATABASE_URL", "postgres://localhost/a");', False),
+        ("Object.assign(process.env, { DATABASE_URL: url });", False),
+        # A value from the shell stays.
+        ('process.env.DATABASE_URL ??= "postgres://localhost/a";', True),
+        ('process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://localhost/a";', True),
+        ('if (!process.env.DATABASE_URL) process.env.DATABASE_URL = "postgres://x/a";', True),
+        ('if (!process.env.DATABASE_URL) { process.env.DATABASE_URL = "postgres://x/a"; }', True),
+        ('import { PostgreSqlContainer } from "@testcontainers/postgresql";', False),
+        ('import { PGlite } from "@electric-sql/pglite";', False),
+        ('import { newDb } from "pg-mem";', False),
+        ('vi.mock("../src/db");', False),
+        ('jest.mock("../src/db", () => ({ pool: fake }));', False),
+        ('jest.mock("pg");', False),
+        ('vi.mock("../src/mailer");', True),
+        ('dotenv.config({ path: ".env.test" });', False),
+        ('if (!process.env.DATABASE_URL.includes("localhost")) throw new Error();', False),
+        ("if (!/_test$/.test(databaseName)) throw new Error();", False),
+        ('if (dbName !== "test") throw new Error();', False),
+        ('if (process.env.NODE_ENV !== "test") throw new Error();', True),
+        ('expect(title.includes("test"));', True),
+    ],
+)
+def test_signs_of_isolation(
+    config: RunConfig, clock: Iterator[datetime], line: str, reported: bool
+) -> None:
+    in_test = {"src/db.ts": DB, "tests/a.test.ts": f"{line}\n{WIPE}"}
+    in_setup = {
+        "src/db.ts": DB,
+        "vitest.config.ts": 'export default { test: { setupFiles: ["./setup.ts"] } };\n',
+        "setup.ts": line + "\n",
+        "tests/a.test.ts": WIPE,
+    }
+    in_helper = {
+        "src/db.ts": DB,
+        "tests/helpers.ts": line + "\n",
+        "tests/a.test.ts": 'import "./helpers";\n' + WIPE,
+    }
+
+    assert bool(_found(config, clock, in_test)) is reported
+    if "../src" not in line:
+        assert bool(_found(config, clock, in_setup)) is reported
+        assert bool(_found(config, clock, in_helper)) is reported
+
+
+@pytest.mark.parametrize(
+    ("package", "reported"),
+    [
+        ('{"scripts": {"test": "vitest run"}}', True),
+        ('{"scripts": {"test": "DATABASE_URL=postgres://localhost/t vitest run"}}', False),
+        ('{"scripts": {"test:db": "dotenv -e .env.test -- vitest run"}}', False),
+        ('{"scripts": {"start": "DATABASE_URL=postgres://localhost/t node ."}}', True),
+        ('{"jest": {"setupFiles": ["<rootDir>/jest/env.js"]}}', False),
+        ('{"scripts": [1], "jest": 2, "name": 3}', True),
+        ("{", True),
+    ],
+)
+def test_what_package_json_says(
+    config: RunConfig, clock: Iterator[datetime], package: str, reported: bool
+) -> None:
+    files = {
+        "package.json": package,
+        "src/db.ts": DB,
+        "jest/env.js": 'process.env.DATABASE_URL = "postgres://localhost/a";\n',
+        "tests/a.test.ts": WIPE,
+    }
+
+    assert bool(_found(config, clock, files)) is reported
+
+
+@pytest.mark.parametrize(
+    ("schema", "options", "reported"),
+    [
+        (PRISMA, "", True),
+        (PRISMA.replace("DATABASE_URL", "TEST_DATABASE_URL"), "", False),
+        ('datasource db {\n  provider = "sqlite"\n  url = env("DATABASE_URL")\n}\n', "", False),
+        ('datasource db {\n  provider = "mysql"\n  url = "mysql://localhost/a"\n}\n', "", False),
+        (PRISMA, '{ datasources: { db: { url: "postgres://localhost/a" } } }', False),
+        (PRISMA, '{ datasourceUrl: "postgres://localhost/a" }', False),
+        (PRISMA, "{ log: ['query'] }", True),
+    ],
+)
+def test_prisma(
+    config: RunConfig, clock: Iterator[datetime], schema: str, options: str, reported: bool
+) -> None:
+    client = (
+        'import { PrismaClient } from "@prisma/client";\n'
+        f"export const prisma = new PrismaClient({options});\n"
+    )
+    files = {
+        "prisma/schema.prisma": schema,
+        "src/db.ts": client,
+        "tests/a.test.ts": 'import { prisma } from "../src/db";\nawait prisma.user.deleteMany();\n',
+        "tests/b.test.ts": client + "await prisma.user.deleteMany();\n",
+    }
+
+    found = _found(config, clock, files)
+    assert found == (["tests/a.test.ts", "tests/b.test.ts"] if reported else [])
+
+
+def test_a_prisma_service_of_nest(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "prisma/schema.prisma": PRISMA,
+        "src/prisma.service.ts": 'import { PrismaClient } from "@prisma/client";\n'
+        "@Injectable()\nexport class PrismaService extends PrismaClient {}\n",
+        "test/app.e2e-spec.ts": 'import { PrismaService } from "src/prisma.service";\n'
+        "const prisma = app.get(PrismaService);\nawait prisma.user.deleteMany();\n",
+    }
+
+    assert _found(config, clock, files) == ["test/app.e2e-spec.ts"]
+
+
+@pytest.mark.parametrize(
+    ("source", "call", "reported"),
+    [
+        (DELETE, "wipe()", True),
+        ("export const wipe = async () => { await db.delete(users); };", "wipe()", True),
+        ("const wipe = async () => { await db.delete(users); };\nexport { wipe };", "wipe()", True),
+        (
+            "async function all() { await db.delete(users); }\nexport { all as wipe };",
+            "wipe()",
+            True,
+        ),
+        (
+            "module.exports = { wipe };\nfunction wipe() { return db.delete(users); }",
+            "wipe()",
+            True,
+        ),
+        ("exports.wipe = async () => { await db.delete(users); };", "wipe()", True),
+        (
+            "export function wipe() { return db.transaction((tx) => clear(tx)); }\n"
+            "async function clear(tx) { await tx.delete(users); }",
+            "wipe()",
+            True,
+        ),
+        (
+            "export class wipe { async run() { await this.all(); }\n"
+            "  private async all() { await db.delete(users); } }",
+            "new wipe().run()",
+            True,
+        ),
+        (
+            "export class wipe {\n  async run() { await db.delete(users); }\n  other() {}\n}",
+            "new wipe().other()",
+            False,
+        ),
+        ("export const wipe = { async all() { await db.delete(users); } };", "wipe.all()", True),
+        # Not called, or it empties nothing that lasts.
+        (DELETE, "it.skip", False),
+        ("export async function wipe() { await db.select(); }", "wipe()", False),
+        (
+            "export function wipe() {\n  function never() {\n    return db.delete(users);\n  }\n}",
+            "wipe()",
+            False,
+        ),
+        # Expected to fail, a stand-in, a rollback.
+        (DELETE, "await expect(wipe()).rejects.toThrow()", False),
+        (DELETE, "wipe(fakeDb)", False),
+        (DELETE, "wipe(vi.fn())", False),
+        (DELETE, "wipe(tx); tx.rollback()", False),
+    ],
+)
+def test_calls_into_the_application(
+    config: RunConfig, clock: Iterator[datetime], source: str, call: str, reported: bool
+) -> None:
+    files = {
+        "src/db.ts": DRIZZLE,
+        "src/reset.ts": 'import { db } from "./db";\nimport { users } from "./schema";\n' + source,
+        "src/index.ts": 'export { wipe } from "./reset";\n',
+        "tests/a.test.ts": f'import {{ wipe }} from "../src/reset";\n{call};\n',
+        "tests/b.test.ts": f'import {{ wipe }} from "../src";\n{call};\n',
+    }
+
+    found = _found(config, clock, files)
+    assert found == (["tests/a.test.ts", "tests/b.test.ts"] if reported else [])
+
+
+def test_a_rollback_does_not_reach_another_connection(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "src/seed.ts": f"{DB}export async function seed() {{ await pool.query('TRUNCATE a'); }}\n",
+        "tests/a.test.ts": 'import { seed } from "../src/seed";\nawait seed();\n'
+        'await other.query("ROLLBACK");\n',
+    }
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+
+
+def test_the_default_export(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DRIZZLE,
+        "src/seed.ts": 'import { db } from "./db";\nimport { users } from "./schema";\n'
+        "export default async () => { await db.delete(users); };\n",
+        "tests/a.test.ts": 'import seed from "../src/seed";\n\nawait seed();\n',
+    }
+
+    [finding] = _run(config, clock, files).findings
+    assert "calls the default export of src/seed.ts, which runs delete of all" in finding.message
+    assert "its setup files" in finding.message
+    assert [place.start_line for place in finding.locations] == [3]
+
+
+@pytest.mark.parametrize(
+    ("specifier", "extra"),
+    [
+        ("../src/db", {}),
+        ("../src/db.js", {}),
+        ("@/db", {}),
+        (
+            "#server/db",
+            {
+                "tsconfig.json": '{ // aliases\n "compilerOptions": { "paths": '
+                '{ "#server/*": ["./src/*"], }, }, }'
+            },
+        ),
+        ("@shop/db", {"package.json": '{"name": "@shop/db", "main": "./dist/db.js"}'}),
+    ],
+)
+def test_imports(
+    config: RunConfig, clock: Iterator[datetime], specifier: str, extra: dict[str, str]
+) -> None:
+    files = {"src/db.ts": DB, "tests/a.test.ts": WIPE.replace("../src/db", specifier), **extra}
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+
+
+@pytest.mark.parametrize("ending", ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"])
+def test_every_kind_of_file(config: RunConfig, clock: Iterator[datetime], ending: str) -> None:
+    files = {f"src/db.{ending}": DB, f"src/a.test.{ending}": WIPE.replace("../src", ".")}
+
+    assert _found(config, clock, files) == [f"src/a.test.{ending}"]
+
+
+def test_a_test_that_connects_by_itself(config: RunConfig, clock: Iterator[datetime]) -> None:
+    wipe = 'await pool.query("TRUNCATE orders");\n'
+    files = {
+        "src/config.ts": "export const config = { url: process.env.DATABASE_URL };\n",
+        "tests/a.test.ts": 'import { config } from "../src/config";\nimport { Pool } from "pg";\n'
+        "const pool = new Pool({ connectionString: config.url });\n" + wipe,
+        "tests/b.test.ts": DB.replace("export ", "") + wipe,
+        "tests/c.test.ts": 'import { Pool } from "pg";\nconst pool = new Pool();\n' + wipe,
+        "tests/d.test.ts": 'import { Pool } from "pg";\n'
+        "const testUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;\n"
+        "const pool = new Pool({ connectionString: testUrl });\n" + wipe,
+        # On the same server, but in a database of its own.
+        "tests/e.test.ts": 'import { Pool } from "pg";\nconst pool = new Pool({ connectionString: '
+        "withDatabase(process.env.DATABASE_URL, TEST_DB) });\n" + wipe,
+    }
+
+    assert _found(config, clock, files) == [f"tests/{name}.test.ts" for name in "abcd"]
+
+
+def test_a_setup_file_that_empties_tables(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "vitest.config.ts": 'export default { test: { globalSetup: "./vitest/global.ts" } };\n',
+        "vitest/global.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == ["vitest/global.ts"]
+
+
+def test_files_with_errors(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "tests/a.test.ts": WIPE + "\nconst = ;\n",
+        "tests/b.test.ts": 'pool.query("TRUNCATE orders" ((( {{{\n',
+        "tests/c.test.ts": "const = ;\n",
+        "tests/large.test.ts": "//" + "x" * 1_000_001,
+    }
+
+    report = _run(config, clock, files)
+    assert _reported(report) == ["tests/a.test.ts"]
+    [unread] = [f for f in report.findings if f.rule_id == "test-files-unreadable"]
+    assert [place.path for place in unread.locations] == ["tests/b.test.ts", "tests/large.test.ts"]
+
+
+def test_generated_code_is_passed_over(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "dist/tests/a.test.js": WIPE,
+        "tests/a.d.ts": WIPE,
+        "tests/a.min.js": WIPE,
+    }
+
+    assert _run(config, clock, files).findings == []
