@@ -40,6 +40,12 @@ For the whole file:
 
 Connections made with `sqlite3`, `aiosqlite` or `duckdb` are to files or memory and do not count.
 
+The statements of the test itself are isolated too when every engine it creates can only be SQLite:
+its URL starts with `sqlite`, or it is given `connect_args={"check_same_thread": ...}`, an option
+only SQLite has. When the test also uses a connection of the application, such as an imported
+`engine`, that connection is judged as usual. So is a function of the application it calls, unless
+the test passes it a connection.
+
 For one statement: every object in it is named as a test or temporary one, or lives in a database
 the same file creates (without `IF NOT EXISTS`, which keeps one that was already there).
 

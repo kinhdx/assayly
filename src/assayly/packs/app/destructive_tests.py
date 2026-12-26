@@ -34,6 +34,7 @@ from assayly.packs.app._tools import TEST_PATH, iter_files
 TOOL = ToolInfo(name="assayly", version=__version__)
 MAX_BYTES = 1_000_000
 _MAX_LOCATIONS = 20
+_MAX_PARTS = 10  # of a dotted name
 _MAX_FUNCTIONS = 100  # followed from one call, within a file
 
 _EXECUTE = frozenset({"execute", "executemany", "executescript", "exec_driver_sql"})
@@ -77,6 +78,7 @@ _TARGET_ARGUMENTS = frozenset(
     {"host", "hostname", "server", "address", "url", "uri", "dsn", "conninfo"}
 )
 # What a test replaces to keep a module from connecting.
+_HANDLE = re.compile(r"(?i)(^|_)(conn|connection|engine|session|db|cursor)$")
 _CONNECTION = re.compile(r"(?i)connect|engine|session|pool|cursor|^(get_)?(db|database|client)$")
 _THROWAWAY_MODULES = frozenset(
     {"testcontainers", "pytest_postgresql", "pytest_mysql", "pytest_docker"}
@@ -114,6 +116,13 @@ class _Module:
     variables: set[str] = field(default_factory=set)  # environment variables that name a target
     reads_environment: bool = False
     connects: bool = False
+    # Engines that can only be SQLite: the lines that create one, and the names that hold one.
+    sqlite_lines: list[int] = field(default_factory=list)
+    sqlite: set[str] = field(default_factory=set)
+    opened: list[str] = field(default_factory=list)  # other calls that connect, by name
+    used: set[str] = field(default_factory=set)  # names read, as written
+    # Nodes that are part of a longer name, or name a connection only to replace it.
+    not_used: set[int] = field(default_factory=set)
     literal_target: bool = False  # connects to a host or URL written in the file
     guarded: bool = False  # compares something with a local host or a test mark
     test_target: bool = False  # reads such a variable named for tests
@@ -244,12 +253,14 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
         return None
     created = set().union(*(part.created for part in unit))
     destroys = _shared(module.destroys, created)
-    source = _environment_source(project, unit, imports) if destroys else None
+    # Says nothing about a function of the application, which may connect by itself.
+    sqlite = _only_sqlite(project, unit)
+    source = _environment_source(project, unit, imports) if destroys and not sqlite else None
     if source is not None:
         does = f"runs {', '.join(sorted({action for _, action in destroys}))}"
         lines = sorted({line for line, _ in destroys})
     else:
-        source, does, lines = _through_calls(project, unit, created)
+        source, does, lines = _through_calls(project, unit, created, sqlite)
     if source is None:
         return None
     return ctx.finding(
@@ -281,7 +292,7 @@ def _shared(destroys: list[tuple[int, str, str]], created: set[str]) -> list[tup
 
 
 def _through_calls(
-    project: _Project, unit: list[_Module], created: set[str]
+    project: _Project, unit: list[_Module], created: set[str], sqlite: bool
 ) -> tuple[str | None, str, list[int]]:
     """For the first called function that destroys data: its connection, what it does, the calls."""
     module = unit[0]
@@ -290,8 +301,12 @@ def _through_calls(
     ):
         return None, "", []
     replaced = {_imported(name, part) for part in unit for name in part.patched}
+    engines = set().union(*(part.sqlite for part in unit))
     lines: dict[tuple[str, str], list[int]] = {}
     for line, written, arguments in module.calls:
+        # `wipe(session)`: the function works on the SQLite connection it is given.
+        if sqlite and (arguments & engines or any(map(_HANDLE.search, arguments))):
+            continue
         if arguments & module.stand_ins or line in module.failing:
             continue
         name = _imported(written, module)
@@ -400,6 +415,32 @@ def _own(action: str, name: str, created: set[str]) -> bool:
     return "." in name and name.split(".")[0] in created
 
 
+def _only_sqlite(project: _Project, unit: list[_Module]) -> bool:
+    """Whether the files make SQLite engines and use no connection that can be another one."""
+    if not any(part.sqlite_lines for part in unit):
+        return False
+    engines = set().union(*(part.sqlite for part in unit))
+    for part in unit:
+        for name in part.opened:
+            # `engine.connect()` uses an engine of these files.
+            receiver, _, method = name.rpartition(".")
+            if method != "connect" or receiver.rsplit(".", 1)[-1] not in engines:
+                return False
+        if any(_application_connection(project, part, name) for name in part.used):
+            return False
+    return True
+
+
+def _application_connection(project: _Project, module: _Module, name: str) -> bool:
+    """Whether a name is a connection the file imports from the application: `shop.db.engine`."""
+    parts = _imported(name, module).split(".")[:_MAX_PARTS]
+    for cut in range(len(parts) - 1, 0, -1):
+        owner = ".".join(parts[:cut])
+        if owner in module.imports and (files := project.first_party([owner])):
+            return any(map(_CONNECTION.search, parts[cut:])) and not TEST_PATH.search(files[0])
+    return False
+
+
 def _throwaway(imports: set[str]) -> bool:
     return bool({name.split(".")[0] for name in imports} & _THROWAWAY_MODULES)
 
@@ -428,6 +469,8 @@ def _environment_source(project: _Project, unit: list[_Module], imports: set[str
         if rel in replaced or module is None or not module.connects or TEST_PATH.search(rel):
             continue
         if module.guarded or module.literal_target or _throwaway(module.imports):
+            continue
+        if _only_sqlite(project, [module]):
             continue
         used = [module, *filter(None, map(project.module, project.first_party(module.imports)))]
         if any(part.reads_environment for part in used) and not _test_settings(used):
@@ -467,6 +510,12 @@ def _parse(path: Path, rel: str) -> _Module | None:
         for name in module.functions:
             if name.endswith(">"):
                 module.nested.setdefault(name.rpartition(".<")[0], []).append(name)
+        # A fixture that makes the engine hands it to tests under its own name.
+        module.sqlite.update(
+            name.rsplit(".", 1)[-1].strip("<>")
+            for name, (start, end) in module.functions.items()
+            if any(start <= line <= end for line in module.sqlite_lines[:_MAX_FUNCTIONS])
+        )
         module.calls.sort(key=lambda call: call[0])
         for line, action, name in module.destroys:
             module.destroys_at.setdefault(line, []).append((action, name))
@@ -504,6 +553,13 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         module.names.update({a.asname or a.name: f"{name}.{a.name}" for a in node.names})
         # `from app import db`: db may be a module.
         module.imports.update(f"{name}.{a.name}".lstrip(".") for a in node.names if a.name != "*")
+    elif isinstance(node, ast.Name | ast.Attribute):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name | ast.Attribute):
+            module.not_used.add(id(node.value))
+        if id(node) not in module.not_used and isinstance(node.ctx, ast.Load):
+            module.used.add(_name(node))
+    elif isinstance(node, ast.Subscript) and _name(node.value).endswith("dependency_overrides"):
+        _replaced(module, [node.slice])
     elif isinstance(node, ast.Subscript) and _name(node.value).endswith("environ"):
         if id(node) not in module.defaults:
             _variable(module, node.slice, sets=isinstance(node.ctx, ast.Store))
@@ -511,8 +567,13 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         # Seen before the targets, which are deeper in the tree.
         if isinstance(node.value, ast.Call) and _name(node.value.func) in module.stand_ins:
             module.stand_ins.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        if any(_name(target).endswith("dependency_overrides") for target in node.targets):
+            _replaced(module, [node.value])
+        _hold_sqlite(module, node.targets, node.value)
         if _follows_environment(node.value):
             module.defaults.update(id(target) for target in node.targets)
+    elif isinstance(node, ast.AnnAssign):
+        _hold_sqlite(module, [node.target], node.value)
     elif isinstance(node, ast.If):
         missing = _missing_variable(node.test)
         for step in node.body if missing else []:
@@ -539,11 +600,26 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         _call(node, module)
 
 
+def _replaced(module: _Module, nodes: list[ast.expr]) -> None:
+    """`app.dependency_overrides[get_db] = ...` names a connection to replace it, not to use it."""
+    for node in nodes:
+        module.not_used.add(id(node))
+        if isinstance(node, ast.Dict):
+            module.not_used.update(map(id, node.keys))
+
+
+def _hold_sqlite(module: _Module, targets: list[ast.expr], value: ast.expr | None) -> None:
+    if isinstance(value, ast.Call) and _sqlite_engine(value):
+        module.sqlite.update(_name(target).rsplit(".", 1)[-1] for target in targets)
+
+
 def _call(node: ast.Call, module: _Module) -> None:
     name = _name(node.func)
     method = name.rsplit(".", 1)[-1]
     first = node.args[0] if node.args else None
     passed_names = [_name(value) for value in [*node.args, *(word.value for word in node.keywords)]]
+    if "dependency_overrides" in name:
+        _replaced(module, node.args)
     module.cleans_up |= (
         method == "rollback"
         or any(map(_rolls_back, node.keywords))
@@ -587,12 +663,31 @@ def _call(node: ast.Call, module: _Module) -> None:
     called = _imported(name, module)
     if _CONNECT.match(called.rsplit(".", 1)[-1]) and called.split(".")[0] not in _LOCAL_DRIVERS:
         module.connects = True
+        made = node.func.value if isinstance(node.func, ast.Attribute) else None
+        if _sqlite_engine(node):
+            module.sqlite_lines.append(node.lineno)
+        elif not (isinstance(made, ast.Call) and _sqlite_engine(made)):
+            module.opened.append(called)
         # A host given by name is a target whatever it says; a first argument may be anything.
         named = [word.value for word in node.keywords if word.arg in _TARGET_ARGUMENTS]
         module.literal_target |= any(text for value in named for text in _strings(value))
         module.literal_target |= any(
             _LITERAL_TARGET.search(text) for value in node.args[:1] for text in _strings(value)
         )
+
+
+def _sqlite_engine(node: ast.Call) -> bool:
+    """`create_engine(f"sqlite:///{path}")`, or one with an option no other driver takes."""
+    urls = [*node.args[:1], *(word.value for word in node.keywords if word.arg == "url")]
+    return any(_sql(url).lower().startswith("sqlite") for url in urls) or any(
+        word.arg == "connect_args"
+        and isinstance(word.value, ast.Dict)
+        and any(
+            isinstance(key, ast.Constant) and key.value == "check_same_thread"
+            for key in word.value.keys
+        )
+        for word in node.keywords
+    )
 
 
 def _rolls_back(word: ast.keyword) -> bool:

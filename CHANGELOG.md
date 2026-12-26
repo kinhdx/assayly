@@ -20,6 +20,8 @@ versioning: [SemVer](https://semver.org/).
 - `app.test-isolation` no longer takes a test for isolated when it sets the variable only if it is
   missing (`os.environ["DATABASE_URL"] = os.getenv("DATABASE_URL", "...")`): a value from the shell
   stays in force.
+- `app.test-isolation` no longer reports tests on engines that can only be SQLite: the URL is built
+  from `sqlite...`, or the engine is given `check_same_thread`, an option only SQLite has.
 - `ai.mcp-config` no longer reports a toxic flow for `mcp-server-fetch` alone when it surely refuses
   internal addresses: version 2026.10.10 or later, or `@latest` with no option or variable that picks
   an older release, started without `--allow-private-ips`. When the configuration does not settle the
