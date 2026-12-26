@@ -13,7 +13,8 @@ hold for a Python test file read together with the `conftest.py` files above it:
 1. **It destroys data or changes accounts.** `DROP` (table, database, schema, view, materialized
    view, user, role), `TRUNCATE`, `DELETE` without `WHERE` or `CREATE USER` passed to `execute()`,
    `executemany()`, `executescript()` or `exec_driver_sql()`; or `metadata.drop_all()` or
-   `db.drop_all()`.
+   `db.drop_all()`. A call to a function of the project that does so counts too, except for views
+   and accounts; see below.
 2. **The connection follows the environment.** The file connects and reads a host, URL or similar
    variable, or it imports a module of the project that connects and takes its settings from the
    environment, itself or through a module it imports.
@@ -33,12 +34,33 @@ For the whole file:
   `pytest_postgresql`, `pytest_mysql` or `pytest_docker`;
 - a comparison with a local host, or with `test` or a `_test` ending;
 - the test sets the variable (`monkeypatch.setenv`, `os.environ[...] = ...`) or patches the
-  connection.
+  connection. Setting it only when it is missing does not count, because a value that was there
+  stays: `os.environ["DATABASE_URL"] = os.getenv("DATABASE_URL", "...")`, `setdefault()`, or an
+  assignment under `if "DATABASE_URL" not in os.environ`.
 
 Connections made with `sqlite3`, `aiosqlite` or `duckdb` are to files or memory and do not count.
 
 For one statement: every object in it is named as a test or temporary one, or lives in a database
 the same file creates (without `IF NOT EXISTS`, which keeps one that was already there).
+
+## Calls into the application
+
+A test often empties the database through the application: a reset script, or a function that loads
+sample data and deletes the old rows first. A function or method outside the test folders that the
+test calls by its imported name is read, together with the functions of the same file it calls. The
+finding points to the call and names the function and its file. Calls are not followed when
+
+- the function may not get a connection to a server: the test or its `conftest.py` uses
+  `unittest.mock`, `mock` or `pytest-mock`, an argument is named as a fake or is an instance of a
+  class of the test file, or either file uses `sqlite3`, `aiosqlite` or `duckdb`;
+- the change does not stay or stays in a place for tests: the test or its `conftest.py` rolls back,
+  creates a schema or database, or passes on a name that ends in `_test`, or an argument is named as
+  a test or temporary one;
+- the call is under `pytest.raises()`, or the test replaces the function;
+- the function's own file has one of the signs of isolation above.
+
+A `DROP` of an object whose name is built at run time is left out here: it is mostly one the function
+made itself.
 
 ## Limits
 
@@ -46,6 +68,10 @@ the same file creates (without `IF NOT EXISTS`, which keeps one that was already
 - SQL is read where it is passed to `execute()`; a statement held in a variable or read from a file
   is not followed.
 - Any one of the signs for the whole file clears the whole file, even when it concerns another connection.
+- Calls are followed one file deep, and only by name: not through an instance held in a variable, a
+  command-line runner, a fixture defined elsewhere or a name a package re-exports.
+- A value kept in a variable first (`url = os.getenv("DATABASE_URL", "..."); os.environ["DATABASE_URL"]
+  = url`) is taken for one the test sets.
 - The order of statements is not judged: a test that drops a shared schema and creates it again under
   the same name is taken to reset a schema of its own.
 - Protection outside the code is not seen: a CI job with its own database, or credentials without
