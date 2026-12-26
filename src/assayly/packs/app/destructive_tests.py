@@ -27,6 +27,7 @@ from assayly.packs.app._isolation_judging import (
     test_settings,
     through_calls,
     throwaway,
+    undone,
 )
 from assayly.packs.app._isolation_records import Module
 
@@ -74,15 +75,15 @@ def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Fin
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
         or any(part.throwaway or part.own_database for part in unit)
         or project.test_command(rel)
+        or project.test_file(rel, unit)
         or project.speaks_of_test_database(rel)
         or test_settings(unit)
         or throwaway(imports)
     ):
         return None
     created = set().union(*(part.created for part in unit))
-    destroys = shared(module.destroys, created)
-    if module.begins and module.rolls_back and not module.commits:
-        destroys = []  # inside a transaction that every test undoes
+    rolled_back = undone(unit)
+    destroys = [found for found in shared(module.destroys, created) if found[0] not in rolled_back]
     # Says nothing about a function of the application, which may connect by itself.
     sqlite = only_sqlite(project, unit)
     source = environment_source(project, unit, imports) if destroys and not sqlite else None

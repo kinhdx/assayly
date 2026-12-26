@@ -85,6 +85,11 @@ class Module:
     rolls_back: bool = False
     commits: bool = False
     begins: bool = False  # a transaction
+    undone_on: set[str] = field(default_factory=set)  # names whose changes are rolled back
+    # Line of a destructive call -> the name it is made on (none for a command), names it is given.
+    acts_on: dict[int, list[tuple[str, set[str]]]] = field(default_factory=dict)
+    connections: set[str] = field(default_factory=set)  # names that hold one the file opens
+    files_by_mode: bool = False  # loads the environment file of Vite's mode, `.env.test`
     keeps_target: bool = False  # sets such a variable, but only when it is missing
     own_database: bool = False  # creates a database or schema
     throwaway: bool = False  # uses a server or database made for the run, or a stand-in for one

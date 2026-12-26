@@ -1,6 +1,7 @@
 """app.test-isolation on JavaScript and TypeScript tests. All code here is invented."""
 
 import json
+import time
 from collections.abc import Iterator
 from datetime import datetime
 
@@ -97,6 +98,9 @@ def test_ways_to_destroy(config: RunConfig, clock: Iterator[datetime], statement
         "expect(await codeOf(pool.query('TRUNCATE orders'))).toBe('42501');",
         "const denied = [sql`DROP TABLE orders`, sql`TRUNCATE orders`];",
         "// pool.query('DROP TABLE orders')",
+        "const file = await open('/a');\nawait file.truncate();",
+        "const db = { query(text) { calls.push(text); } };\ndb.query('DROP TABLE orders');",
+        "pool.query('CREATE TEMP TABLE part (id int)');\npool.query('DROP TABLE part');",
         "await expect(pool.query('DROP TABLE orders')).rejects.toThrow();",
         "await expect(() => pool.query('DROP TABLE orders')).rejects.toThrow(/denied/);",
     ],
@@ -563,16 +567,187 @@ def test_settings_chosen_by_environment(
     assert _found(config, clock, files) == (["tests/a.test.ts"] if reported else [])
 
 
-def test_a_transaction_that_is_undone(config: RunConfig, clock: Iterator[datetime]) -> None:
-    undone = f'{WIPE}client.query("BEGIN");\nafterEach(() => client.query("ROLLBACK"));\n'
+@pytest.mark.parametrize(
+    ("body", "reported"),
+    [
+        ('pool.query("BEGIN");\npool.query("TRUNCATE a");\npool.query("ROLLBACK");', False),
+        ('pool.query("TRUNCATE a");\npool.query("ROLLBACK");', True),
+        (
+            'pool.query("BEGIN");\npool.query("TRUNCATE a");\npool.query("ROLLBACK");\n'
+            'pool.query("COMMIT");',
+            True,
+        ),
+        (
+            "const one = await pool.connect();\nawait one.query('BEGIN');\n"
+            "await one.query('DELETE FROM a');\nawait one.query('ROLLBACK');",
+            False,
+        ),
+        # Another connection than the one whose changes are undone.
+        (
+            "pool.query('TRUNCATE a');\nconst one = await pool.connect();\n"
+            "await one.query('BEGIN');\nawait one.query('ROLLBACK');",
+            True,
+        ),
+        (
+            "await db.delete(a);\nawait db.transaction(async (tx) => { tx.rollback(); });",
+            True,
+        ),
+        (
+            "await db.transaction(async (tx) => { await tx.delete(a); tx.rollback(); });",
+            False,
+        ),
+        (
+            "const t = await orm.transaction();\n"
+            "await Order.destroy({ truncate: true, transaction: t });\nawait t.rollback();",
+            False,
+        ),
+        ("one.query('BEGIN');\nexecSync('prisma migrate reset');\none.query('ROLLBACK');", True),
+    ],
+)
+def test_transactions_that_are_undone(
+    body: str, reported: bool, config: RunConfig, clock: Iterator[datetime]
+) -> None:
     files = {
-        "src/db.ts": DB,
-        "tests/a.test.ts": undone,
-        "tests/b.test.ts": f'{undone}await client.query("COMMIT");\n',
-        "tests/c.test.ts": undone.replace("BEGIN", "SELECT 1"),
+        "src/db.ts": DB + "export const db = drizzle(pool);\n",
+        "tests/a.test.ts": 'import { pool, db, orm, a, Order } from "../src/db";\n' + body,
     }
 
-    assert _found(config, clock, files) == ["tests/b.test.ts", "tests/c.test.ts"]
+    assert bool(_found(config, clock, files)) is reported
+
+
+def test_helpers_and_setup_files_that_undo(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "tests/undo.ts": 'import { pool } from "../src/db";\n'
+        "export async function undo(work) {\n  const one = await pool.connect();\n"
+        "  await one.query('BEGIN');\n  try { await work(one); }\n"
+        "  finally { await one.query('ROLLBACK'); }\n}\n",
+        "tests/a.test.ts": 'import { undo } from "./undo";\n'
+        "await undo(async (client) => { await client.query('DELETE FROM a'); });\n",
+        "tests/b.test.ts": 'import { undo } from "./undo";\n' + WIPE,
+        "web/db.ts": DB,
+        "web/vitest.config.ts": 'export default { test: { setupFiles: "./setup.ts" } };\n',
+        "web/setup.ts": 'import { pool } from "./db";\nbeforeEach(() => pool.query("BEGIN"));\n'
+        'afterEach(() => pool.query("ROLLBACK"));\n',
+        "web/c.test.ts": WIPE.replace("../src/db", "./db"),
+    }
+
+    assert _found(config, clock, files) == ["tests/b.test.ts"]
+
+
+@pytest.mark.parametrize(
+    ("scripts", "reported"),
+    [
+        ({"test": "vitest", "test:image": "docker run --rm shop npm run lint"}, True),
+        ({"test": "vitest", "test:web": "docker compose up -d redis"}, True),
+        ({"test": "HOST=127.0.0.1 vitest"}, True),
+        ({"test": "vitest", "test:smoke": "BASE_URL=http://localhost:3000 node smoke.js"}, True),
+        ({"test": "vitest", "test:db:up": "docker compose up -d"}, False),
+        ({"test": "vitest", "test:up": "docker compose -f compose.test.yml up"}, False),
+        ({"test": "docker compose up -d && vitest"}, False),
+        ({"test": "DB_NAME=other vitest"}, False),
+        ({"pretest": "docker compose up -d", "test": "vitest"}, False),
+        ({"test": "npm run db:up && vitest", "db:up": "docker compose up -d"}, False),
+        ({"test": "vitest --config config/vitest.config.ts"}, False),
+        ({"test": "vitest --config config/other.ts"}, True),
+    ],
+)
+def test_test_commands(
+    scripts: dict[str, str], reported: bool, config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "package.json": json.dumps({"scripts": scripts}),
+        "config/vitest.config.ts": "export default { test: { setupFiles: "
+        '[path.resolve(__dirname, "./setup.ts")] } };\n',
+        "config/setup.ts": 'process.env.DATABASE_URL = "postgres://localhost/shop";\n',
+        "src/db.ts": DB,
+        "tests/a.test.ts": WIPE,
+    }
+
+    assert bool(_found(config, clock, files)) is reported
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {"vitest.config.ts": 'const own = "./own/env.ts";\nexport default { setupFiles: [own] };'},
+        {"vitest.config.ts": 'export default { setupFiles: [join(dir, "own", "env.ts")] }'},
+        {
+            "package.json": '{"jest": {"projects": ["<rootDir>/a", '
+            '{"setupFiles": ["<rootDir>/own/env.ts"]}]}}'
+        },
+        {
+            "vitest.config.ts": 'export default { setupFiles: "./start.ts" };',
+            "start.ts": 'import { start } from "./tests/start";\nstart();\n',
+            "tests/start.ts": "export const start = () => Object.assign(process.env, "
+            '{ DB_HOST: "localhost" });\n',
+        },
+        {"vitest.config.ts": 'export default { env: loadEnv(mode, "") };', ".env.test": "A=1\n"},
+    ],
+)
+def test_ways_to_name_a_setup_file(
+    configuration: dict[str, str], config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "own/env.ts": 'process.env.DATABASE_URL = "postgres://localhost/shop";\n',
+        "src/db.ts": DB,
+        "tests/a.test.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+    assert _found(config, clock, files | configuration) == []
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        'import pg from "pg";\nconst { Pool } = pg;\n'
+        "export const pool = new Pool({ connectionString: process.env.DATABASE_URL });\n",
+        'export const pool = require("knex")({ connection: process.env.DATABASE_URL });\n',
+        'import { TypeOrmModule } from "@nestjs/typeorm";\n'
+        "export const pool = TypeOrmModule.forRoot({ url: process.env.DATABASE_URL });\n",
+        # The environment is chosen for something else than the connection.
+        DB + "label(names[mode]);\n",
+    ],
+)
+def test_more_ways_to_connect(config: RunConfig, clock: Iterator[datetime], module: str) -> None:
+    files = {"src/db.ts": module, "tests/a.test.ts": WIPE}
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "dotenv.config({ path: `.env.${process.env.NODE_ENV}` });\n",
+        "dotenv.config({ path: `.env.${process.env.NODE_ENV || 'development'}` });\n",
+        "dotenv.config({ path: '.env.' + process.env.NODE_ENV });\n",
+    ],
+)
+def test_a_file_for_each_environment(
+    config: RunConfig, clock: Iterator[datetime], module: str
+) -> None:
+    files = {"src/db.ts": module + DB, "tests/a.test.ts": WIPE}
+
+    assert _found(config, clock, files) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "expect(labels[mode]).toBe(1);",
+        'if (process.env.NODE_ENV !== "test") stop();\nconst site = "https://shop.example/a";',
+        'const testUrl = "/api/orders";',
+        "await fetch(tempUrl);",
+        "// Not isolated: this uses the shared database.",
+    ],
+)
+def test_what_is_no_sign_of_isolation(
+    config: RunConfig, clock: Iterator[datetime], line: str
+) -> None:
+    files = {"src/db.ts": DB, "tests/a.test.ts": f"{line}\n{WIPE}"}
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
 
 
 def test_a_configuration_of_playwright(config: RunConfig, clock: Iterator[datetime]) -> None:
@@ -631,6 +806,36 @@ def test_files_with_errors(config: RunConfig, clock: Iterator[datetime]) -> None
     assert _reported(report) == ["tests/a.test.ts"]
     [unread] = [f for f in report.findings if f.rule_id == "test-files-unreadable"]
     assert [place.path for place in unread.locations] == ["tests/b.test.ts", "tests/large.test.ts"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # Names that are exported under names that start with their own.
+        "export function a() {}\nexport { "
+        + ", ".join(f'a as "a.b{i}"' for i in range(60))
+        + " };\n",
+        # Constants that hold each other.
+        'import { Pool } from "pg";\n'
+        + "".join(
+            f"const a{n} = {{ {', '.join(f'k{i}: a{n + 1}' for i in range(40))} }};\n"
+            for n in range(8)
+        )
+        + "new Pool(a0);\n",
+        "import" + " " * 200_000 + "x;\ndb" + " " * 200_000 + "x;\n",
+    ],
+)
+def test_small_files_that_grow(source: str, config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "tests/a.test.ts": source + WIPE,
+        "package.json": '\\"' * 100_000,
+        "prisma/schema.prisma": "datasource a{" * 50_000,
+    }
+
+    started = time.perf_counter()
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+    assert time.perf_counter() - started < 15
 
 
 def test_generated_code_is_passed_over(config: RunConfig, clock: Iterator[datetime]) -> None:

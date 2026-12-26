@@ -73,7 +73,7 @@ made itself.
 
 Files ending in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` are parsed with
 [tree-sitter](https://tree-sitter.github.io/); Node.js is not needed. A test is read together with the
-setup files that Jest, Vitest or Playwright is configured with, and the test helpers it imports.
+setup files that Jest, Vitest or Playwright is configured with, and the test helpers they import.
 Imports are followed through relative paths, `paths` in `tsconfig.json` and the packages of a monorepo.
 
 **Destroys data:** the SQL above, passed to `query()`, `execute()`, `unsafe()`, `raw()` or a tagged
@@ -92,8 +92,9 @@ template (`sql`, `$executeRaw`); and calls that empty or drop whole tables:
 **Isolated**, besides the cases above, when the test, its helpers or its setup files
 
 - use Testcontainers, PGlite, `pg-mem`, an embedded Postgres, a mocked driver, or in-memory SQLite;
-- create a database or schema (with `IF NOT EXISTS`, only under a name made at run time), or undo every
-  change (`BEGIN` and `ROLLBACK`, with no `COMMIT` in the file);
+- create a database or schema (with `IF NOT EXISTS`, only under a name made at run time);
+- undo every change: `BEGIN` and `ROLLBACK` in one file, with no `COMMIT` there. This clears the
+  statements on the connection that is rolled back, not those on another one the test imports or opens;
 - **speak of a test database**, in code or in a comment: a name ending in `_test`, `DB_NAME_TEST`,
   "a throwaway database", `.env.test`, `docker compose`. Projects keep tests off other databases in more
   ways than a check can tell apart, and those that do nearly always say so somewhere. This keeps
@@ -103,21 +104,29 @@ template (`sql`, `$executeRaw`); and calls that empty or drop whole tables:
 
 or when
 
-- the `test` script in `package.json` sets the variable, loads `.env.test`, or first starts containers or
-  a script that makes a database;
-- the application picks its settings by environment (`knexfile[process.env.NODE_ENV]`), so tests have an
-  entry of their own. A comparison of `NODE_ENV` with `test` alone does not count: test runners set it
+- a test script in `package.json` (`test`, `test:db`, `pretest`, or one that they run) sets a variable
+  of the database, loads `.env.test`, or first starts containers or a script that makes a database.
+  Containers count when the command also starts a test runner or speaks of a database;
+- the application picks its settings by environment (`knexfile[process.env.NODE_ENV]`,
+  `.env.${process.env.NODE_ENV}`), so tests have some of their own. A comparison of `NODE_ENV` with `test` alone does not count: test runners set it
   whatever the server is.
 
-A statement inside `expect(...)` or `assert.rejects()` is taken for one that must be refused.
+A statement inside `expect(...)` or `assert.rejects()` is taken for one that must be refused, so a
+delete whose result is checked in `expect(...)` is missed. Calls into the application are not followed
+when the test uses `vi.fn()`, `jest.mock()` or another stand-in, whatever it stands in for. A
+`query("DROP TABLE a")` counts whatever object it is called on, a parser of SQL included, unless that is
+an object or class of the test file.
 
 ### Measured
 
-The rules were written and corrected on about 1,100 small public projects (up to 20 stars). The check
-was then run once on 1,286 others, drawn from GitHub by library name; 696 of them had JavaScript or
-TypeScript tests. It reported 17 files in 11 projects. Read by hand, 10 projects were reported rightly:
-nothing in the code kept their tests off a shared database. One was not: its test made a schema of its
-own in a way the check did not know, and now does. Eleven projects are few, so the true share of right reports may well be lower than 10 in 11.
+The rules were written and corrected on about 1,100 small public projects (up to 20 stars). The check was
+then run once on 1,286 others, drawn from GitHub by library name; 696 of them had JavaScript or TypeScript
+tests. It reported 17 files in 11 projects. Read by hand, 10 projects were reported rightly: nothing in the
+code kept their tests off a shared database. One was not: its test made a schema of its own in a way the
+check did not know, and now does. Eleven projects are few, so the true share of right reports may well be
+lower than 10 in 11.
+
+The rules have changed since, after a review of the code. On the same projects they report the same 10.
 
 How many unprotected projects the check misses was not measured on these. Passing over scripts that speak
 of a test database hid two of them, and both did keep their tests apart. The 6 unprotected projects found

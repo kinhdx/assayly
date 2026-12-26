@@ -71,7 +71,7 @@ _SCRIPT_MAY_DESTROY = re.compile(
     | \brefreshDatabase\b | \bsync\s*\( | \bsynchronize\b | sequelize\s*\.\s*drop\b
     | \.\s*destroy\s*\(\s*[{\w] | repo(sitory)?\b[^;\n]{0,200}\.\s*clear\b
     | \.\s*del(ete)?\s*\(\s*\)
-    | \b(dbs?|tx|trx|database|drizzle|conn|connection|client|orm|pool)\s*[!)]*\s*\.\s*delete\b
+    | \b(dbs?|tx|trx|database|drizzle|conn|connection|client|orm|pool)\s*([!)]+\s*)?\.\s*delete\b
     | \bmigrate\W+reset\b | --force-reset\b"""
 )
 # Words about a database for tests, in the code or the comments of scripts: `shop_test`,
@@ -86,11 +86,11 @@ _TEST_DATABASE = re.compile(
     )
     | \.env\.(test|testing|ci)\b
     | \b(throwaway|disposable)\b[^\n]{0,40}\b(db|databases?|postgres|mysql|schemas?|one)\b
-    | \b(scratch|ephemeral|dedicated|separate|isolated)\b[^\n]{0,40}
+    | (?<!not\ ) \b(scratch|ephemeral|dedicated|separate|isolated)\b[^\n]{0,40}
         \b(db|databases?|postgres|mysql)\b
     | \btestcontainers\b | \bdocker[\ -]compose\b"""
 )
-_IMPORTS = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'`]([^"'`\n]{1,300})["'`]""")
+_IMPORTS = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?["'`]([^"'`\n]{1,300})["'`]""")
 _PASSES_ON = re.compile(rb"\bexport\s*[*{]")
 _MAX_HELPERS = 20
 _MAX_FORWARDS = 5  # files that only pass an export on
@@ -105,6 +105,7 @@ class Project:
         self.unread: list[str] = []  # folders that could not be listed
         self._files: dict[str, Path] = {}
         self._modules: dict[str, Module | None] = {}
+        self._helped: dict[str, list[str]] = {}  # script -> the test helpers it uses
         self._destructive: dict[str, bool] = {}
         self._said: dict[tuple[str, re.Pattern[bytes]], bool] = {}
         # Last part of a module's dotted name -> files that could be it.
@@ -133,6 +134,11 @@ class Project:
             folder = PurePosixPath(config).parent
             named = [scripts.setup(folder, n) for n in sorted(module.setups)] if module else []
             found.setdefault(str(folder), []).extend([config, *filter(None, named)])
+        for place, config in scripts.named_configs:  # `vitest --config config/vitest.config.ts`
+            if config in scripts.files and (module := self.module(config)) is not None:
+                homes = [PurePosixPath(place), PurePosixPath(config).parent]
+                named = [scripts.setup(home, n) for n in sorted(module.setups) for home in homes]
+                found.setdefault(place, []).extend([config, *filter(None, named)])
         for place, names in scripts.package_setups.items():
             named = [scripts.setup(PurePosixPath("."), name) for name in names]
             found.setdefault(place, []).extend(filter(None, named))
@@ -227,13 +233,14 @@ class Project:
         """The files read together with a test file, other than itself.
 
         For Python the ``conftest.py`` files above it. For JavaScript the setup files that the
-        configuration of the test runner names, and the test helpers it imports.
+        configuration of the test runner names, and the test helpers that it and they import.
         """
         if rel in self._scripts.files:
             above = [str(folder) for folder in PurePosixPath(rel).parents]
             near = [name for folder in above for name in self._setups.get(folder, [])]
             if not re.search(r"(?i)e2e|playwright|\.spec\.", rel):
                 near = [name for name in near if "playwright" not in name]
+            near += [name for setup in near for name in self._helpers(setup)]
             near += self._helpers(rel)
             return [name for name in dict.fromkeys(near) if name != rel]
         found = [str(folder / "conftest.py") for folder in PurePosixPath(rel).parents]
@@ -241,6 +248,8 @@ class Project:
 
     def _helpers(self, rel: str) -> list[str]:
         """The test helpers a script imports, and those they import."""
+        if rel in self._helped:
+            return self._helped[rel]
         found, waiting = [rel], [rel]
         while waiting and len(found) < _MAX_HELPERS:
             module = self.module(waiting.pop(0))
@@ -249,6 +258,7 @@ class Project:
                 if name not in found and (TEST_PATH.search(name) or THROWAWAY.search(name)):
                     found.append(name)
                     waiting.append(name)
+        self._helped[rel] = found[1:]
         return found[1:]
 
     def first_party(self, names: Iterable[str]) -> list[str]:
@@ -306,6 +316,11 @@ class Project:
         """The name a file goes by in the imports of the others."""
         return script_name(rel) if rel in self._scripts.files else ".".join(_dotted(rel))
 
+    def test_file(self, rel: str, unit: list[Module]) -> bool:
+        """Whether the runner loads the environment file of tests: `loadEnv(mode, ...)`."""
+        above = {str(folder) for folder in PurePosixPath(rel).parents}
+        return any(part.files_by_mode for part in unit) and bool(above & self._scripts.test_files)
+
     def test_command(self, rel: str) -> bool:
         """Whether the package of a script starts its tests with settings of their own."""
         if rel not in self._scripts.files:
@@ -327,6 +342,25 @@ def shared(destroys: list[tuple[int, str, str]], created: set[str]) -> list[tupl
         for line, action, name in destroys
         if not (THROWAWAY.search(name) or _own(action, name, created))
     ]
+
+
+def undone(unit: list[Module]) -> set[int]:
+    """The lines of a test that destroy data inside a transaction that is rolled back.
+
+    A connection that the file imports or opens must be the one rolled back, by its name. Any
+    other name, such as the argument of `withRollback((client) => ...)`, is taken for it.
+    """
+    module = unit[0]
+    undoing = [p for p in unit if p.begins and p.rolls_back and not p.commits]
+    if not undoing or module.commits:
+        return set()
+    names = set().union(*(part.undone_on for part in undoing))
+    other = module.names.keys() | module.connections
+    return {
+        line
+        for line, calls in module.acts_on.items()
+        if all(on in names or given & names or (on and on not in other) for on, given in calls)
+    }
 
 
 def through_calls(
@@ -351,9 +385,8 @@ def through_calls(
         found = None if name in replaced else _project_function(project, module, name)
         if found is not None:
             lines.setdefault(found, []).append(line)
-    for (rel, function), callers in sorted(lines.items(), key=lambda item: min(item[1]))[
-        :_MAX_CALLED
-    ]:
+    called = sorted(lines.items(), key=lambda item: min(item[1]))
+    for (rel, function), callers in called[: _MAX_CALLED if module.script else None]:
         owner = project.module(rel)
         if owner is None or owner.guarded or owner.sets_target or owner.literal_target:
             continue
@@ -383,8 +416,8 @@ def through_calls(
         if source is not None:
             if owner.script and owner.connects and owner.variables:
                 source = f"environment variables ({', '.join(sorted(owner.variables))})"
-            called = "the default export of" if function == "default" else f"{function}() in"
-            does = f"calls {called} {rel}, which runs {', '.join(sorted(actions))}"
+            what = "the default export of" if function == "default" else f"{function}() in"
+            does = f"calls {what} {rel}, which runs {', '.join(sorted(actions))}"
             return source, does, sorted(set(callers))
     return None, "", []
 
@@ -438,7 +471,7 @@ def _reached(module: Module, function: str) -> set[int]:
             if line not in own:
                 continue
             first, _, rest = called.partition(".")
-            if owner and first in {"self", "cls", "this"}:
+            if owner and (first in {"self", "cls"} or (module.script and first == "this")):
                 waiting.append(f"{owner}.{rest}")
             else:
                 waiting.append(_inner(module, name, called) or called)

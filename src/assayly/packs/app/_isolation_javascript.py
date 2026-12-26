@@ -42,6 +42,8 @@ _MAX_CHAIN = 40  # parts of one dotted name
 _MAX_LINKS = 200  # calls of one chain that are read, from its end
 _MAX_NAME = 300  # characters of the name of a nested function
 _MAX_DEPTH = 6  # of objects in the options of a connection
+_MAX_OPTIONS = 100_000  # options of connections read in one file: constants can hold each other
+_MAX_ALIASES = 50_000  # functions looked at for the other names a file exports them under
 
 _RUNS_SQL = frozenset(
     {"query", "execute", "unsafe", "raw", "none", "any", "$executeRawUnsafe", "$queryRawUnsafe"}
@@ -52,14 +54,15 @@ _DRIVERS = frozenset(
         "pg", "pg-promise", "postgres", "mysql", "mysql2", "mariadb", "mssql", "tedious",
         "oracledb", "slonik", "drizzle-orm", "knex", "sequelize", "sequelize-typescript",
         "typeorm", "kysely", "@neondatabase", "@vercel/postgres", "@planetscale", "@libsql",
-        "@mikro-orm",
+        "@mikro-orm", "@nestjs/typeorm", "@nestjs/sequelize",
     }
 )  # fmt: skip
 # No file connects without one of these words: the drivers above, and Prisma.
 MAY_CONNECT = re.compile("|".join(["prisma", *sorted(map(re.escape, _DRIVERS))]).encode(), re.I)
 _OPENS = re.compile(
     r"^(Pool|Client|ConnectionPool|Connection|DataSource|Sequelize|Kysely|MikroORM"
-    r"|create(Pool|Connection|Client|PoolCluster)|connect|drizzle|knex|neon|default)$"
+    r"|create(Pool|Connection|Client|PoolCluster)|connect|drizzle|knex|neon|default"
+    r"|forRoot(Async)?)$"
 )
 _LOCAL_PACKAGES = re.compile(
     r"^(better-sqlite3|sqlite3?|bun:sqlite|node:sqlite|sql\.js|expo-sqlite)(/|$)"
@@ -75,8 +78,13 @@ _TARGET_KEYS = frozenset(
     {"host", "hostname", "server", "connectionstring", "url", "uri", "datasourceurl", "database"}
 )
 _LITERAL_URL = re.compile(r"(?i)^[a-z][a-z0-9+]*://[^/]|^(localhost|127\.0\.0\.1|::1)$")
+# The same for text that only stands somewhere in a file, where most URLs are of web services.
+_DATABASE_URL = re.compile(
+    r"(?i)^(postgres(ql)?|mysql2?|mariadb|mssql|sqlserver|cockroachdb|file)://?[^/]"
+    r"|^(localhost|127\.0\.0\.1|::1)$"
+)
 # A variable that names a database server; a bare URL is mostly that of a web service.
-_DATABASE_VARIABLE = re.compile(
+DATABASE_VARIABLE = re.compile(
     r"(?i)(^|_)(db|database|pg|postgres(ql)?|mysql|mariadb|mssql|sql|dsn|neon|direct)(_|$)|^PG[A-Z]+$"
 )
 # IF NOT EXISTS may keep one that was there, unless its name is made at run time.
@@ -88,6 +96,16 @@ _CREATES = re.compile(
 _OF_TESTS = re.compile(
     r"(?i)(^|_)(e2e|tests?|testing|tmp|temp|scratch|ephemeral|throwaway)_([a-z]+_)?"
     r"(dbs?|databases?|urls?|dsn|pg|postgres|schema|pool|conn(ection)?|admin)(_|$)"
+)
+# `testUrl` may be that of a page: these calls ask for one, or only compare.
+_WEB_URL = re.compile(r"(?i)^((?!.*(db|database|pg|postgres)).*urls?)$")
+_ASKS_WEB = re.compile(
+    r"^(fetch|axios|got|ky|request|get|post|put|patch|delete|head|goto|visit|navigate|URL"
+    r"|expect|to[A-Z]\w*|log|push)$"
+)
+_TEMPORARY = re.compile(
+    r"(?i)^\s*create\s+(?:(?:global|local)\s+)?temp(?:orary)?\s+table\s+"
+    r"(?:if\s+not\s+exists\s+)?([^\s;(]+)"
 )
 # The same words anywhere in a file, for a quick look before its calls are read for them.
 _SPEAKS_OF_TESTS = re.compile(
@@ -106,13 +124,17 @@ _STEPS = frozenset(
 )
 _ENVIRONMENTS = frozenset({"process.env", "Bun.env", "import.meta.env"})
 _MODE = re.compile(r"(?i)node_?env|(^|\.|_)(env|environment|mode|stage)$")
+# What holds one entry per environment: `knexfile[env]`, `require("./config.json")[env]`.
+_BY_MODE = re.compile(
+    r"(?i)knex|config|settings|options|database|connections?$|^dbs?$|^require$|env"
+)
 _SETTINGS = re.compile(r"(?i)sqlite|config|database|(^|[^a-z])db([^a-z]|$)|_tests?$|dsn|url$")
 _TARGET_NAME = re.compile(r"(?i)url|uri|dsn|host|server|database|(^|[._])db|conn")
 _TEST_FILE = re.compile(r"(^|/|\s)\.env\.(test|testing|ci)\b")
 _DATABASE_NAME = re.compile(
     r"(?i)^(db|dbs|tx|trx|database|drizzle|conn|connection|client|orm|pool)$"
 )
-_RESET = re.compile(r"prisma\s+(migrate\s+reset|db\s+push\b.*--force-reset)")
+_RESET = re.compile(r"prisma\s+(migrate\s+reset|db\s+push\b.{0,200}--force-reset)")
 _RUNS_COMMAND = re.compile(
     r"^(exec|spawn)(File)?(Sync|Async)?$|^(execa|execaSync|execaCommand|\$)$"
 )
@@ -173,7 +195,9 @@ class _Reader:
     following: set[str] = field(default_factory=set)
     files: set[str] = field(default_factory=set)  # names of the project files it imports
     test_mode: bool = False  # compares NODE_ENV or the like with "test"
-    test_text: bool = False  # names a test database or a local URL somewhere
+    test_text: bool = False  # names a test database or the URL of one somewhere
+    options_left: int = _MAX_OPTIONS
+    temporary: set[str] = field(default_factory=set)  # tables that last as long as the connection
 
     def walk(self, root: Node) -> None:
         module = self.module
@@ -193,11 +217,28 @@ class _Reader:
             if node.type == "import_statement":
                 continue
             waiting += [(child, owner, inside) for child in reversed(node.named_children)]
-        for exported, local in self.aliases:
-            for name in [n for n in module.functions if n == local or n.startswith(f"{local}.")]:
-                module.functions.setdefault(exported + name[len(local) :], module.functions[name])
+        self._name_exports()
+        module.destroys = [found for found in module.destroys if found[2] not in self.temporary]
         module.guarded |= self.test_mode and (module.test_target or self.test_text)
         finish(module)
+
+    def _name_exports(self) -> None:
+        """Add the functions under the names they are exported or held by."""
+        functions, left = self.module.functions, _MAX_ALIASES
+        starting: dict[str, list[str]] = {}  # first part of a name -> the names
+        for name in functions:
+            starting.setdefault(name.split(".")[0], []).append(name)
+        for exported, local in dict.fromkeys(self.aliases):
+            if "." in exported:  # `export { a as "a.b" }`: no name that a call can have
+                continue
+            for name in list(starting.get(local.split(".")[0], ())):
+                left -= 1
+                if left < 0:
+                    return
+                added = exported + name[len(local) :]
+                if (name == local or name.startswith(f"{local}.")) and added not in functions:
+                    functions[added] = functions[name]
+                    starting.setdefault(exported, []).append(added)
 
     def _function(self, node: Node) -> tuple[str, Node, bool] | None:
         """(name, node, whether it is a function) for a function, a class or an object with a name.
@@ -275,12 +316,17 @@ class _Reader:
         elif kind == "pair":
             self._pair(node)
         elif kind == "template_string":
+            before = ""
+            for part in node.named_children:  # `.env.${process.env.NODE_ENV}`
+                if part.type == "template_substitution" and before.endswith(".env."):
+                    self.module.sets_target |= any(map(_MODE.search, _names_in(part)))
+                before = _text(part)
             self.module.own_database |= bool(_CREATES.match(self._sql(node)))
         elif kind == "string":
             text = _string(node)
             self.module.own_database |= bool(_CREATES.match(text))
             self.module.sets_target |= bool(_TEST_FILE.search(text)) or text == ":memory:"
-            self.test_text |= bool(TEST_DATABASE.match(text) or _LITERAL_URL.match(text))
+            self.test_text |= bool(TEST_DATABASE.match(text) or _DATABASE_URL.match(text))
         elif kind in {"call_expression", "new_expression"}:
             self._call(node)
         elif kind == "ERROR":
@@ -368,6 +414,9 @@ class _Reader:
                     self._variable(_key(key), sets=False)
                 elif source:
                     names[_text(local)] = f"{source}.{_key(key)}"
+                elif value.type == "identifier" and _text(value) in names:
+                    # `import pg from "pg"; const { Pool } = pg;`
+                    names[_text(local)] = f"{names[_text(value)]}.{_key(key)}"
             return
         if name.type != "identifier":
             return
@@ -379,10 +428,12 @@ class _Reader:
             self.for_tests.add(held)
         elif value.type in {"new_expression", "call_expression"}:
             if self._opens(value) in {"server", "prisma"}:
+                self.module.connections.add(held)
                 self.following.add(held)  # `testDb` may be an ordinary connection
         elif value.type in {"string", "template_string", "binary_expression"}:
             # `const TEST_DB = process.env.TEST_DB_NAME ?? `${name}_test``
-            self.module.literal_target |= bool(_OF_TESTS.search(_words(held)))
+            page = re.match(r"[./]|https?:", self._sql(value))
+            self.module.literal_target |= bool(_OF_TESTS.search(_words(held))) and not page
         if value.type == "array":
             self.lists[held] = any(map(_is_test, _texts(value.named_children)))
         if source:
@@ -397,13 +448,15 @@ class _Reader:
                 self.aliases.append((held, made))
         elif value.type in {"string", "template_string", "object"}:
             self.constants[held] = value
+            if value.type == "object" and _runs_nothing(value):
+                self.module.stand_ins.add(held)
             if re.search(rb"\b(vi|jest|sinon)\.", (value.text or b"")[:20_000]):
                 self.module.stand_ins.add(held)
         if value.type in {"new_expression", "call_expression"} and self._opens(value) == "sqlite":
             self.module.sqlite.add(held)
 
     def _variable(self, name: str, *, sets: bool) -> None:
-        if not _DATABASE_VARIABLE.search(name):
+        if not DATABASE_VARIABLE.search(name):
             self.module.reads_environment |= not sets
         else:
             note_variable(self.module, name, sets=sets)
@@ -442,16 +495,13 @@ class _Reader:
                 key, local = item.child_by_field_name("key"), item.child_by_field_name("value")
                 if key is not None and local is not None and local.type == "identifier":
                     self.aliases.append((_key(key), _text(local)))
-        elif (
-            left.type == "identifier"
-            and _unwrap(right).type
-            in {
-                "new_expression",
-                "call_expression",
-            }
-            and self._opens(_unwrap(right)) == "sqlite"
-        ):
-            self.module.sqlite.add(_text(left))
+        elif left.type == "identifier":
+            value = _unwrap(right)
+            made = value.type in {"new_expression", "call_expression"} and self._opens(value)
+            if made == "sqlite":
+                self.module.sqlite.add(_text(left))
+            elif made:
+                self.module.connections.add(_text(left))
 
     def _when_missing(self, node: Node) -> None:
         """`if (!process.env.X) process.env.X = "..."` leaves a value that was there."""
@@ -481,7 +531,8 @@ class _Reader:
         index = node.child_by_field_name("index")
         if index is not None and inner is not None and _name(inner) not in _ENVIRONMENTS:
             # `knexfile[process.env.NODE_ENV]`: tests have an entry of their own.
-            self.module.sets_target |= any(map(_MODE.search, _names_in(index)))
+            chosen = _BY_MODE.search(_name(inner)) is not None
+            self.module.sets_target |= chosen and any(map(_MODE.search, _names_in(index)))
         if inner is not None:
             self.skipped.add(inner.id)
         if node.id in self.skipped or (inner is not None and inner.type == "call_expression"):
@@ -495,6 +546,10 @@ class _Reader:
             self.module.used.add(_name(node))
 
     def _compare(self, node: Node) -> None:
+        if _operator(node) == "+":  # ".env." + process.env.NODE_ENV
+            left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+            if left is not None and right is not None and _string(left).endswith(".env."):
+                self.module.sets_target |= any(map(_MODE.search, _names_in(right)))
         if _operator(node) in {"??", "||"}:
             # `dialect: process.env.DB_DIALECT ?? "sqlite"`: other servers are asked for.
             other = node.child_by_field_name("right")
@@ -547,9 +602,17 @@ class _Reader:
                 self._variable(key, sets=True)
         elif key in _SETUP_KEYS:
             values = value.named_children if value.type == "array" else [value]
-            self.module.setups.update(_texts(values))
+            self.module.setups.update(filter(None, (self._path(item, 0) for item in values)))
         elif key == "dropSchema" and _text(value) == "true":
             self.module.destroys.append((_line(node), "dropSchema", HOLE))
+
+    def _path(self, node: Node, depth: int) -> str:
+        """`"./setup.ts"`, a constant that holds it, or `path.resolve(__dirname, "setup.ts")`."""
+        node = self._constant(node)
+        if node.type in {"call_expression", "new_expression"} and depth < _MAX_DEPTH:
+            parts = [self._path(argument, depth + 1) for argument in _arguments(node)[:10]]
+            return "/".join(filter(None, parts))
+        return _string(node)
 
     # Calls
 
@@ -569,6 +632,7 @@ class _Reader:
                 _OF_TESTS.search(_words(text)) and text.split(".")[0] not in self.following
                 for text in given
                 if text.split(".")[0] not in module.functions
+                and not (_WEB_URL.match(text) and _ASKS_WEB.match(method))
             )
         if method in {"require", "import"}:
             self._loaded(node)
@@ -630,10 +694,14 @@ class _Reader:
 
     def _test_tools(self, name: str, method: str, arguments: list[Node]) -> None:
         module, tool = self.module, name.split(".")[0]
-        if method == "rollback":
+        if method in {"rollback", "rollbackTransaction"}:
             module.rolls_back = True
-        elif method == "commit":
+            module.undone_on.add(tool)
+        elif method in {"commit", "commitTransaction"}:
             module.commits = True
+        elif method == "loadEnv" and arguments:
+            chosen = _string(arguments[0]) or _name(arguments[0])
+            module.files_by_mode |= chosen == "test" or bool(_MODE.search(chosen))
         elif method in {"begin", "beginTransaction", "startTransaction", "transaction"}:
             module.begins = True
         if tool == "assert" and method in {"rejects", "throws"} and arguments:
@@ -678,10 +746,13 @@ class _Reader:
         if node.type == "new_expression" and name.rpartition(".")[2] == "PrismaClient":
             return "prisma"
         known = imported(name, self.module)
-        source, _, rest = known.partition(".")
         called = node.child_by_field_name("function")
-        if called is not None and called.type == "call_expression":  # knex("users")("...")
-            return ""
+        if called is not None and called.type == "call_expression":
+            # `require("knex")({ ... })`, but not `knex("users")("...")`
+            known = self._loaded(called)
+            if not known:
+                return ""
+        source, _, rest = known.partition(".")
         if _LOCAL_PACKAGES.match(source.replace("|", ".")):
             return "sqlite"
         if _package(source) not in _DRIVERS or not _OPENS.match(
@@ -703,7 +774,7 @@ class _Reader:
         return depth < _MAX_DEPTH and any(
             key in {"dialect", "type", "client", "url", "storage", "connection"}
             and self._sqlite(value, depth + 1)
-            for key, value in _pairs(node)
+            for key, value in self._options(node)
         )
 
     def _prisma(self, line: int, *, sqlite: bool, options: list[Node] | None = None) -> None:
@@ -735,7 +806,7 @@ class _Reader:
         node = self._constant(node)
         if node.type in {"string", "template_string"}:
             return bool(_LITERAL_URL.match(self._sql(node)))
-        for key, value in _pairs(node) if depth < _MAX_DEPTH else ():
+        for key, value in self._options(node) if depth < _MAX_DEPTH else ():
             value = self._constant(value)
             if key.lower() in _TARGET_KEYS and value.type in {"string", "template_string"}:
                 text = self._sql(value)
@@ -749,6 +820,16 @@ class _Reader:
         if node.type == "new_expression":  # an adapter or a dialect around the connection
             return depth < _MAX_DEPTH and any(self._literal(a, depth + 1) for a in _arguments(node))
         return False
+
+    def _options(self, node: Node) -> Iterator[tuple[str, Node]]:
+        """The options in an object, until too many were read in this file."""
+        if node.type != "object" or self.options_left <= 0:
+            return
+        for pair in _pairs(node):
+            self.options_left -= 1
+            if self.options_left <= 0:
+                return
+            yield pair
 
     def _constant(self, node: Node) -> Node:
         node = _unwrap(node)
@@ -764,19 +845,27 @@ class _Reader:
             return
         given = node.child_by_field_name("arguments")
         first = arguments[0] if arguments else None
+        before = len(module.destroys)
         if given is not None and given.type == "template_string":
             runs = method.startswith("$") or node.id in self.run
             if runs and (method in _SQL_TAGS or _DATABASE_NAME.match(method)):
-                self._statements(line, self._sql(given))
+                self._statements(line, self._sql(given), name)
             elif method == "$":
                 self._command(line, [given])
         elif method in _RUNS_SQL and first is not None:
-            self._statements(line, self._sql(first))
+            self._statements(line, self._sql(first), name)
         elif _RUNS_COMMAND.match(method):
             self._command(line, arguments)
         elif (action := self._orm(node, name, method, receiver, arguments)) is not None:
             shown = _words(receiver.rpartition(".")[2] if method == "deleteMany" else HOLE)
             module.destroys.append((line, action, shown))
+        if len(module.destroys) > before:
+            # `Order.destroy({ truncate: true, transaction })`
+            passed = {
+                text.split(".")[0] for argument in arguments[:5] for text in _names_in(argument)
+            }
+            on = "" if _RUNS_COMMAND.match(method) else name.split(".")[0]
+            module.acts_on.setdefault(line, []).append((on, passed))
 
     def _orm(
         self, node: Node, name: str, method: str, receiver: str, arguments: list[Node]
@@ -810,7 +899,12 @@ class _Reader:
             table = self._sql(first) if first is not None else ""
             return None if THROWAWAY.search(table) or not receiver else f"{method}()"
         if method == "truncate" and receiver and (first is None or first.type == "object"):
-            return "truncate()"
+            called = node.child_by_field_name("function")
+            table_node = called.child_by_field_name("object") if called is not None else None
+            # `Order.truncate()`, `knex("orders").truncate()`; not the handle of an open file.
+            plain = table_node is not None and table_node.type == "identifier"
+            rows = holder[:1].isupper() or re.search(r"(?i)model|repo|table", holder)
+            return "truncate()" if rows or not plain else None
         if method == "destroy" and first is not None:
             emptied = _true(options.get("truncate")) or (everything and "where" in options)
             return "destroy() of all rows" if emptied else None
@@ -849,7 +943,7 @@ class _Reader:
         self.module.destroys.append((line, "prisma reset", HOLE))
         self._prisma(line, sqlite=False)
 
-    def _statements(self, line: int, sql: str) -> None:
+    def _statements(self, line: int, sql: str, name: str) -> None:
         module = self.module
         for statement in statements(sql):
             if created := CREATE_DATABASE.match(statement):
@@ -857,14 +951,18 @@ class _Reader:
                 database = bare(created.group(1))
                 if HOLE not in database:  # a name that can be matched
                     module.created.add(database)
+            if temporary := _TEMPORARY.match(statement):
+                self.temporary.add(bare(temporary.group(1)))
             text = statement.strip().lower()
-            module.rolls_back |= text.startswith("rollback")
+            if text.startswith("rollback"):
+                module.rolls_back = True
+                module.undone_on.add(name.split(".")[0])
             module.commits |= text.startswith("commit")
             module.begins |= text.startswith(("begin", "start transaction"))
             module.destroys += [
-                (line, action, name)
-                for action, name in destructive(statement)
-                if not _OWN_TABLE.search(name)
+                (line, action, table)
+                for action, table in destructive(statement)
+                if not _OWN_TABLE.search(table)
             ]
 
     def _sql(self, node: Node, depth: int = 0) -> str:
@@ -904,6 +1002,19 @@ class _Reader:
         if inner.type in {"identifier", "member_expression"}:
             return f"{{{_words(_name(inner))}}}"
         return HOLE
+
+
+def _runs_nothing(node: Node) -> bool:
+    """Whether an object is a stand-in for a connection: a `query()` that passes nothing on."""
+    for child in node.named_children[:100]:
+        name = child.child_by_field_name("name" if child.type == "method_definition" else "key")
+        value = child if child.type == "method_definition" else child.child_by_field_name("value")
+        if name is None or value is None or _key(name) not in _RUNS_SQL:
+            continue
+        if value.type in _FUNCTIONS or value.type == "method_definition":
+            text = (value.text or b"")[:20_000]
+            return not re.search(rb"\.\s*(query|execute|unsafe|raw|apply|call)\b", text)
+    return False
 
 
 def _left_out(node: Node) -> bytes:

@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from assayly.models import Location
-from assayly.packs.app._isolation_javascript import SUFFIXES, Prisma
+from assayly.packs.app._isolation_javascript import DATABASE_VARIABLE, SUFFIXES, Prisma
 from assayly.packs.app._isolation_records import MAX_BYTES, names_target
 from assayly.packs.app._tools import TEST_PATH, iter_files
 
@@ -35,11 +35,19 @@ _MAKES_TARGET = re.compile(
     r"(?i)\bdocker([ -]compose|\s+run)\b|\btestcontainers\b|\bcreatedb\b"
     r"|\bcreate\s+database\b|\.env\.test\b|\bexport\s+(\w+_)?DATABASE_URL="
 )
-_COMMENTS = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
+# Containers for a database, by the name of the script or of a file for Docker Compose.
+_FOR_DATABASE = re.compile(
+    r"(?i)(^|[^a-z])(db|database|postgres(ql)?|pg|mysql|mariadb)([^a-z]|$)|[.-]test\b"
+)
+_RUNS_SCRIPT = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-s\s+)?([\w:.-]+)")
+_CONFIG_OPTION = re.compile(r"(?:\s--config|\s-c)[\s=]+[\"']?([\w@./-]+)")
+_MAX_SCRIPTS = 200  # test commands read in one package.json
+_MAX_COMMAND = 5_000  # characters of one
+_COMMENTS = re.compile(r'("(?:[^"\\]|\\.)*(?:"|\Z))|//[^\n]*|/\*.*?(?:\*/|\Z)', re.S)
 _TRAILING_COMMA = re.compile(r",(\s*[}\]])")
 _ASSIGNED = re.compile(r"(?:^|\s)([A-Z][A-Z0-9_]*)=[^\s$]")
 _TEST_FILE = re.compile(r"\.env\.(test|testing|ci)\b")
-_DATASOURCE = re.compile(r"\bdatasource\s+\w+\s*\{([^}]*)\}")
+_DATASOURCE = re.compile(r"\bdatasource\s+\w+\s*\{([^{}]*)\}")
 _SETUP_KEYS = ("setupFiles", "setupFilesAfterEnv", "globalSetup", "globalTeardown")
 
 
@@ -55,7 +63,8 @@ class ScriptFiles:
         # Folders whose test command sets the target -> whether for end-to-end tests only.
         self.test_commands: dict[str, bool] = {}
         # Folder, whether for end-to-end tests only, and a program its test command starts first.
-        self._started: list[tuple[str, bool, str]] = []
+        self._started: dict[tuple[str, bool, str], None] = {}
+        self.named_configs: list[tuple[str, str]] = []  # folder, `--config` of its test command
         self._packages: dict[str, str] = {}  # name of a package of the project -> its folder
         self._mains: dict[str, list[str]] = {}  # folder -> entry points
         self._paths: dict[str, list[tuple[str, list[str]]]] = {}  # folder -> import aliases
@@ -74,6 +83,11 @@ class ScriptFiles:
         self._wrapped(target)
         for path in iter_files(target, pattern="*.prisma"):
             self._schema(path.relative_to(target).as_posix(), path)
+        # Folders with an environment file that tests load.
+        self.test_files = {
+            str(path.relative_to(target).parent.as_posix())
+            for path in iter_files(target, pattern=".env.test*")
+        }
         self.named = {script_name(rel): rel for rel in self.files}
         self.configs = [rel for rel in self.files if _CONFIG.search(rel)]
 
@@ -96,22 +110,33 @@ class ScriptFiles:
             if isinstance(data.get(key), str)
         ]
         scripts = data.get("scripts")
-        tests = {
-            name: command
+        scripts = {
+            name: command[:_MAX_COMMAND]
             for name, command in (scripts.items() if isinstance(scripts, dict) else ())
-            if isinstance(command, str) and re.search(r"(^|[:_-])(test|e2e)", name)
+            if isinstance(command, str)
         }
-        for name, command in tests.items():
-            others = any("e2e" not in other for other in tests)
-            only_e2e = "e2e" in name and others
+        tests = [name for name in scripts if re.search(r"(^|[:_-])(test|e2e)", name)]
+        for name in tests[:_MAX_SCRIPTS]:
+            # `pretest`, and what `npm run db:up && vitest` runs first.
+            command = _RUNS_SCRIPT.sub(
+                lambda found: scripts.get(found.group(1), found.group()), scripts[name], count=10
+            )
+            command = f"{scripts.get(f'pre{name}', '')} ; {command}"
+            only_e2e = "e2e" in name and any("e2e" not in other for other in tests)
+            runs_tests = name == "test" or _RUNNER.search(command)
+            contained = _CONTAINER.search(command) and (
+                runs_tests or _FOR_DATABASE.search(f"{name.partition(':')[2]} {command}")
+            )
             if (
                 _TEST_FILE.search(command)
-                or _CONTAINER.search(command)
-                or any(map(names_target, _ASSIGNED.findall(command)))
+                or contained
+                or any(map(_sets, _ASSIGNED.findall(command)))
             ):
                 self._sets_target(folder, only_e2e)
             before = _RUNNER.split(command, maxsplit=1)[0]
-            self._started += [(folder, only_e2e, found) for found in _STARTED.findall(before)]
+            self._started |= {(folder, only_e2e, found): None for found in _STARTED.findall(before)}
+            for config in _CONFIG_OPTION.findall(command):
+                self.named_configs.append((folder, _join(folder, config)))
         if isinstance(jest := data.get("jest"), dict):
             self._jest(folder, jest)
 
@@ -120,14 +145,17 @@ class ScriptFiles:
 
     def _jest(self, folder: str, options: dict[str, Any]) -> None:
         """Note the setup files that options of Jest name, relative to its root folder."""
-        root = options.get("rootDir")
-        root = _join(folder, root) if isinstance(root, str) else folder
-        for key in _SETUP_KEYS:
-            values = options.get(key)
-            for value in values if isinstance(values, list) else [values]:
-                if isinstance(value, str):
-                    name = _join(root, value.replace("<rootDir>", ".").lstrip("/"))
-                    self.package_setups.setdefault(folder, []).append(name)
+        projects = options.get("projects")
+        parts = [p for p in projects if isinstance(p, dict)] if isinstance(projects, list) else []
+        for part in [options, *parts]:
+            root = part.get("rootDir")
+            root = _join(folder, root) if isinstance(root, str) else folder
+            for key in _SETUP_KEYS:
+                values = part.get(key)
+                for value in values if isinstance(values, list) else [values]:
+                    if isinstance(value, str):
+                        name = _join(root, value.replace("<rootDir>", ".").lstrip("/"))
+                        self.package_setups.setdefault(folder, []).append(name)
 
     def _wrapped(self, target: Path) -> None:
         """Note the packages whose test command runs a script that makes a database first."""
@@ -135,16 +163,16 @@ class ScriptFiles:
         if any(name.endswith("sh") for *_, name in self._started):
             for path in iter_files(target, pattern="*.*sh"):
                 shell[path.relative_to(target).as_posix()] = path
+        makes: dict[str, bool] = {}
         for folder, only_e2e, name in self._started:
             rel = _join(folder, name)
-            program = shell.get(rel) or (None if TEST_PATH.search(rel) else self.files.get(rel))
-            try:
-                if program is None or program.stat().st_size > MAX_BYTES:
-                    continue
-                if _MAKES_TARGET.search(program.read_text("utf-8", "replace")):
-                    self._sets_target(folder, only_e2e)
-            except OSError:
-                continue
+            if rel not in makes:
+                program = shell.get(rel)
+                if program is None and not TEST_PATH.search(rel):
+                    program = self.files.get(rel)
+                makes[rel] = program is not None and _makes_target(program)
+            if makes[rel]:
+                self._sets_target(folder, only_e2e)
 
     def _aliases(self, rel: str, data: dict[str, Any]) -> None:
         options = data.get("compilerOptions")
@@ -245,6 +273,21 @@ class ScriptFiles:
                     if candidate in self.files:
                         return candidate
         return None
+
+
+def _sets(variable: str) -> bool:
+    """Whether a variable says which database to use: DATABASE_URL, DB_HOST, DB_NAME."""
+    named = names_target(variable) or variable.endswith("NAME")
+    return named and bool(DATABASE_VARIABLE.search(variable))
+
+
+def _makes_target(program: Path) -> bool:
+    try:
+        if program.stat().st_size > MAX_BYTES:
+            return False
+        return bool(_MAKES_TARGET.search(program.read_text("utf-8", "replace")))
+    except OSError:
+        return False
 
 
 def _join(folder: str, name: str) -> str:
