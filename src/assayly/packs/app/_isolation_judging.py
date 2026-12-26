@@ -225,6 +225,8 @@ class Project:
         if rel in self._scripts.files:
             above = [str(folder) for folder in PurePosixPath(rel).parents]
             near = [name for folder in above for name in self._setups.get(folder, [])]
+            if not re.search(r"(?i)e2e|playwright|\.spec\.", rel):
+                near = [name for name in near if "playwright" not in name]
             near += self._helpers(rel)
             return [name for name in dict.fromkeys(near) if name != rel]
         found = [str(folder / "conftest.py") for folder in PurePosixPath(rel).parents]

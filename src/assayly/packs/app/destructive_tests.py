@@ -80,6 +80,8 @@ def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Fin
         return None
     created = set().union(*(part.created for part in unit))
     destroys = shared(module.destroys, created)
+    if module.script and module.rolls_back and not module.commits:
+        destroys = []  # inside a transaction that every test undoes
     # Says nothing about a function of the application, which may connect by itself.
     sqlite = only_sqlite(project, unit)
     source = environment_source(project, unit, imports) if destroys and not sqlite else None

@@ -93,6 +93,7 @@ def test_ways_to_destroy(config: RunConfig, clock: Iterator[datetime], statement
         "execSync('npx prisma migrate deploy');",
         "console.log('DROP TABLE orders');",
         "/DROP TABLE/.exec('DROP TABLE orders');",
+        "await assert.rejects(pool.query('TRUNCATE orders'), { code: '42501' });",
         "expect(await codeOf(pool.query('TRUNCATE orders'))).toBe('42501');",
         "const denied = [sql`DROP TABLE orders`, sql`TRUNCATE orders`];",
         "// pool.query('DROP TABLE orders')",
@@ -209,6 +210,7 @@ def test_connections_that_do_not(config: RunConfig, clock: Iterator[datetime], m
         ("const db = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL });", False),
         ("const testDb = new PrismaClient();\nawait fill(testDb);", True),
         ("const dialect = process.env.DB_DIALECT ?? 'sqlite';", False),
+        ("process.env.DB_STORAGE = ':memory:';", False),
         ('if (process.env.NODE_ENV !== "test") throw new Error();', True),
         ('expect(title.includes("test"));', True),
     ],
@@ -534,6 +536,63 @@ def test_words_about_a_test_database(
         _found(config, clock, {"src/db.ts": DB, "tests/a.test.ts": f"{words}\n{WIPE}"}) == expected
     )
     assert _found(config, clock, helper) == expected
+
+
+@pytest.mark.parametrize(
+    ("chosen", "reported"),
+    [
+        ("knexfile[process.env.NODE_ENV || 'development']", False),
+        ("knexfile[env]", False),
+        ("env === 'test' ? testConfig : knexfile.main", False),
+        ("env === 'test' ? { ...knexfile.main, debug } : knexfile.main", True),
+        ("knexfile.main", True),
+    ],
+)
+def test_settings_chosen_by_environment(
+    chosen: str, reported: bool, config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "knexfile.js": "module.exports = { main: { connection: process.env.DATABASE_URL } };\n",
+        "src/db.ts": 'import knex from "knex";\nimport knexfile from "../knexfile";\n'
+        f"const env = process.env.NODE_ENV;\nexport default knex({chosen});\n",
+        "tests/a.test.ts": 'import db from "../src/db";\nawait db("orders").del();\n',
+    }
+
+    assert _found(config, clock, files) == (["tests/a.test.ts"] if reported else [])
+
+
+def test_a_transaction_that_is_undone(config: RunConfig, clock: Iterator[datetime]) -> None:
+    undone = f'{WIPE}afterEach(() => client.query("ROLLBACK"));\n'
+    files = {
+        "src/db.ts": DB,
+        "tests/a.test.ts": undone,
+        "tests/b.test.ts": f'{undone}await client.query("COMMIT");\n',
+    }
+
+    assert _found(config, clock, files) == ["tests/b.test.ts"]
+
+
+def test_a_configuration_of_playwright(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "playwright.config.ts": "// The server uses a throwaway database.\nexport default {};\n",
+        "tests/a.test.ts": WIPE,
+        "tests/b.spec.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == ["tests/a.test.ts"]
+
+
+def test_syntax_newer_than_the_grammar(config: RunConfig, clock: Iterator[datetime]) -> None:
+    newer = (
+        'vi.mock("node:fs", async (get) => ({ ...(await get<typeof import("node:fs")>()) }));\n'
+        "async function a() {\n  await using file = await open();\n  cache.delete(file);\n}\n"
+    )
+    files = {"src/db.ts": DB, "tests/a.test.ts": newer, "tests/b.test.ts": newer + WIPE}
+
+    report = _run(config, clock, files)
+    assert _reported(report) == ["tests/b.test.ts"]
+    assert len(report.findings) == 1
 
 
 def test_a_migration_run_backwards(config: RunConfig, clock: Iterator[datetime]) -> None:

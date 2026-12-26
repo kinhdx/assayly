@@ -92,11 +92,17 @@ _SPEAKS_OF_TESTS = re.compile(
 )
 # Tables that a test makes for itself, next to the words of THROWAWAY.
 _OWN_TABLE = re.compile(r"(?i)(^|_)(spec|e2e|scratch|throwaway|probe)(_|$)")
+# Written since the grammar was: `importActual<typeof import("./db")>()` and `using`. Both are
+# changed to something of the same length that it knows, so that lines and names stay.
+_TYPE_OF_IMPORT = re.compile(rb"""<\s*typeof\s+import\(\s*["'][^"'\n]*["']\s*\)[\w.]*\s*>""")
+_USING = re.compile(rb"(?m)^(\s*)(await )?using(?= \w+ =)")
+_LOSES = re.compile(rb"(?i)drop|truncate|delete")
 _STEPS = frozenset(
     {"await_expression", "expression_statement", "return_statement", "arrow_function"}
 )
 _ENVIRONMENTS = frozenset({"process.env", "Bun.env", "import.meta.env"})
 _MODE = re.compile(r"(?i)node_?env|(^|\.|_)(env|environment|mode|stage)$")
+_SETTINGS = re.compile(r"(?i)sqlite|config|database|(^|[^a-z])db([^a-z]|$)|_tests?$|dsn|url$")
 _TARGET_NAME = re.compile(r"(?i)url|uri|dsn|host|server|database|(^|[._])db|conn")
 _TEST_FILE = re.compile(r"(^|/|\s)\.env\.(test|testing|ci)\b")
 _DATABASE_NAME = re.compile(
@@ -133,7 +139,9 @@ def read_javascript(
         if path.stat().st_size > MAX_BYTES:
             return None
         source = path.read_bytes()
-        tree = Parser(_LANGUAGES.get(PurePosixPath(rel).suffix.lower(), _JAVASCRIPT)).parse(source)
+        known = _TYPE_OF_IMPORT.sub(lambda found: b" " * len(found.group()), source)
+        known = _USING.sub(lambda found: found[1] + b" " * len(found[2] or b"") + b"const", known)
+        tree = Parser(_LANGUAGES.get(PurePosixPath(rel).suffix.lower(), _JAVASCRIPT)).parse(known)
         reader = _Reader(resolve, prisma, bool(_SPEAKS_OF_TESTS.search(source)))
         reader.walk(tree.root_node)
         return reader.module
@@ -248,6 +256,8 @@ class _Reader:
         elif kind in {"identifier", "shorthand_property_identifier"}:
             if node.id not in self.skipped:
                 self.module.used.add(_text(node))
+        elif kind == "ternary_expression":
+            self._by_mode(node)
         elif kind == "binary_expression":
             self._compare(node)
         elif kind == "array":
@@ -261,12 +271,12 @@ class _Reader:
         elif kind == "string":
             text = _string(node)
             self.module.own_database |= bool(_CREATES.match(text))
-            self.module.sets_target |= bool(_TEST_FILE.search(text))
+            self.module.sets_target |= bool(_TEST_FILE.search(text)) or text == ":memory:"
             self.test_text |= bool(TEST_DATABASE.match(text) or _LITERAL_URL.match(text))
         elif kind in {"call_expression", "new_expression"}:
             self._call(node)
         elif kind == "ERROR":
-            self.module.broken |= bool(re.search(rb"(?i)drop|truncate|delete", node.text or b""))
+            self.module.broken |= bool(_LOSES.search(_left_out(node)))
 
     # Imports and exports
 
@@ -458,6 +468,10 @@ class _Reader:
 
     def _member(self, node: Node) -> None:
         inner = node.child_by_field_name("object")
+        index = node.child_by_field_name("index")
+        if index is not None and inner is not None and _name(inner) not in _ENVIRONMENTS:
+            # `knexfile[process.env.NODE_ENV]`: tests have an entry of their own.
+            self.module.sets_target |= any(map(_MODE.search, _names_in(index)))
         if inner is not None:
             self.skipped.add(inner.id)
         if node.id in self.skipped or (inner is not None and inner.type == "call_expression"):
@@ -488,6 +502,21 @@ class _Reader:
                 self.test_mode = True
             else:
                 self.module.guarded |= any(map(_TARGET_NAME.search, names))
+
+    def _by_mode(self, node: Node) -> None:
+        """`NODE_ENV === "test" ? sqlite : server`: tests have settings of their own."""
+        condition = node.child_by_field_name("condition")
+        test = _unwrap(condition) if condition is not None else node
+        if test.type != "binary_expression" or _operator(test) not in {"==", "==="}:
+            return
+        sides = [test.child_by_field_name("left"), test.child_by_field_name("right")]
+        chosen = node.child_by_field_name("consequence")
+        if chosen is None or not any(map(SAFE.match, _texts([s for s in sides if s is not None]))):
+            return
+        names = [_name(side) for side in sides if side is not None]
+        words = [*_names_in(chosen), *_texts([chosen])]
+        if any(map(_MODE.search, names)) and any(map(_SETTINGS.search, words)):
+            self.module.sets_target = True
 
     def _class(self, node: Node) -> None:
         name = node.child_by_field_name("name")
@@ -589,6 +618,14 @@ class _Reader:
         module, tool = self.module, name.split(".")[0]
         if method == "rollback":
             module.rolls_back = True
+        elif method == "commit":
+            module.commits = True
+        if tool == "assert" and method in {"rejects", "throws"} and arguments:
+            start, end = _line(arguments[0]), arguments[0].end_point[0] + 1
+            if not {start, end} <= module.failing:
+                module.failing.update(range(start, end + 1))
+        if ".mock." in name:  # node:test: `t.mock.method(pool, "query", ...)`
+            module.mocks = True
         if tool not in {"vi", "vitest", "jest", "sinon", "mock"}:
             return
         first = _unwrap(arguments[0]) if arguments else None
@@ -805,6 +842,7 @@ class _Reader:
                 if HOLE not in database:  # a name that can be matched
                     module.created.add(database)
             module.rolls_back |= statement.strip().lower().startswith("rollback")
+            module.commits |= statement.strip().lower().startswith("commit")
             module.destroys += [
                 (line, action, name)
                 for action, name in destructive(statement)
@@ -848,6 +886,17 @@ class _Reader:
         if inner.type in {"identifier", "member_expression"}:
             return f"{{{_words(_name(inner))}}}"
         return HOLE
+
+
+def _left_out(node: Node) -> bytes:
+    """The text of a syntax error outside the parts of it that were understood."""
+    text, start, parts = node.text or b"", node.start_byte, []
+    last = start
+    for child in node.named_children:
+        if re.search(r"(statement|declaration|^call_expression|^comment)$", child.type):
+            parts.append(text[last - start : child.start_byte - start])
+            last = child.end_byte
+    return b" ".join([*parts, text[last - start :]])
 
 
 def _line(node: Node) -> int:
