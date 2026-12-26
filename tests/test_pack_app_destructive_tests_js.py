@@ -196,10 +196,10 @@ def test_connections_that_do_not(config: RunConfig, clock: Iterator[datetime], m
         ('if (!process.env.DATABASE_URL.includes("localhost")) throw new Error();', False),
         ("if (!/_test$/.test(databaseName)) throw new Error();", False),
         ('if (dbName !== "test") throw new Error();', False),
-        (
-            "if (!/@(127\\.0\\.0\\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? '')) stop();",
-            False,
-        ),
+        ("if (/^127[.]0/.test(process.env.DB_HOST) === false) stop();", False),
+        # The default is for tests, but a value from the shell stays.
+        ('process.env.DATABASE_URL ??= "postgres://localhost/shop_test";', True),
+        ('process.env.DB_HOST = process.env.DB_HOST || "x"; // or the test database', True),
         ("const OK = ['shop_test', 'ci'];\nif (!OK.includes(process.env.DB_NAME)) stop();", False),
         ("const OK = ['shop', 'ci'];\nif (!OK.includes(process.env.DB_NAME)) stop();", True),
         ("await admin.query(`CREATE DATABASE ${name}`);", False),
@@ -517,7 +517,7 @@ def test_a_json_configuration_of_jest(config: RunConfig, clock: Iterator[datetim
     [
         ("// Runs on the shop_test database.", False),
         ("if (env.DB_NAME !== env.DB_NAME_TEST) stop();", False),
-        ("// Needs a throwaway one: DB_PORT=5434 npm test", False),
+        ("// Every run starts with a disposable schema.", False),
         ("// Start it with docker compose up.", False),
         ("// Reads .env.test when it is there.", False),
         ("// Starts from an empty database.", True),
@@ -564,14 +564,15 @@ def test_settings_chosen_by_environment(
 
 
 def test_a_transaction_that_is_undone(config: RunConfig, clock: Iterator[datetime]) -> None:
-    undone = f'{WIPE}afterEach(() => client.query("ROLLBACK"));\n'
+    undone = f'{WIPE}client.query("BEGIN");\nafterEach(() => client.query("ROLLBACK"));\n'
     files = {
         "src/db.ts": DB,
         "tests/a.test.ts": undone,
         "tests/b.test.ts": f'{undone}await client.query("COMMIT");\n',
+        "tests/c.test.ts": undone.replace("BEGIN", "SELECT 1"),
     }
 
-    assert _found(config, clock, files) == ["tests/b.test.ts"]
+    assert _found(config, clock, files) == ["tests/b.test.ts", "tests/c.test.ts"]
 
 
 def test_a_configuration_of_playwright(config: RunConfig, clock: Iterator[datetime]) -> None:

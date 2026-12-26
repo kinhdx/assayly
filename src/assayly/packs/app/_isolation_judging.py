@@ -189,10 +189,17 @@ class Project:
         return rel not in self._scripts.files or self._says(rel, MAY_CONNECT)
 
     def speaks_of_test_database(self, rel: str) -> bool:
-        """Whether a script, its setup files or its helpers have words about a test database."""
+        """Whether a script, its setup files or its helpers have words about a test database.
+
+        Words next to a default do not count: `process.env.DATABASE_URL ??= ".../shop_test"` says
+        what is used when nothing is set, and leaves in place what the shell has.
+        """
         if rel not in self._scripts.files:
             return False
-        return any(self._says(name, _TEST_DATABASE) for name in [rel, *self.around(rel)])
+        unit = [rel, *self.around(rel)]
+        if any(part.keeps_target for part in filter(None, map(self.module, unit))):
+            return False
+        return any(self._says(name, _TEST_DATABASE) for name in unit)
 
     def _says(self, rel: str, words: re.Pattern[bytes]) -> bool:
         """Whether the text of a file has some words: a quick look, instead of parsing it."""

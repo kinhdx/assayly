@@ -253,6 +253,10 @@ class _Reader:
             self._declare(node)
         elif kind == "assignment_expression":
             self._assign(node)
+        elif kind == "augmented_assignment_expression":  # `process.env.X ??= "..."`
+            left = node.child_by_field_name("left")
+            variable = _environment_read(left) if left is not None else None
+            self.module.keeps_target |= variable is not None and names_target(variable)
         elif kind == "if_statement":
             self._when_missing(node)
         elif kind in {"member_expression", "subscript_expression"}:
@@ -425,6 +429,8 @@ class _Reader:
             self.skipped.add(left.id)
             if node.id not in self.defaults and not _follows_environment(right):
                 self._variable(variable, sets=True)
+            elif names_target(variable):
+                self.module.keeps_target = True
         elif _name(left) in {"module.exports", "exports"}:
             value = _unwrap(right)
             if value.type == "identifier":
@@ -628,6 +634,8 @@ class _Reader:
             module.rolls_back = True
         elif method == "commit":
             module.commits = True
+        elif method in {"begin", "beginTransaction", "startTransaction", "transaction"}:
+            module.begins = True
         if tool == "assert" and method in {"rejects", "throws"} and arguments:
             start, end = _line(arguments[0]), arguments[0].end_point[0] + 1
             if not {start, end} <= module.failing:
@@ -849,8 +857,10 @@ class _Reader:
                 database = bare(created.group(1))
                 if HOLE not in database:  # a name that can be matched
                     module.created.add(database)
-            module.rolls_back |= statement.strip().lower().startswith("rollback")
-            module.commits |= statement.strip().lower().startswith("commit")
+            text = statement.strip().lower()
+            module.rolls_back |= text.startswith("rollback")
+            module.commits |= text.startswith("commit")
+            module.begins |= text.startswith(("begin", "start transaction"))
             module.destroys += [
                 (line, action, name)
                 for action, name in destructive(statement)

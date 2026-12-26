@@ -84,6 +84,8 @@ class Module:
     script: bool = False
     rolls_back: bool = False
     commits: bool = False
+    begins: bool = False  # a transaction
+    keeps_target: bool = False  # sets such a variable, but only when it is missing
     own_database: bool = False  # creates a database or schema
     throwaway: bool = False  # uses a server or database made for the run, or a stand-in for one
     forwards: list[tuple[str, str, str]] = field(default_factory=list)  # `export { a } from "./b"`
