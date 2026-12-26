@@ -74,7 +74,7 @@ made itself.
 Files ending in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` are parsed with
 [tree-sitter](https://tree-sitter.github.io/); Node.js is not needed. A test is read together with the
 setup files that Jest, Vitest or Playwright is configured with, and the test helpers they import: files
-in a folder of tests, or with a name such as `test-utils`. A helper that destroys data is reported itself.
+in a folder of tests, or with a name such as `test-utils`. A helper that destroys data is reported itself, not the tests that call it.
 Imports are followed through relative paths, `paths` in `tsconfig.json` and the packages of a monorepo.
 
 **Destroys data:** the SQL above, passed to `query()`, `execute()`, `unsafe()`, `raw()` or a tagged

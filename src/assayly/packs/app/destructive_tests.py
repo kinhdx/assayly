@@ -51,14 +51,15 @@ class TestIsolationCheck(Check):
         project = Project(ctx.target)
         findings: list[Finding] = []
         unread = list(project.unread)
-        for rel in project.tests():
-            ctx.note_input(rel)
-            if not project.worth_reading(rel):
-                continue
-            module = project.module(rel)
-            if module is None or (module.broken and not module.destroys):
-                unread.append(rel)
-            else:
+        for find in (project.tests, project.helpers):  # helpers are known once tests are read
+            for rel in find():
+                ctx.note_input(rel)
+                if not project.worth_reading(rel):
+                    continue
+                module = project.module(rel)
+                if module is None or (module.broken and not module.destroys):
+                    unread.append(rel)
+                    continue
                 finding = _judge(ctx, project, rel, module)
                 if finding is not None:
                     findings.append(finding)

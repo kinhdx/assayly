@@ -94,6 +94,9 @@ _TEST_DATABASE = re.compile(
 _IMPORTS = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?["'`]([^"'`\n]{1,300})["'`]""")
 _PASSES_ON = re.compile(rb"\bexport\s*[*{]")
 _MAX_HELPERS = 20
+# A script for tests outside their folders: `test-utils/db.ts`, `src/testing.ts`. Words such as
+# "sandbox" and "temp" are left out here: files of the application have them too.
+_FOR_TESTS = re.compile(r"(?i)(^|[^a-z])(tests?|testing|fixtures?)([^a-z]|$)")
 _MAX_FORWARDS = 5  # files that only pass an export on
 # With stand-ins in the test, what a called function gets may not be a connection at all.
 _MOCKS = frozenset({"unittest.mock", "mock", "pytest_mock"})
@@ -133,7 +136,9 @@ class Project:
         for config in scripts.configs:
             module = self.module(config)
             folder = PurePosixPath(config).parent
-            named = [scripts.setup(folder, n) for n in sorted(module.setups)] if module else []
+            homes = [folder, folder / module.root.lstrip("/")] if module else []
+            names = sorted(module.setups) if module else []
+            named = [scripts.setup(home, name) for name in names for home in homes]
             found.setdefault(str(folder), []).extend([config, *filter(None, named)])
         for place, config in scripts.named_configs:  # `vitest --config config/vitest.config.ts`
             if config in scripts.files and (module := self.module(config)) is not None:
@@ -157,6 +162,11 @@ class Project:
             or PurePosixPath(rel).name == "conftest.py"
             or rel in self._setup_files
         )
+
+    def helpers(self) -> list[str]:
+        """The helpers of the tests judged so far that are outside the folders of tests."""
+        used = {name for names in self._helped.values() for name in names}
+        return sorted(filter(_FOR_TESTS.search, used.difference(self.tests())))
 
     def module(self, rel: str) -> Module | None:
         if rel not in self._modules:
@@ -187,7 +197,9 @@ class Project:
         named = {found.group(1) for found in _IMPORTS.finditer(text)}
         files = [self._scripts.resolve(rel, name.decode("utf-8", "replace")) for name in named]
         near = [self._scripts.named[name] for name in files if name is not None]
-        return any(self.may_destroy(name) or self._forwards(name) for name in near)
+        # A helper outside the folders of tests is found, and judged, through the tests that use it.
+        helpers = [name for name in near if _FOR_TESTS.search(name) and not TEST_PATH.search(name)]
+        return bool(helpers) or any(self.may_destroy(n) or self._forwards(n) for n in near)
 
     def _forwards(self, rel: str) -> bool:
         return self._says(rel, _PASSES_ON)
@@ -301,7 +313,8 @@ class Project:
                 break
             rel, function = waiting.pop(0)
             module = self.module(rel)
-            if module is None or TEST_PATH.search(rel):
+            # Test code is judged as a file of its own.
+            if module is None or TEST_PATH.search(rel) or _FOR_TESTS.search(rel):
                 continue
             if function in module.functions:
                 # The steps of a migration are tested on a database made for it.

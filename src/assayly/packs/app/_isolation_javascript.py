@@ -603,6 +603,8 @@ class _Reader:
         elif key in _SETUP_KEYS:
             values = value.named_children if value.type == "array" else [value]
             self.module.setups.update(filter(None, (self._path(item, 0) for item in values)))
+        elif key in {"rootDir", "root"} and (root := self._path(value, 0)):
+            self.module.root = root
         elif key == "dropSchema" and _text(value) == "true":
             self.module.destroys.append((_line(node), "dropSchema", HOLE))
 

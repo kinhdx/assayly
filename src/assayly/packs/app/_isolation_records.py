@@ -96,6 +96,7 @@ class Module:
     forwards: list[tuple[str, str, str]] = field(default_factory=list)  # `export { a } from "./b"`
     settings: set[str] = field(default_factory=set)  # names passed to a call that connects
     setups: set[str] = field(default_factory=set)  # setup files a test configuration names
+    root: str = "."  # the folder that names in a test configuration start from
     broken: bool = False  # has a syntax error next to words that may destroy data
 
 

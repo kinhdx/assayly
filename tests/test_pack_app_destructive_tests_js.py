@@ -679,6 +679,10 @@ def test_test_commands(
             '{"setupFiles": ["<rootDir>/own/env.ts"]}]}}'
         },
         {
+            "jest.config.js": 'module.exports = { rootDir: "own", '
+            'setupFiles: ["<rootDir>/env.ts"] };\n'
+        },
+        {
             "vitest.config.ts": 'export default { setupFiles: "./start.ts" };',
             "start.ts": 'import { start } from "./tests/start";\nstart();\n',
             "tests/start.ts": "export const start = () => Object.assign(process.env, "
@@ -761,6 +765,43 @@ def test_a_helper_that_calls_the_application(config: RunConfig, clock: Iterator[
     }
 
     assert _found(config, clock, files) == ["tests/help.ts"]  # where the call is
+
+
+@pytest.mark.parametrize(
+    "helper",
+    [
+        WIPE,
+        'import { wipe } from "../src/reset";\nbeforeEach(() => wipe());\n',
+        'import { pool } from "../src/db";\n'
+        'export const clean = () => pool.query("TRUNCATE orders");\n',
+    ],
+)
+def test_a_helper_outside_the_folders_of_tests(
+    config: RunConfig, clock: Iterator[datetime], helper: str
+) -> None:
+    files = {
+        "src/db.ts": DB,
+        "src/reset.ts": DB + "export async function wipe() { await pool.query('TRUNCATE a'); }\n",
+        "test-utils/db.ts": helper,
+        "tests/a.test.ts": 'import { clean } from "../test-utils/db";\nclean();\n',
+    }
+
+    assert _found(config, clock, files) == ["test-utils/db.ts"]
+    alone = files | {"tests/a.test.ts": "run();\n"}  # no test uses it
+    assert _found(config, clock, alone) == []
+
+
+def test_a_file_of_the_application_that_a_test_imports(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "src/db.ts": DB,
+        "src/sandbox-list.ts": 'import { pool } from "./db";\n'
+        'export const remove = () => pool.query("DROP TABLE orders");\n',
+        "tests/a.test.ts": 'import { list } from "../src/sandbox-list";\nlist();\n',
+    }
+
+    assert _found(config, clock, files) == []
 
 
 def test_a_configuration_of_playwright(config: RunConfig, clock: Iterator[datetime]) -> None:
