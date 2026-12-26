@@ -119,7 +119,9 @@ class _Module:
     sqlite_lines: list[int] = field(default_factory=list)
     sqlite: set[str] = field(default_factory=set)
     opened: list[str] = field(default_factory=list)  # other calls that connect, by name
-    used: set[str] = field(default_factory=set)  # names called or passed to a call
+    used: set[str] = field(default_factory=set)  # names read, as written
+    # Nodes that are part of a longer name, or name a connection only to replace it.
+    not_used: set[int] = field(default_factory=set)
     literal_target: bool = False  # connects to a host or URL written in the file
     guarded: bool = False  # compares something with a local host or a test mark
     test_target: bool = False  # reads such a variable named for tests
@@ -246,17 +248,18 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
         or _test_settings(unit)
         or _throwaway(imports)
-        or _only_sqlite(project, unit)
     ):
         return None
     created = set().union(*(part.created for part in unit))
     destroys = _shared(module.destroys, created)
-    source = _environment_source(project, unit, imports) if destroys else None
+    # Says nothing about a function of the application, which may connect by itself.
+    sqlite = _only_sqlite(project, unit)
+    source = _environment_source(project, unit, imports) if destroys and not sqlite else None
     if source is not None:
         does = f"runs {', '.join(sorted({action for _, action in destroys}))}"
         lines = sorted({line for line, _ in destroys})
     else:
-        source, does, lines = _through_calls(project, unit, created)
+        source, does, lines = _through_calls(project, unit, created, sqlite)
     if source is None:
         return None
     return ctx.finding(
@@ -288,7 +291,7 @@ def _shared(destroys: list[tuple[int, str, str]], created: set[str]) -> list[tup
 
 
 def _through_calls(
-    project: _Project, unit: list[_Module], created: set[str]
+    project: _Project, unit: list[_Module], created: set[str], sqlite: bool
 ) -> tuple[str | None, str, list[int]]:
     """For the first called function that destroys data: its connection, what it does, the calls."""
     module = unit[0]
@@ -297,8 +300,12 @@ def _through_calls(
     ):
         return None, "", []
     replaced = {_imported(name, part) for part in unit for name in part.patched}
+    engines = set().union(*(part.sqlite for part in unit))
     lines: dict[tuple[str, str], list[int]] = {}
     for line, written, arguments in module.calls:
+        # `wipe(session)`: the function works on the SQLite connection it is given.
+        if sqlite and (arguments & engines or any(map(_CONNECTION.search, arguments))):
+            continue
         if arguments & module.stand_ins or line in module.failing:
             continue
         name = _imported(written, module)
@@ -547,6 +554,13 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         module.names.update({a.asname or a.name: f"{name}.{a.name}" for a in node.names})
         # `from app import db`: db may be a module.
         module.imports.update(f"{name}.{a.name}".lstrip(".") for a in node.names if a.name != "*")
+    elif isinstance(node, ast.Name | ast.Attribute):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name | ast.Attribute):
+            module.not_used.add(id(node.value))
+        if id(node) not in module.not_used and isinstance(node.ctx, ast.Load):
+            module.used.add(_name(node))
+    elif isinstance(node, ast.Subscript) and _name(node.value).endswith("dependency_overrides"):
+        _replaced(module, [node.slice])
     elif isinstance(node, ast.Subscript) and _name(node.value).endswith("environ"):
         if id(node) not in module.defaults:
             _variable(module, node.slice, sets=isinstance(node.ctx, ast.Store))
@@ -554,10 +568,13 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         # Seen before the targets, which are deeper in the tree.
         if isinstance(node.value, ast.Call) and _name(node.value.func) in module.stand_ins:
             module.stand_ins.update(t.id for t in node.targets if isinstance(t, ast.Name))
-        if isinstance(node.value, ast.Call) and _sqlite_engine(node.value):
-            module.sqlite.update(_name(target).rsplit(".", 1)[-1] for target in node.targets)
+        if any(_name(target).endswith("dependency_overrides") for target in node.targets):
+            _replaced(module, [node.value])
+        _hold_sqlite(module, node.targets, node.value)
         if _follows_environment(node.value):
             module.defaults.update(id(target) for target in node.targets)
+    elif isinstance(node, ast.AnnAssign):
+        _hold_sqlite(module, [node.target], node.value)
     elif isinstance(node, ast.If):
         missing = _missing_variable(node.test)
         for step in node.body if missing else []:
@@ -584,13 +601,26 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         _call(node, module)
 
 
+def _replaced(module: _Module, nodes: list[ast.expr]) -> None:
+    """`app.dependency_overrides[get_db] = ...` names a connection to replace it, not to use it."""
+    for node in nodes:
+        module.not_used.add(id(node))
+        if isinstance(node, ast.Dict):
+            module.not_used.update(map(id, node.keys))
+
+
+def _hold_sqlite(module: _Module, targets: list[ast.expr], value: ast.expr | None) -> None:
+    if isinstance(value, ast.Call) and _sqlite_engine(value):
+        module.sqlite.update(_name(target).rsplit(".", 1)[-1] for target in targets)
+
+
 def _call(node: ast.Call, module: _Module) -> None:
     name = _name(node.func)
     method = name.rsplit(".", 1)[-1]
     first = node.args[0] if node.args else None
     passed_names = [_name(value) for value in [*node.args, *(word.value for word in node.keywords)]]
-    if "dependency_overrides" not in name:  # there a connection is replaced, not used
-        module.used.update((name, *passed_names))
+    if "dependency_overrides" in name:
+        _replaced(module, node.args)
     module.cleans_up |= (
         method == "rollback"
         or any(map(_rolls_back, node.keywords))

@@ -233,7 +233,14 @@ SQLITE = "create_engine(url, connect_args={'check_same_thread': False})"
             "app.dependency_overrides[connect] = local\napp.dependency_overrides.pop(connect)",
             False,
         ),
+        (f"engine: Engine = {SQLITE}\nengine.connect()", False),
+        (
+            f"engine = {SQLITE}\nfrom shop.db import connect\n"
+            "app.dependency_overrides = {connect: local}",
+            False,
+        ),
         # One that can be a server, next to it.
+        (f"local = {SQLITE}\nfrom shop import db\nengine = db.engine", True),
         (f"local = {SQLITE}\nfrom shop.db import engine", True),
         (f"local = {SQLITE}\nfrom shop import db\nengine = db.engine\nwipe(db.engine)", True),
         (f"local = {SQLITE}\nserver = pick(url)\nserver.connect()", True),
@@ -252,6 +259,22 @@ def test_engines_that_can_only_be_sqlite(
     drop = "Base.metadata.drop_all(engine)\n"
     in_test = {"shop/db.py": APP_DB, "tests/test_a.py": f"{head}{engine}\n{drop}"}
     assert bool(_reported(_run(config, clock, in_test))) is reported
+
+
+@pytest.mark.parametrize(
+    ("call", "reported"), [("wipe()", True), ("wipe(engine)", False), ("wipe(session)", False)]
+)
+def test_a_called_function_next_to_a_sqlite_engine(
+    config: RunConfig, clock: Iterator[datetime], call: str, reported: bool
+) -> None:
+    files = {
+        "shop/db.py": APP_DB,
+        "shop/reset.py": "from shop.db import connect\ndef wipe(conn=None):\n"
+        "    (conn or connect()).execute('TRUNCATE orders')\n",
+        "tests/test_a.py": "from sqlalchemy import create_engine\n"
+        f"from shop.reset import wipe\nengine = {SQLITE}\n{call}\n",
+    }
+    assert bool(_reported(_run(config, clock, files))) is reported
 
 
 def test_an_application_whose_engine_can_only_be_sqlite(
