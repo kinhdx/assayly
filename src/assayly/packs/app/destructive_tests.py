@@ -34,11 +34,11 @@ from assayly.packs.app._tools import TEST_PATH, iter_files
 TOOL = ToolInfo(name="assayly", version=__version__)
 MAX_BYTES = 1_000_000
 _MAX_LOCATIONS = 20
+_MAX_PARTS = 10  # of a dotted name
 _MAX_FUNCTIONS = 100  # followed from one call, within a file
 
 _EXECUTE = frozenset({"execute", "executemany", "executescript", "exec_driver_sql"})
 _CONNECT = re.compile(r"(?i)^(create_(async_)?engine|(async_)?connect(_\w+)?|create_pool)$")
-_CREATES = re.compile(r"(?i)(^|\.)create_")
 _STATEMENT = re.compile(
     r"""(?isx) ^\s*
     (?: (?P<verb>drop\s+(?:table|database|schema|user|role|view|materialized\s+view)
@@ -115,8 +115,11 @@ class _Module:
     variables: set[str] = field(default_factory=set)  # environment variables that name a target
     reads_environment: bool = False
     connects: bool = False
-    sqlite: bool = False  # creates an engine that can only be SQLite
+    # Engines that can only be SQLite: the lines that create one, and the names that hold one.
+    sqlite_lines: list[int] = field(default_factory=list)
+    sqlite: set[str] = field(default_factory=set)
     opened: list[str] = field(default_factory=list)  # other calls that connect, by name
+    used: set[str] = field(default_factory=set)  # names called or passed to a call
     literal_target: bool = False  # connects to a host or URL written in the file
     guarded: bool = False  # compares something with a local host or a test mark
     test_target: bool = False  # reads such a variable named for tests
@@ -243,6 +246,7 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
         or _test_settings(unit)
         or _throwaway(imports)
+        or _only_sqlite(project, unit)
     ):
         return None
     created = set().union(*(part.created for part in unit))
@@ -306,6 +310,8 @@ def _through_calls(
         if owner is None or owner.guarded or owner.sets_target or owner.literal_target:
             continue
         if _throwaway(owner.imports) or _local_driver(owner.imports) or _test_settings([owner]):
+            continue
+        if _only_sqlite(project, [owner]):
             continue
         reached = _reached(owner, function)
         inside = [
@@ -403,6 +409,32 @@ def _own(action: str, name: str, created: set[str]) -> bool:
     return "." in name and name.split(".")[0] in created
 
 
+def _only_sqlite(project: _Project, unit: list[_Module]) -> bool:
+    """Whether the files make SQLite engines and use no connection that can be another one."""
+    if not any(part.sqlite_lines for part in unit):
+        return False
+    engines = set().union(*(part.sqlite for part in unit))
+    for part in unit:
+        for name in part.opened:
+            # `engine.connect()` uses an engine of these files.
+            receiver, _, method = name.rpartition(".")
+            if method != "connect" or receiver.rsplit(".", 1)[-1] not in engines:
+                return False
+        if any(_application_connection(project, part, name) for name in part.used):
+            return False
+    return True
+
+
+def _application_connection(project: _Project, module: _Module, name: str) -> bool:
+    """Whether a name is a connection the file imports from the application: `shop.db.engine`."""
+    parts = _imported(name, module).split(".")[:_MAX_PARTS]
+    for cut in range(len(parts) - 1, 0, -1):
+        owner = ".".join(parts[:cut])
+        if owner in module.imports and (files := project.first_party([owner])):
+            return any(map(_CONNECTION.search, parts[cut:])) and not TEST_PATH.search(files[0])
+    return False
+
+
 def _throwaway(imports: set[str]) -> bool:
     return bool({name.split(".")[0] for name in imports} & _THROWAWAY_MODULES)
 
@@ -431,6 +463,8 @@ def _environment_source(project: _Project, unit: list[_Module], imports: set[str
         if rel in replaced or module is None or not module.connects or TEST_PATH.search(rel):
             continue
         if module.guarded or module.literal_target or _throwaway(module.imports):
+            continue
+        if _only_sqlite(project, [module]):
             continue
         used = [module, *filter(None, map(project.module, project.first_party(module.imports)))]
         if any(part.reads_environment for part in used) and not _test_settings(used):
@@ -470,13 +504,12 @@ def _parse(path: Path, rel: str) -> _Module | None:
         for name in module.functions:
             if name.endswith(">"):
                 module.nested.setdefault(name.rpartition(".<")[0], []).append(name)
-        # `engine.connect()` uses an engine; it is no other server.
-        packages = {name.split(".")[0] for name in module.imports}
-        if module.sqlite and not any(
-            "." not in name or _CREATES.search(name) or name.split(".")[0] in packages
-            for name in module.opened
-        ):
-            module.literal_target = True
+        # A fixture that makes the engine hands it to tests under its own name.
+        module.sqlite.update(
+            name.rsplit(".", 1)[-1].strip("<>")
+            for name, (start, end) in module.functions.items()
+            if any(start <= line <= end for line in module.sqlite_lines[:_MAX_FUNCTIONS])
+        )
         module.calls.sort(key=lambda call: call[0])
         for line, action, name in module.destroys:
             module.destroys_at.setdefault(line, []).append((action, name))
@@ -521,6 +554,8 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         # Seen before the targets, which are deeper in the tree.
         if isinstance(node.value, ast.Call) and _name(node.value.func) in module.stand_ins:
             module.stand_ins.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        if isinstance(node.value, ast.Call) and _sqlite_engine(node.value):
+            module.sqlite.update(_name(target).rsplit(".", 1)[-1] for target in node.targets)
         if _follows_environment(node.value):
             module.defaults.update(id(target) for target in node.targets)
     elif isinstance(node, ast.If):
@@ -554,6 +589,8 @@ def _call(node: ast.Call, module: _Module) -> None:
     method = name.rsplit(".", 1)[-1]
     first = node.args[0] if node.args else None
     passed_names = [_name(value) for value in [*node.args, *(word.value for word in node.keywords)]]
+    if "dependency_overrides" not in name:  # there a connection is replaced, not used
+        module.used.update((name, *passed_names))
     module.cleans_up |= (
         method == "rollback"
         or any(map(_rolls_back, node.keywords))
@@ -598,7 +635,7 @@ def _call(node: ast.Call, module: _Module) -> None:
     if _CONNECT.match(called.rsplit(".", 1)[-1]) and called.split(".")[0] not in _LOCAL_DRIVERS:
         module.connects = True
         if _sqlite_engine(node):
-            module.sqlite = True
+            module.sqlite_lines.append(node.lineno)
         else:
             module.opened.append(called)
         # A host given by name is a target whatever it says; a first argument may be anything.
@@ -611,7 +648,8 @@ def _call(node: ast.Call, module: _Module) -> None:
 
 def _sqlite_engine(node: ast.Call) -> bool:
     """`create_engine(f"sqlite:///{path}")`, or one with an option no other driver takes."""
-    return any(_sql(value).lower().startswith("sqlite") for value in node.args[:1]) or any(
+    urls = [*node.args[:1], *(word.value for word in node.keywords if word.arg == "url")]
+    return any(_sql(url).lower().startswith("sqlite") for url in urls) or any(
         word.arg == "connect_args"
         and isinstance(word.value, ast.Dict)
         and any(

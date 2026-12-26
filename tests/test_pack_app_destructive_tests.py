@@ -226,7 +226,17 @@ SQLITE = "create_engine(url, connect_args={'check_same_thread': False})"
         (f"engine = {SQLITE}", False),
         (f"engine = {SQLITE}\nwith engine.connect() as conn:\n    pass", False),
         ("engine = create_engine(f'sqlite:///{path}')", False),
+        ("engine = create_engine(url=f'sqlite:///{path}')", False),
+        (f"def engine():\n    yield {SQLITE}\ndef test_b(engine):\n    engine.connect()", False),
+        (
+            f"engine = {SQLITE}\nfrom shop.db import connect\n"
+            "app.dependency_overrides[connect] = local\napp.dependency_overrides.pop(connect)",
+            False,
+        ),
         # One that can be a server, next to it.
+        (f"local = {SQLITE}\nfrom shop.db import engine", True),
+        (f"local = {SQLITE}\nfrom shop import db\nengine = db.engine\nwipe(db.engine)", True),
+        (f"local = {SQLITE}\nserver = pick(url)\nserver.connect()", True),
         (f"engine = {SQLITE} if lite else create_engine(url)", True),
         (f"engine = {SQLITE}\nimport psycopg\nconn = psycopg.connect(url)", True),
         (f"engine = {SQLITE}\nfrom shop.db import connect\nconn = connect()", True),
