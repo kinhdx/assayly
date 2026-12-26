@@ -244,8 +244,8 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
         return None
     created = set().union(*(part.created for part in unit))
     destroys = _shared(module.destroys, created)
-    if destroys:
-        source = _environment_source(project, unit, imports)
+    source = _environment_source(project, unit, imports) if destroys else None
+    if source is not None:
         does = f"runs {', '.join(sorted({action for _, action in destroys}))}"
         lines = sorted({line for line, _ in destroys})
     else:

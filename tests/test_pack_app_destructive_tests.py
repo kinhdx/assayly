@@ -486,6 +486,22 @@ def test_a_function_that_hides_one_of_the_same_name(
     assert _run(config, clock, files).findings == []
 
 
+def test_a_call_next_to_a_statement_whose_connection_is_not_seen(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "shop/db.py": APP_DB.replace("def connect", "def get_db"),
+        "shop/reset.py": "from shop.db import get_db\ndef wipe():\n"
+        "    get_db().execute('TRUNCATE orders')\n",
+        "tests/test_a.py": "from shop.reset import wipe\n"
+        "cursor.execute('DROP VIEW summary')\nwipe()\n",
+    }
+
+    [finding] = _run(config, clock, files).findings
+    assert [x.start_line for x in finding.locations] == [3]
+    assert "calls wipe()" in finding.message
+
+
 def test_a_helper_among_the_tests_is_reported_itself(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
