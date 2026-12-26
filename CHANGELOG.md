@@ -5,6 +5,15 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `app.test-isolation` reads JavaScript and TypeScript tests as well: SQL sent through `pg`, `mysql2`,
+  `postgres` and other drivers, and wipes by Prisma, Drizzle, TypeORM, Sequelize, Knex and Kysely. It
+  follows imports through `package.json` and `tsconfig.json`, and reads the setup files of Jest and
+  Vitest. Expect new findings for review. What it counts as isolated: `docs/app-test-isolation.md`.
+- Three new dependencies: `tree-sitter`, `tree-sitter-javascript` and `tree-sitter-typescript` (MIT).
+  They contain native code; ready-made packages exist for Windows, macOS and Linux, except Alpine Linux
+  on ARM, where a C compiler is needed.
+
 ### Changed
 - Vendor data read again on 2026-12-25. Model prices: new Claude Opus 5.6, Claude Sonnet 5.6,
   GPT-6.3 Astra and Gemini Helium; `gpt-5.6-sol` costs more. Model lifecycle: `gpt-4o`,

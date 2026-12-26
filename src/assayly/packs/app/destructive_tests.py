@@ -4,8 +4,9 @@ A test that runs ``DROP``, ``TRUNCATE`` or ``metadata.drop_all()`` through the a
 connection settings is safe only while those settings name a throwaway database. Run in a shell
 where ``DATABASE_URL`` points to a shared or production server, it empties that server.
 
-Python test files are parsed (nothing is imported or run), each together with the ``conftest.py``
-files above it. A file is reported, for review, when it destroys data, itself or through a function
+Test files in Python, JavaScript and TypeScript are parsed (nothing is imported or run), each
+together with the ``conftest.py`` files above it, or its helpers and the setup files of its test
+runner. A file is reported, for review, when it destroys data, itself or through a function
 of the project it calls, its connection follows the environment, and nothing it can be seen to do
 ties the target to a local or test database. See
 ``docs/app-test-isolation.md`` for what counts as each.
@@ -40,8 +41,8 @@ class TestIsolationCheck(Check):
     title = "Tests that can destroy shared data"
     description: ClassVar[str] = (
         "Reports Python, JavaScript and TypeScript tests that drop or empty database objects "
-        "through connection settings "
-        "taken from the environment, with no sign of a local or test-only target."
+        "through connection settings taken from the environment, with no sign of a local or "
+        "test-only target."
     )
     reports_inputs: ClassVar[bool] = True
 

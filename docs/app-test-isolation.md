@@ -8,7 +8,8 @@ imported, run or connected to.
 ## What is reported
 
 `destructive-test-on-shared-settings` (medium, needs review), once per test file, when all three
-hold for a Python test file read together with the `conftest.py` files above it:
+hold for a test file. A Python file is read together with the `conftest.py` files above it. What is
+different for JavaScript and TypeScript has [a section of its own](#javascript-and-typescript):
 
 1. **It destroys data or changes accounts.** `DROP` (table, database, schema, view, materialized
    view, user, role), `TRUNCATE`, `DELETE` without `WHERE` or `CREATE USER` passed to `execute()`,
@@ -68,9 +69,55 @@ finding points to the call and names the function and its file. Calls are not fo
 A `DROP` of an object whose name is built at run time is left out here: it is mostly one the function
 made itself.
 
+## JavaScript and TypeScript
+
+Files ending in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` are parsed with
+[tree-sitter](https://tree-sitter.github.io/); Node.js is not needed. A test is read together with the
+setup files that Jest, Vitest or Playwright is configured with, and the test helpers it imports.
+Imports are followed through relative paths, `paths` in `tsconfig.json` and the packages of a monorepo.
+
+**Destroys data:** the SQL above, passed to `query()`, `execute()`, `unsafe()`, `raw()` or a tagged
+template (`sql`, `$executeRaw`); and calls that empty or drop whole tables:
+
+| Library | Calls |
+|---|---|
+| Prisma | `deleteMany()` without a condition; `prisma migrate reset` or `db push --force-reset` started by the test |
+| Drizzle, Kysely, Knex | `delete(table)`, `deleteFrom()`, `del()` without a condition, `truncate()`, `dropTable()` |
+| TypeORM | `clear()` of a repository, `dropDatabase()`, `synchronize(true)`, `dropSchema: true` |
+| Sequelize | `sync({ force: true })`, `drop()`, `truncate()`, `destroy({ truncate: true })`, `dropAllTables()` |
+
+**Follows the environment:** `process.env`, `Bun.env`, `import.meta.env`, Nest's `ConfigService`, and
+`env()` in the Prisma schema.
+
+**Isolated**, besides the cases above, when the test, its helpers or its setup files
+
+- use Testcontainers, PGlite, `pg-mem`, an embedded Postgres, a mocked driver, or in-memory SQLite;
+- create a database or schema, or undo every change (`ROLLBACK`, with no `COMMIT` in the file);
+- **speak of a test database**, in code or in a comment: a name ending in `_test`, `DB_NAME_TEST`,
+  "a throwaway database", `.env.test`, `docker compose`. Projects keep tests off other databases in more
+  ways than a check can tell apart, and those that do nearly always say so somewhere. This keeps
+  false alarms rare, and it misses projects that only write down that a test database is needed;
+
+or when
+
+- the `test` script in `package.json` sets the variable, loads `.env.test`, or first starts containers or
+  a script that makes a database;
+- the application picks its settings by environment (`knexfile[process.env.NODE_ENV]`), so tests have an
+  entry of their own. A comparison of `NODE_ENV` with `test` alone does not count: test runners set it
+  whatever the server is.
+
+A statement inside `expect(...)` or `assert.rejects()` is taken for one that must be refused.
+
+### Measured
+
+PRECISION_TEXT
+
 ## Limits
 
-- Python only. JavaScript, SQL files run by a test and shell scripts are not read.
+- Python, JavaScript and TypeScript only. SQL files run by a test and shell scripts are not read, nor
+  are Vue and Svelte files or MongoDB calls.
+- Files over 1 MB are listed as unreadable. In a chain of more than 200 calls the last 200 are read, and
+  at most 500 different functions that one test calls are followed.
 - SQL is read where it is passed to `execute()`; a statement held in a variable or read from a file
   is not followed.
 - Any one of the signs for the whole file clears the whole file, even when it concerns another connection.
