@@ -374,7 +374,7 @@ def _reached(module: _Module, function: str) -> set[int]:
                 waiting.append(f"{owner}.{rest}")
             else:
                 waiting.append(_inner(module, name, called) or called)
-            waiting += filter(None, (_inner(module, name, passed) for passed in sorted(arguments)))
+            waiting += [_inner(module, name, passed) or passed for passed in sorted(arguments)]
     return lines
 
 

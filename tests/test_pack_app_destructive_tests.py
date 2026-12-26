@@ -312,6 +312,9 @@ def wipe():
 def seed():
     wipe()
 
+def seed_in_transaction():
+    in_transaction(wipe)
+
 def count():
     return connect().execute("SELECT count(*) FROM orders")
 
@@ -350,6 +353,7 @@ def test_a_call_to_a_function_that_empties_tables(
             "Orders().reload(connect())",
             True,
         ),
+        ("from shop.reset import seed_in_transaction\nseed_in_transaction()", True),
         ("from shop.reset import count\ncount()", False),
         ("from shop.reset import wipe", False),
         # The function is replaced, or gets a stand-in.
