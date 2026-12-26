@@ -73,7 +73,8 @@ made itself.
 
 Files ending in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` are parsed with
 [tree-sitter](https://tree-sitter.github.io/); Node.js is not needed. A test is read together with the
-setup files that Jest, Vitest or Playwright is configured with, and the test helpers they import.
+setup files that Jest, Vitest or Playwright is configured with, and the test helpers they import: files
+in a folder of tests, or with a name such as `test-utils`. A helper that destroys data is reported itself.
 Imports are followed through relative paths, `paths` in `tsconfig.json` and the packages of a monorepo.
 
 **Destroys data:** the SQL above, passed to `query()`, `execute()`, `unsafe()`, `raw()` or a tagged
@@ -134,9 +135,11 @@ by hand in an earlier survey of 30 are all reported, but the rules were correcte
 
 ## Limits
 
-- Python, JavaScript and TypeScript only. SQL files run by a test and shell scripts are not read, nor
-  are Vue and Svelte files or MongoDB calls.
-- Files over 1 MB are listed as unreadable. In a chain of more than 200 calls the last 200 are read, and
+- Python, JavaScript and TypeScript only. What SQL files and shell scripts destroy is not read (a shell
+  script that a test command starts is only searched for the database it makes), nor are Vue and Svelte
+  files or MongoDB calls.
+- Test and setup files over 1 MB are listed as unreadable; other files of that size are passed over
+  without a word. In a chain of more than 200 calls the last 200 are read, and
   at most 500 different functions that one test calls are followed.
 - SQL is read where it is passed to `execute()`; a statement held in a variable or read from a file
   is not followed.

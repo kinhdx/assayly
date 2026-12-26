@@ -65,8 +65,9 @@ _LOSES_DATA = frozenset(
 _MAY_DESTROY = re.compile(rb"(?i)drop|truncate|delete")
 # In step with the statements, commands and ORM calls the reader of scripts knows.
 _SCRIPT_MAY_DESTROY = re.compile(
-    rb"""(?ix) \bdrop\s+(table|database|schema|user|role|view|materialized) | \bcreate\s+user\b
-    | \btruncate | \bdelete[\s"'`+]+from\b | \bdelete(Many|From)\b
+    rb"""(?ix) \bdrop(?:\s|\\[nrt]|["'`+])+(table|database|schema|user|role|view|materialized)
+    | \bcreate(?:\s|\\[nrt]|["'`+])+user\b
+    | \btruncate | \bdelete(?:\s|\\[nrt]|["'`+])+from\b | \bdelete(Many|From)\b
     | \bdrop(Database|Schema|Table|All)
     | \brefreshDatabase\b | \bsync\s*\( | \bsynchronize\b | sequelize\s*\.\s*drop\b
     | \.\s*destroy\s*\(\s*[{\w] | repo(sitory)?\b[^;\n]{0,200}\.\s*clear\b

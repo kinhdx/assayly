@@ -33,6 +33,8 @@ def _found(config: RunConfig, clock: Iterator[datetime], files: dict[str, str]) 
         'await pool.query({ text: "TRUNCATE orders" });',
         "await pool.query(`TRUNCATE TABLE ${tables.join(', ')} CASCADE`);",
         "await pool.query('DELETE ' + 'FROM orders');",
+        "await pool.query('DROP ' + 'TABLE orders');",
+        "await pool.query('DROP\\nTABLE orders');",
         "await db.execute(sql`TRUNCATE orders`);",
         "await db.execute(sql.raw(`DROP SCHEMA ${name} CASCADE`));",
         "await sql`DELETE FROM orders`;",
@@ -750,6 +752,17 @@ def test_what_is_no_sign_of_isolation(
     assert _found(config, clock, files) == ["tests/a.test.ts"]
 
 
+def test_a_helper_that_calls_the_application(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/reset.ts": DB + "export async function wipe() { await pool.query('TRUNCATE a'); }\n",
+        "tests/help.ts": 'import { wipe } from "../src/reset";\n'
+        "export const clean = async () => { await wipe(); };\n",
+        "tests/a.test.ts": 'import { clean } from "./help";\nbeforeEach(clean);\n',
+    }
+
+    assert _found(config, clock, files) == ["tests/help.ts"]  # where the call is
+
+
 def test_a_configuration_of_playwright(config: RunConfig, clock: Iterator[datetime]) -> None:
     files = {
         "src/db.ts": DB,
@@ -831,6 +844,8 @@ def test_small_files_that_grow(source: str, config: RunConfig, clock: Iterator[d
         "tests/a.test.ts": source + WIPE,
         "package.json": '\\"' * 100_000,
         "prisma/schema.prisma": "datasource a{" * 50_000,
+        f"jest{'-' * 80}.test.txt.ts/a.ts": "",
+        f"jest{'-' * 80}!.ts": "",
     }
 
     started = time.perf_counter()

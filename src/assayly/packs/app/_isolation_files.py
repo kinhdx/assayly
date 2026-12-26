@@ -19,9 +19,7 @@ from assayly.packs.app._isolation_javascript import DATABASE_VARIABLE, SUFFIXES,
 from assayly.packs.app._isolation_records import MAX_BYTES, names_target
 from assayly.packs.app._tools import TEST_PATH, iter_files
 
-_CONFIG = re.compile(
-    r"(^|/)(jest|vitest|vite|playwright)([.-][\w-]+)*\.(config|workspace|setup)?\.?[cm]?[jt]s$"
-)
+_CONFIG = re.compile(r"(^|/)(jest|vitest|vite|playwright)([.-][\w.-]*)?\.[cm]?[jt]s$")
 _JEST_JSON = re.compile(r"^([\w.-]+[.-])?jest([.-][\w.-]*)?\.json$")
 # A program a test command starts first, and what in it says that it makes a server or database.
 _STARTED = re.compile(
