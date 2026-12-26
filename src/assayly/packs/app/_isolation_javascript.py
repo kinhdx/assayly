@@ -579,7 +579,9 @@ class _Reader:
         if node.id in self.filtered or any(re.match(r"(or|and)?[wW]here", p) for p in properties):
             self.filtered.add(inner.id)
         start, end = _line(inner), inner.end_point[0] + 1
-        fails = any(map(_THROWS.match, properties)) and "not" not in properties
+        # Also `expect(await codeOf(db.query("TRUNCATE a"))).toBe("42501")`.
+        fails = any(map(_THROWS.match, properties)) or _name(inner) == "expect"
+        fails = fails and "not" not in properties
         if fails and not {start, end} <= self.module.failing:
             self.module.failing.update(range(start, end + 1))
 

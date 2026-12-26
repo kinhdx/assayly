@@ -74,6 +74,22 @@ _SCRIPT_MAY_DESTROY = re.compile(
     | \b(dbs?|tx|trx|database|drizzle|conn|connection|client|orm|pool)\s*[!)]*\s*\.\s*delete\b
     | \bmigrate\W+reset\b | --force-reset\b"""
 )
+# Words about a database for tests, in the code or the comments of scripts: `shop_test`,
+# DB_NAME_TEST, "a throwaway database", .env.test. Projects keep tests off other databases in more
+# ways than can be told apart, and those that do speak of it somewhere.
+# What is read from process.env is left out: that is judged by where the test connects.
+_TEST_DATABASE = re.compile(
+    rb"""(?ix) (?-i:[a-z0-9}]_teste?s?)(?=["'`?/)*,.;:\s-])
+    | (?<!process\.env\.) \b (
+        test(s|ing)?[_\ -](db|database|postgres|mysql|pg)
+        | (db|database)(_(name|url|uri|host))?_teste?s?\b
+    )
+    | \.env\.(test|testing|ci)\b
+    | \b(throwaway|disposable)\b[^\n]{0,40}\b(db|databases?|postgres|mysql|schemas?|one)\b
+    | \b(scratch|ephemeral|dedicated|separate|isolated)\b[^\n]{0,40}
+        \b(db|databases?|postgres|mysql)\b
+    | \btestcontainers\b | \bdocker[\ -]compose\b"""
+)
 _IMPORTS = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'`]([^"'`\n]{1,300})["'`]""")
 _PASSES_ON = re.compile(rb"\bexport\s*(\*|\{[^}]*\}\s*from)")
 _MAX_HELPERS = 20
@@ -171,6 +187,12 @@ class Project:
 
     def may_connect(self, rel: str) -> bool:
         return rel not in self._scripts.files or self._says(rel, MAY_CONNECT)
+
+    def speaks_of_test_database(self, rel: str) -> bool:
+        """Whether a script, its setup files or its helpers have words about a test database."""
+        if rel not in self._scripts.files:
+            return False
+        return any(self._says(name, _TEST_DATABASE) for name in [rel, *self.around(rel)])
 
     def _says(self, rel: str, words: re.Pattern[bytes]) -> bool:
         """Whether the text of a file has some words: a quick look, instead of parsing it."""
@@ -502,6 +524,8 @@ def environment_source(project: Project, unit: list[Module], imports: set[str]) 
         if only_sqlite(project, [module]):
             continue
         used = [module, *filter(None, map(project.module, project.first_party(module.imports)))]
+        if module.script and any(part.sets_target for part in used):
+            continue
         if any(part.reads_environment for part in used) and not test_settings(used):
             return f"the application's settings ({rel} reads them from the environment)"
     return None

@@ -73,6 +73,7 @@ def _judge(ctx: CheckContext, project: Project, rel: str, module: Module) -> Fin
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
         or any(part.throwaway or part.own_database for part in unit)
         or project.test_command(rel)
+        or project.speaks_of_test_database(rel)
         or test_settings(unit)
         or throwaway(imports)
     ):

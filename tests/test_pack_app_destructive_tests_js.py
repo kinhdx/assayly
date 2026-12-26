@@ -93,6 +93,7 @@ def test_ways_to_destroy(config: RunConfig, clock: Iterator[datetime], statement
         "execSync('npx prisma migrate deploy');",
         "console.log('DROP TABLE orders');",
         "/DROP TABLE/.exec('DROP TABLE orders');",
+        "expect(await codeOf(pool.query('TRUNCATE orders'))).toBe('42501');",
         "const denied = [sql`DROP TABLE orders`, sql`TRUNCATE orders`];",
         "// pool.query('DROP TABLE orders')",
         "await expect(pool.query('DROP TABLE orders')).rejects.toThrow();",
@@ -505,6 +506,34 @@ def test_a_json_configuration_of_jest(config: RunConfig, clock: Iterator[datetim
 
     assert _found(config, clock, files) == []
     assert _found(config, clock, files | {"test/env.ts": "start();\n"}) == ["test/a.e2e-spec.ts"]
+
+
+@pytest.mark.parametrize(
+    ("words", "reported"),
+    [
+        ("// Runs on the shop_test database.", False),
+        ("if (env.DB_NAME !== env.DB_NAME_TEST) stop();", False),
+        ("// Needs a throwaway one: DB_PORT=5434 npm test", False),
+        ("// Start it with docker compose up.", False),
+        ("// Reads .env.test when it is there.", False),
+        ("// Starts from an empty database.", True),
+        ("// The latest database, and tests of it.", True),
+    ],
+)
+def test_words_about_a_test_database(
+    words: str, reported: bool, config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    helper = {
+        "src/db.ts": DB,
+        "tests/help.ts": f"{words}\nexport const a = 1;\n",
+        "tests/a.test.ts": f'import {{ a }} from "./help";\n{WIPE}',
+    }
+    expected = ["tests/a.test.ts"] if reported else []
+
+    assert (
+        _found(config, clock, {"src/db.ts": DB, "tests/a.test.ts": f"{words}\n{WIPE}"}) == expected
+    )
+    assert _found(config, clock, helper) == expected
 
 
 def test_a_migration_run_backwards(config: RunConfig, clock: Iterator[datetime]) -> None:

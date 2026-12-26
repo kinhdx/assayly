@@ -33,7 +33,7 @@ _RUNNER = re.compile(
 _CONTAINER = re.compile(r"(?i)\bdocker([ -]compose|\s+run)\b|\btestcontainers\b")
 _MAKES_TARGET = re.compile(
     r"(?i)\bdocker([ -]compose|\s+run)\b|\btestcontainers\b|\bcreatedb\b"
-    r"|\bcreate\s+database\b|\.env\.test\b|\w_tests?\b[\"'`]|\bexport\s+(\w+_)?DATABASE_URL="
+    r"|\bcreate\s+database\b|\.env\.test\b|\bexport\s+(\w+_)?DATABASE_URL="
 )
 _COMMENTS = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
 _TRAILING_COMMA = re.compile(r",(\s*[}\]])")
