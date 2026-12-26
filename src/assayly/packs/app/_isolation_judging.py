@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from assayly.models import Location
 from assayly.packs.app._isolation_files import ScriptFiles, script_name
-from assayly.packs.app._isolation_javascript import read_javascript
+from assayly.packs.app._isolation_javascript import MAY_CONNECT, read_javascript
 from assayly.packs.app._isolation_python import read_python
 from assayly.packs.app._isolation_records import (
     CONNECT,
@@ -63,8 +63,16 @@ _LOSES_DATA = frozenset(
 )
 # A quick look before a module is parsed for the functions a test calls.
 _MAY_DESTROY = re.compile(rb"(?i)drop|truncate|delete")
+# In step with the statements, commands and ORM calls the reader of scripts knows.
 _SCRIPT_MAY_DESTROY = re.compile(
-    rb"(?i)drop|truncate|delete|\.del\(|\bsync|clear|refresh|reset|destroy"
+    rb"""(?ix) \bdrop\s+(table|database|schema|user|role|view|materialized) | \bcreate\s+user\b
+    | \btruncate | \bdelete[\s"'`+]+from\b | \bdelete(Many|From)\b
+    | \bdrop(Database|Schema|Table|All)
+    | \brefreshDatabase\b | \bsync\s*\( | \bsynchronize\b | sequelize\s*\.\s*drop\b
+    | \.\s*destroy\s*\(\s*[{\w] | repo(sitory)?\b[^;\n]{0,200}\.\s*clear\b
+    | \.\s*del(ete)?\s*\(\s*\)
+    | \b(dbs?|tx|trx|database|drizzle|conn|connection|client|orm|pool)\s*[!)]*\s*\.\s*delete\b
+    | \bmigrate\W+reset\b | --force-reset\b"""
 )
 _IMPORTS = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'`]([^"'`\n]{1,300})["'`]""")
 _PASSES_ON = re.compile(rb"\bexport\s*(\*|\{[^}]*\}\s*from)")
@@ -82,6 +90,7 @@ class Project:
         self._files: dict[str, Path] = {}
         self._modules: dict[str, Module | None] = {}
         self._destructive: dict[str, bool] = {}
+        self._said: dict[tuple[str, re.Pattern[bytes]], bool] = {}
         # Last part of a module's dotted name -> files that could be it.
         self._by_name: dict[str, list[str]] = {}
         walk_errors: list[str] = []
@@ -109,7 +118,7 @@ class Project:
             named = [scripts.setup(folder, n) for n in sorted(module.setups)] if module else []
             found.setdefault(str(folder), []).extend([config, *filter(None, named)])
         for place, names in scripts.package_setups.items():
-            named = [scripts.setup(PurePosixPath(place), name) for name in names]
+            named = [scripts.setup(PurePosixPath("."), name) for name in names]
             found.setdefault(place, []).extend(filter(None, named))
         return found
 
@@ -158,10 +167,21 @@ class Project:
         return any(self.may_destroy(name) or self._forwards(name) for name in near)
 
     def _forwards(self, rel: str) -> bool:
-        try:
-            return bool(_PASSES_ON.search(self._files[rel].read_bytes()))
-        except OSError:
-            return True
+        return self._says(rel, _PASSES_ON)
+
+    def may_connect(self, rel: str) -> bool:
+        return rel not in self._scripts.files or self._says(rel, MAY_CONNECT)
+
+    def _says(self, rel: str, words: re.Pattern[bytes]) -> bool:
+        """Whether the text of a file has some words: a quick look, instead of parsing it."""
+        if (rel, words) not in self._said:
+            try:
+                path = self._files[rel]
+                found = path.stat().st_size > MAX_BYTES or words.search(path.read_bytes())
+            except OSError:
+                found = True
+            self._said[rel, words] = bool(found)
+        return self._said[rel, words]
 
     def may_destroy(self, rel: str) -> bool:
         if rel not in self._destructive:
@@ -226,7 +246,7 @@ class Project:
             if rel in found:
                 continue
             found.append(rel)
-            module = self.module(rel)
+            module = self.module(rel) if self._forwards(rel) else None
             for _, owner, _ in module.forwards if module is not None else []:
                 waiting += filter(None, [self._scripts.named.get(owner)])
         return found
@@ -257,8 +277,11 @@ class Project:
 
     def test_command(self, rel: str) -> bool:
         """Whether the package of a script starts its tests with settings of their own."""
-        folders = {str(folder) for folder in PurePosixPath(rel).parents}
-        return rel in self._scripts.files and bool(folders & self._scripts.test_commands)
+        if rel not in self._scripts.files:
+            return False
+        commands = self._scripts.test_commands
+        found = [commands[f] for f in map(str, PurePosixPath(rel).parents) if f in commands]
+        return not all(found) or (bool(found) and "e2e" in rel.lower())
 
 
 def _dotted(rel: str) -> list[str]:
@@ -467,6 +490,8 @@ def environment_source(project: Project, unit: list[Module], imports: set[str]) 
     if settings is not None:
         return settings
     for rel in project.first_party(imports):
+        if not project.may_connect(rel):
+            continue
         module = project.module(rel)
         if rel in replaced or module is None or not module.connects or TEST_PATH.search(rel):
             continue

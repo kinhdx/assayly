@@ -55,6 +55,8 @@ _DRIVERS = frozenset(
         "@mikro-orm",
     }
 )  # fmt: skip
+# No file connects without one of these words: the drivers above, and Prisma.
+MAY_CONNECT = re.compile("|".join(["prisma", *sorted(map(re.escape, _DRIVERS))]).encode(), re.I)
 _OPENS = re.compile(
     r"^(Pool|Client|ConnectionPool|Connection|DataSource|Sequelize|Kysely|MikroORM"
     r"|create(Pool|Connection|Client|PoolCluster)|connect|drizzle|knex|neon|default)$"
@@ -83,6 +85,13 @@ _OF_TESTS = re.compile(
     r"(?i)(^|_)(e2e|tests?|testing|tmp|temp|scratch|ephemeral|throwaway)_([a-z]+_)?"
     r"(dbs?|databases?|urls?|dsn|pg|postgres|schema|pool|conn(ection)?|admin)(_|$)"
 )
+# The same words anywhere in a file, for a quick look before its calls are read for them.
+_SPEAKS_OF_TESTS = re.compile(
+    rb"(?i)(e2e|test|testing|tests|tmp|temp|scratch|ephemeral|throwaway)_?([a-z]+_?)?"
+    rb"(db|database|url|dsn|pg|postgres|schema|pool|conn|admin)"
+)
+# Tables that a test makes for itself, next to the words of THROWAWAY.
+_OWN_TABLE = re.compile(r"(?i)(^|_)(spec|e2e|scratch|throwaway|probe)(_|$)")
 _STEPS = frozenset(
     {"await_expression", "expression_statement", "return_statement", "arrow_function"}
 )
@@ -125,7 +134,7 @@ def read_javascript(
             return None
         source = path.read_bytes()
         tree = Parser(_LANGUAGES.get(PurePosixPath(rel).suffix.lower(), _JAVASCRIPT)).parse(source)
-        reader = _Reader(resolve, prisma)
+        reader = _Reader(resolve, prisma, bool(_SPEAKS_OF_TESTS.search(source)))
         reader.walk(tree.root_node)
         return reader.module
     except (OSError, ValueError, RecursionError, MemoryError):
@@ -136,6 +145,7 @@ def read_javascript(
 class _Reader:
     resolve: Callable[[str], str | None]
     prisma: Prisma
+    speaks_of_tests: bool
     module: Module = field(default_factory=lambda: Module(script=True))
     aliases: list[tuple[str, str]] = field(default_factory=list)  # exported name, name in the file
     constants: dict[str, Node] = field(default_factory=dict)  # name -> string or option object
@@ -147,7 +157,8 @@ class _Reader:
     for_tests: set[str] = field(default_factory=set)  # names that hold a variable for tests
     lists: dict[str, bool] = field(default_factory=dict)  # name of a list -> has a test name
     run: set[int] = field(default_factory=set)  # calls that are awaited or stand by themselves
-    following: set[str] = field(default_factory=set)  # names that hold an ordinary variable
+    # Names that hold an ordinary variable or connection.
+    following: set[str] = field(default_factory=set)
     files: set[str] = field(default_factory=set)  # names of the project files it imports
     test_mode: bool = False  # compares NODE_ENV or the like with "test"
     test_text: bool = False  # names a test database or a local URL somewhere
@@ -348,6 +359,12 @@ class _Reader:
             self.following.add(held)
         elif self._for_tests(value):
             self.for_tests.add(held)
+        elif value.type in {"new_expression", "call_expression"}:
+            if self._opens(value) in {"server", "prisma"}:
+                self.following.add(held)  # `testDb` may be an ordinary connection
+        elif value.type in {"string", "template_string", "binary_expression"}:
+            # `const TEST_DB = process.env.TEST_DB_NAME ?? `${name}_test``
+            self.module.literal_target |= bool(_OF_TESTS.search(_words(held)))
         if value.type == "array":
             self.lists[held] = any(map(_is_test, _texts(value.named_children)))
         if source:
@@ -454,6 +471,11 @@ class _Reader:
             self.module.used.add(_name(node))
 
     def _compare(self, node: Node) -> None:
+        if _operator(node) in {"??", "||"}:
+            # `dialect: process.env.DB_DIALECT ?? "sqlite"`: other servers are asked for.
+            other = node.child_by_field_name("right")
+            local = other is not None and re.match(r"(?i)(better-)?sqlite3?$", _string(other))
+            self.module.literal_target |= bool(local)
         if _operator(node) not in {"==", "===", "!=", "!=="}:
             return
         sides = [node.child_by_field_name("left"), node.child_by_field_name("right")]
@@ -502,12 +524,13 @@ class _Reader:
         first = arguments[0] if arguments else None
         passed = [_name(argument) for argument in arguments]
         # `new Pool({ connectionString: testUrl })`, `withDatabase(url, TEST_DB)`
-        given = {name for argument in arguments for name in _names_in(argument)}
-        module.literal_target |= any(
-            _OF_TESTS.search(_words(text)) and text.split(".")[0] not in self.following
-            for text in given
-            if text.split(".")[0] not in module.functions
-        )
+        if self.speaks_of_tests and not module.literal_target:
+            given = {name for argument in arguments for name in _names_in(argument)}
+            module.literal_target = any(
+                _OF_TESTS.search(_words(text)) and text.split(".")[0] not in self.following
+                for text in given
+                if text.split(".")[0] not in module.functions
+            )
         if method in {"require", "import"}:
             self._loaded(node)
         if not any(FAKE.search(text) or THROWAWAY.search(_words(text)) for text in passed):
@@ -631,7 +654,7 @@ class _Reader:
     def _prisma(self, line: int, *, sqlite: bool, options: list[Node] | None = None) -> None:
         module = self.module
         given = [option for option in options or [] if option.type != "comment"]
-        if any(self._literal(option, 0) for option in given):
+        if any(self._literal(option, 0) or self._for_tests(option) for option in given):
             module.connects = module.literal_target = True
         elif self.prisma.local or sqlite:
             module.sqlite_lines.append(line)
@@ -780,7 +803,11 @@ class _Reader:
                 if HOLE not in database:  # a name that can be matched
                     module.created.add(database)
             module.rolls_back |= statement.strip().lower().startswith("rollback")
-            module.destroys += [(line, *found) for found in destructive(statement)]
+            module.destroys += [
+                (line, action, name)
+                for action, name in destructive(statement)
+                if not _OWN_TABLE.search(name)
+            ]
 
     def _sql(self, node: Node, depth: int = 0) -> str:
         """The text of a string expression, with a hole for each part that is not constant."""

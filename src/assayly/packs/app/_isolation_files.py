@@ -17,9 +17,24 @@ from pydantic import ValidationError
 from assayly.models import Location
 from assayly.packs.app._isolation_javascript import SUFFIXES, Prisma
 from assayly.packs.app._isolation_records import MAX_BYTES, names_target
-from assayly.packs.app._tools import iter_files
+from assayly.packs.app._tools import TEST_PATH, iter_files
 
-_CONFIG = re.compile(r"(^|/)(jest|vitest|vite)(\.[\w-]+)*\.(config|workspace|setup)?\.?[cm]?[jt]s$")
+_CONFIG = re.compile(
+    r"(^|/)(jest|vitest|vite)([.-][\w-]+)*\.(config|workspace|setup)?\.?[cm]?[jt]s$"
+)
+_JEST_JSON = re.compile(r"^([\w.-]+[.-])?jest([.-][\w.-]*)?\.json$")
+# A program a test command starts first, and what in it says that it makes a server or database.
+_STARTED = re.compile(
+    r"(?:^|[\s\"'=])((?:\.{1,2}/)*[\w@.-]+(?:/[\w@.-]+)*\.(?:sh|bash|[cm]?[jt]s))\b"
+)
+_RUNNER = re.compile(
+    r"(?<![\w./-])(vitest|jest|mocha|ava|tap|playwright|cypress|bun\s+test|node\s+(-\S+\s+)*--test)\b"
+)
+_CONTAINER = re.compile(r"(?i)\bdocker([ -]compose|\s+run)\b|\btestcontainers\b")
+_MAKES_TARGET = re.compile(
+    r"(?i)\bdocker([ -]compose|\s+run)\b|\btestcontainers\b|\bcreatedb\b"
+    r"|\bcreate\s+database\b|\.env\.test\b|\w_tests?\b[\"'`]|\bexport\s+(\w+_)?DATABASE_URL="
+)
 _COMMENTS = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
 _TRAILING_COMMA = re.compile(r",(\s*[}\]])")
 _ASSIGNED = re.compile(r"(?:^|\s)([A-Z][A-Z0-9_]*)=[^\s$]")
@@ -37,7 +52,10 @@ class ScriptFiles:
     def __init__(self, target: Path) -> None:
         self.files: dict[str, Path] = {}
         self.package_setups: dict[str, list[str]] = {}  # folder -> files named in package.json
-        self.test_commands: set[str] = set()  # folders whose test script sets the target
+        # Folders whose test command sets the target -> whether for end-to-end tests only.
+        self.test_commands: dict[str, bool] = {}
+        # Folder, whether for end-to-end tests only, and a program its test command starts first.
+        self._started: list[tuple[str, bool, str]] = []
         self._packages: dict[str, str] = {}  # name of a package of the project -> its folder
         self._mains: dict[str, list[str]] = {}  # folder -> entry points
         self._paths: dict[str, list[tuple[str, list[str]]]] = {}  # folder -> import aliases
@@ -49,8 +67,11 @@ class ScriptFiles:
                     self._add(rel, path)
                 elif path.name == "package.json":
                     self._package(rel, _json(path))
+                elif _JEST_JSON.match(path.name):
+                    self._jest(str(PurePosixPath(rel).parent), _json(path))
                 elif re.match(r"[jt]sconfig.*\.json$", path.name):
                     self._aliases(rel, _json(path))
+        self._wrapped(target)
         for path in iter_files(target, pattern="*.prisma"):
             self._schema(path.relative_to(target).as_posix(), path)
         self.named = {script_name(rel): rel for rel in self.files}
@@ -75,17 +96,55 @@ class ScriptFiles:
             if isinstance(data.get(key), str)
         ]
         scripts = data.get("scripts")
-        for name, command in scripts.items() if isinstance(scripts, dict) else ():
-            if not isinstance(command, str) or not re.search(r"(^|[:_-])(test|e2e)", name):
-                continue
-            if _TEST_FILE.search(command) or any(map(names_target, _ASSIGNED.findall(command))):
-                self.test_commands.add(folder)
-        jest = data.get("jest")
+        tests = {
+            name: command
+            for name, command in (scripts.items() if isinstance(scripts, dict) else ())
+            if isinstance(command, str) and re.search(r"(^|[:_-])(test|e2e)", name)
+        }
+        for name, command in tests.items():
+            others = any("e2e" not in other for other in tests)
+            only_e2e = "e2e" in name and others
+            if (
+                _TEST_FILE.search(command)
+                or _CONTAINER.search(command)
+                or any(map(names_target, _ASSIGNED.findall(command)))
+            ):
+                self._sets_target(folder, only_e2e)
+            before = _RUNNER.split(command, maxsplit=1)[0]
+            self._started += [(folder, only_e2e, found) for found in _STARTED.findall(before)]
+        if isinstance(jest := data.get("jest"), dict):
+            self._jest(folder, jest)
+
+    def _sets_target(self, folder: str, only_e2e: bool) -> None:
+        self.test_commands[folder] = only_e2e and self.test_commands.get(folder, True)
+
+    def _jest(self, folder: str, options: dict[str, Any]) -> None:
+        """Note the setup files that options of Jest name, relative to its root folder."""
+        root = options.get("rootDir")
+        root = _join(folder, root) if isinstance(root, str) else folder
         for key in _SETUP_KEYS:
-            values = jest.get(key) if isinstance(jest, dict) else None
+            values = options.get(key)
             for value in values if isinstance(values, list) else [values]:
                 if isinstance(value, str):
-                    self.package_setups.setdefault(folder, []).append(value)
+                    name = _join(root, value.replace("<rootDir>", ".").lstrip("/"))
+                    self.package_setups.setdefault(folder, []).append(name)
+
+    def _wrapped(self, target: Path) -> None:
+        """Note the packages whose test command runs a script that makes a database first."""
+        shell: dict[str, Path] = {}
+        if any(name.endswith("sh") for *_, name in self._started):
+            for path in iter_files(target, pattern="*.*sh"):
+                shell[path.relative_to(target).as_posix()] = path
+        for folder, only_e2e, name in self._started:
+            rel = _join(folder, name)
+            program = shell.get(rel) or (None if TEST_PATH.search(rel) else self.files.get(rel))
+            try:
+                if program is None or program.stat().st_size > MAX_BYTES:
+                    continue
+                if _MAKES_TARGET.search(program.read_text("utf-8", "replace")):
+                    self._sets_target(folder, only_e2e)
+            except OSError:
+                continue
 
     def _aliases(self, rel: str, data: dict[str, Any]) -> None:
         options = data.get("compilerOptions")

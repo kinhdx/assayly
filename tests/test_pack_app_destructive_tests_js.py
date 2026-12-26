@@ -1,5 +1,6 @@
 """app.test-isolation on JavaScript and TypeScript tests. All code here is invented."""
 
+import json
 from collections.abc import Iterator
 from datetime import datetime
 
@@ -71,6 +72,7 @@ def test_ways_to_destroy(config: RunConfig, clock: Iterator[datetime], statement
         'await pool.query("SELECT 1");',
         'await pool.query("DELETE FROM orders WHERE id = $1", [id]);',
         'await pool.query("DROP TABLE tmp_orders");',
+        "const T = '_orders_spec';\nawait pool.query(`DROP TABLE \"${T}\"`);",
         "const name = `test_${id}`;\nawait pool.query(`DROP SCHEMA ${name} CASCADE`);",
         'await pool.query("CREATE SCHEMA scratch"); await pool.query("DROP SCHEMA scratch");',
         "await prisma.order.deleteMany({ where: { id } });",
@@ -202,6 +204,10 @@ def test_connections_that_do_not(config: RunConfig, clock: Iterator[datetime], m
         ('await runAs(owner, `CREATE SCHEMA "${schema}"`);', False),
         ("const db = createDb(TEST_DATABASE_URLS.owner);", False),
         ('process.env.API_URL = "http://localhost";', True),
+        ("const TEST_DB = process.env.TEST_DB_NAME ?? `${name()}_test`;", False),
+        ("const db = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL });", False),
+        ("const testDb = new PrismaClient();\nawait fill(testDb);", True),
+        ("const dialect = process.env.DB_DIALECT ?? 'sqlite';", False),
         ('if (process.env.NODE_ENV !== "test") throw new Error();', True),
         ('expect(title.includes("test"));', True),
     ],
@@ -450,6 +456,55 @@ def test_a_helper_that_makes_a_database(config: RunConfig, clock: Iterator[datet
     }
 
     assert _found(config, clock, files) == ["tests/b.test.ts"]
+
+
+@pytest.mark.parametrize(
+    ("command", "script", "reported"),
+    [
+        ("bash scripts/run.sh", 'export DATABASE_URL="postgres://127.0.0.1/a"\nvitest', False),
+        ("./scripts/run.sh", "docker compose -f ci.yml up -d\nvitest", False),
+        ("./scripts/run.sh", "npm run lint\nvitest", True),
+        ("tsx scripts/run.ts vitest", "await admin.query(`create database ${name}`);", False),
+        ("tsx scripts/run.ts vitest", "await lint();", True),
+        ("docker compose up -d && vitest", "", False),
+        ("vitest && bash scripts/run.sh", "docker compose down", True),
+        ("../outside/run.sh", "docker compose up", True),
+    ],
+)
+def test_a_test_command_that_prepares_a_database(
+    command: str, script: str, reported: bool, config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "package.json": json.dumps({"scripts": {"test:db": command}}),
+        "scripts/run.ts": script,
+        "scripts/run.sh": script,
+        "src/db.ts": DB,
+        "tests/a.test.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == (["tests/a.test.ts"] if reported else [])
+
+
+def test_a_command_for_end_to_end_tests(config: RunConfig, clock: Iterator[datetime]) -> None:
+    scripts = {"test:e2e": "docker compose up -d && playwright test"}
+    files = {"src/db.ts": DB, "tests/a.test.ts": WIPE, "tests/b.e2e-spec.ts": WIPE}
+    only = {"package.json": json.dumps({"scripts": scripts})}
+    both = {"package.json": json.dumps({"scripts": {**scripts, "test": "vitest"}})}
+
+    assert _found(config, clock, files | only) == []
+    assert _found(config, clock, files | both) == ["tests/a.test.ts"]
+
+
+def test_a_json_configuration_of_jest(config: RunConfig, clock: Iterator[datetime]) -> None:
+    files = {
+        "src/db.ts": DB,
+        "test/jest-e2e.json": '{"rootDir": "..", "setupFiles": ["<rootDir>/test/env.ts"]}',
+        "test/env.ts": "process.env.DATABASE_URL = pick();\n",
+        "test/a.e2e-spec.ts": WIPE,
+    }
+
+    assert _found(config, clock, files) == []
+    assert _found(config, clock, files | {"test/env.ts": "start();\n"}) == ["test/a.e2e-spec.ts"]
 
 
 def test_a_migration_run_backwards(config: RunConfig, clock: Iterator[datetime]) -> None:
