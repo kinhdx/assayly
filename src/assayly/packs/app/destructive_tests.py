@@ -5,8 +5,9 @@ connection settings is safe only while those settings name a throwaway database.
 where ``DATABASE_URL`` points to a shared or production server, it empties that server.
 
 Python test files are parsed (nothing is imported or run), each together with the ``conftest.py``
-files above it. A file is reported, for review, when it destroys data, its connection follows the
-environment, and nothing it can be seen to do ties the target to a local or test database. See
+files above it. A file is reported, for review, when it destroys data, itself or through a function
+of the project it calls, its connection follows the environment, and nothing it can be seen to do
+ties the target to a local or test database. See
 ``docs/app-test-isolation.md`` for what counts as each.
 """
 
@@ -16,8 +17,10 @@ import ast
 import os
 import re
 import warnings
+from bisect import bisect_left
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path, PurePosixPath
 from typing import ClassVar
 
@@ -31,6 +34,7 @@ from assayly.packs.app._tools import TEST_PATH, iter_files
 TOOL = ToolInfo(name="assayly", version=__version__)
 MAX_BYTES = 1_000_000
 _MAX_LOCATIONS = 20
+_MAX_FUNCTIONS = 100  # followed from one call, within a file
 
 _EXECUTE = frozenset({"execute", "executemany", "executescript", "exec_driver_sql"})
 _CONNECT = re.compile(r"(?i)^(create_(async_)?engine|(async_)?connect(_\w+)?|create_pool)$")
@@ -79,6 +83,24 @@ _THROWAWAY_MODULES = frozenset(
 )
 # Drivers whose connections are files or memory, not servers.
 _LOCAL_DRIVERS = ("sqlite3", "aiosqlite", "duckdb")
+# What a followed call must do to count: a view or an account it replaces is not lost data.
+_LOSES_DATA = frozenset(
+    {
+        "DROP TABLE",
+        "DROP DATABASE",
+        "DROP SCHEMA",
+        "TRUNCATE",
+        "TRUNCATE TABLE",
+        "DELETE FROM",
+        "drop_all()",
+    }
+)
+# A quick look before a module is parsed for the functions a test calls.
+_MAY_DESTROY = re.compile(rb"(?i)\bdrop\s|\btruncate\b|\bdelete\s+from\b|drop_all")
+# With stand-ins in the test, what a called function gets may not be a connection at all.
+_MOCKS = frozenset({"unittest.mock", "mock", "pytest_mock"})
+_FAKE = re.compile(r"(?i)fake|mock|stub|dummy|spy")
+_TEST_DATABASE = re.compile(r"(?i)^\w+_tests?$")
 # WHERE outside quotes and parentheses; `_filtered` counts the latter.
 _WHERE = re.compile(rf"(?isx) {_QUOTED} | [()] | \bwhere\b")
 
@@ -99,6 +121,16 @@ class _Module:
     patched: set[str] = field(default_factory=set)  # dotted names given to patch() or setattr()
     created: set[str] = field(default_factory=set)  # databases the file creates
     destroys: list[tuple[int, str, str]] = field(default_factory=list)  # line, action, object
+    destroys_at: dict[int, list[tuple[str, str]]] = field(default_factory=dict)  # the same by line
+    # Calls of a name: line, name as written, first names of the arguments.
+    calls: list[tuple[int, str, frozenset[str]]] = field(default_factory=list)
+    stand_ins: set[str] = field(default_factory=set)  # classes of the file and their instances
+    failing: set[int] = field(default_factory=set)  # lines expected to raise
+    functions: dict[str, tuple[int, int]] = field(default_factory=dict)  # name -> its lines
+    mocks: bool = False  # uses stand-ins for objects
+    cleans_up: bool = False  # rolls back, creates a schema or names a test database
+    # Nodes that set a variable to what it was, or only when it was missing.
+    defaults: set[int] = field(default_factory=set)
 
 
 class TestIsolationCheck(Check):
@@ -121,7 +153,7 @@ class TestIsolationCheck(Check):
             module = project.module(rel)
             if module is None:
                 unread.append(rel)
-            elif module.destroys:
+            else:
                 finding = _judge(ctx, project, rel, module)
                 if finding is not None:
                     findings.append(finding)
@@ -137,6 +169,7 @@ class _Project:
         self.unread: list[str] = []  # folders that could not be listed
         self._files: dict[str, Path] = {}
         self._modules: dict[str, _Module | None] = {}
+        self._destructive: dict[str, bool] = {}
         # Last part of a module's dotted name -> files that could be it.
         self._by_name: dict[str, list[str]] = {}
         walk_errors: list[str] = []
@@ -162,6 +195,16 @@ class _Project:
         if rel not in self._modules:
             self._modules[rel] = _parse(self._files[rel], rel)
         return self._modules[rel]
+
+    def may_destroy(self, rel: str) -> bool:
+        if rel not in self._destructive:
+            try:
+                path = self._files[rel]
+                found = path.stat().st_size <= MAX_BYTES and _MAY_DESTROY.search(path.read_bytes())
+            except OSError:
+                found = None
+            self._destructive[rel] = bool(found)
+        return self._destructive[rel]
 
     def conftests(self, rel: str) -> list[str]:
         """The ``conftest.py`` files pytest loads for a test file, other than itself."""
@@ -189,16 +232,8 @@ def _dotted(rel: str) -> list[str]:
 
 
 def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> Finding | None:
-    """A finding when the file's destructive statements can reach a shared server."""
+    """A finding when what the file destroys, or has destroyed, can be on a shared server."""
     unit = [module, *filter(None, map(project.module, project.conftests(rel)))]
-    created = set().union(*(part.created for part in unit))
-    destroys = [
-        (line, action)
-        for line, action, name in module.destroys
-        if not (_THROWAWAY.search(name) or _own(action, name, created))
-    ]
-    if not destroys:
-        return None
     imports = set().union(*(part.imports for part in unit))
     if (
         any(part.guarded or part.sets_target or part.literal_target for part in unit)
@@ -206,16 +241,21 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
         or _throwaway(imports)
     ):
         return None
-    source = _environment_source(project, unit, imports)
+    created = set().union(*(part.created for part in unit))
+    destroys = _shared(module.destroys, created)
+    if destroys:
+        source = _environment_source(project, unit, imports)
+        does = f"runs {', '.join(sorted({action for _, action in destroys}))}"
+        lines = sorted({line for line, _ in destroys})
+    else:
+        source, does, lines = _through_calls(project, unit, created)
     if source is None:
         return None
-    actions = sorted({action for _, action in destroys})
-    lines = sorted({line for line, _ in destroys})
     return ctx.finding(
         rule_id="destructive-test-on-shared-settings",
         title="Test destroys data on the server the environment points to",
         message=(
-            f"{rel} runs {', '.join(actions)} on a connection that follows {source}. Nothing in "
+            f"{rel} {does} on a connection that follows {source}. Nothing in "
             "the test or its conftest.py limits it to a local or test database, so running it "
             "where those settings name a shared server destroys data there."
         ),
@@ -228,6 +268,105 @@ def _judge(ctx: CheckContext, project: _Project, rel: str, module: _Module) -> F
             "without rights to drop or truncate in shared environments."
         ),
     )
+
+
+def _shared(destroys: list[tuple[int, str, str]], created: set[str]) -> list[tuple[int, str]]:
+    """(line, action) of the statements on objects not named or created as throwaway ones."""
+    return [
+        (line, action)
+        for line, action, name in destroys
+        if not (_THROWAWAY.search(name) or _own(action, name, created))
+    ]
+
+
+def _through_calls(
+    project: _Project, unit: list[_Module], created: set[str]
+) -> tuple[str | None, str, list[int]]:
+    """For the first called function that destroys data: its connection, what it does, the calls."""
+    module = unit[0]
+    if any(part.mocks or part.cleans_up or part.imports & _MOCKS for part in unit) or any(
+        _local_driver(part.imports) for part in unit
+    ):
+        return None, "", []
+    replaced = {_imported(name, part) for part in unit for name in part.patched}
+    lines: dict[tuple[str, str], list[int]] = {}
+    for line, written, arguments in module.calls:
+        if arguments & module.stand_ins or line in module.failing:
+            continue
+        name = _imported(written, module)
+        found = None if name in replaced else _project_function(project, module, name)
+        if found is not None:
+            lines.setdefault(found, []).append(line)
+    for (rel, function), callers in sorted(lines.items(), key=lambda item: min(item[1])):
+        owner = project.module(rel)
+        if owner is None or owner.guarded or owner.sets_target or owner.literal_target:
+            continue
+        if _throwaway(owner.imports) or _local_driver(owner.imports) or _test_settings([owner]):
+            continue
+        reached = _reached(owner, function)
+        inside = [
+            (line, action, name)
+            for line in reached & owner.destroys_at.keys()
+            for action, name in owner.destroys_at[line]
+            # What is dropped under a name built at run time is mostly the function's own.
+            if not (action.startswith("DROP") and "{" in name)
+        ]
+        actions = {action for _, action in _shared(inside, created | owner.created)} & _LOSES_DATA
+        if not actions:
+            continue
+        # A file that connects by itself does not use a connection of the test.
+        imports = {".".join(_dotted(rel)), *owner.imports}
+        if not owner.connects:
+            imports = imports.union(*(part.imports for part in unit))
+        source = _environment_source(project, unit, imports)
+        if source is not None:
+            does = f"calls {function}() in {rel}, which runs {', '.join(sorted(actions))}"
+            return source, does, sorted(set(callers))
+    return None, "", []
+
+
+def _project_function(project: _Project, module: _Module, name: str) -> tuple[str, str] | None:
+    """The application file and function a dotted name refers to, when the file may destroy data."""
+    parts = name.split(".")
+    for cut in range(len(parts) - 1, 0, -1):
+        owner = ".".join(parts[:cut])
+        if owner not in module.imports:
+            continue
+        for rel in project.first_party([owner]):
+            # Test code is judged as a file of its own.
+            if TEST_PATH.search(rel) or not project.may_destroy(rel):
+                return None
+            found = project.module(rel)
+            function = ".".join(parts[cut:])
+            if found is not None and function in found.functions:
+                return rel, function
+    return None
+
+
+def _reached(module: _Module, function: str) -> set[int]:
+    """The lines of a function and of those of the same file it calls."""
+    lines: set[int] = set()
+    seen: set[str] = set()
+    waiting = [function]
+    while waiting and len(seen) < _MAX_FUNCTIONS:
+        name = waiting.pop()
+        if name in seen or name not in module.functions:
+            continue
+        seen.add(name)
+        start, end = module.functions[name]
+        lines.update(range(start, end + 1))
+        owner = name.rpartition(".")[0]
+        first_call = bisect_left(module.calls, start, key=lambda call: call[0])
+        for line, called, _ in islice(module.calls, first_call, None):
+            if line > end:
+                break
+            first, _, rest = called.partition(".")
+            waiting.append(f"{owner}.{rest}" if owner and first in {"self", "cls"} else called)
+    return lines
+
+
+def _local_driver(imports: set[str]) -> bool:
+    return any(name.split(".")[0] in _LOCAL_DRIVERS for name in imports)
 
 
 def _own(action: str, name: str, created: set[str]) -> bool:
@@ -297,12 +436,28 @@ def _parse(path: Path, rel: str) -> _Module | None:
             warnings.simplefilter("ignore")  # invalid escapes in the target's strings
             tree = ast.parse(path.read_bytes())
         module = _Module()
+        # First, because an instance may be made higher up in the tree than its class.
+        module.stand_ins = {node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
         package = rel.split("/")[:-1]
         for node in ast.walk(tree):
             _read(node, module, package)
+        module.functions = dict(_functions(tree))
+        module.calls.sort(key=lambda call: call[0])
+        for line, action, name in module.destroys:
+            module.destroys_at.setdefault(line, []).append((action, name))
     except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):
         return None
     return module
+
+
+def _functions(tree: ast.Module) -> Iterator[tuple[str, tuple[int, int]]]:
+    """The functions of a file and the methods of its classes, with their lines."""
+    for node in tree.body:
+        inner = node.body if isinstance(node, ast.ClassDef) else [node]
+        prefix = f"{node.name}." if isinstance(node, ast.ClassDef) else ""
+        for item in inner:
+            if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
+                yield prefix + item.name, (item.lineno, item.end_lineno or item.lineno)
 
 
 def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
@@ -318,7 +473,27 @@ def _read(node: ast.AST, module: _Module, package: list[str]) -> None:
         # `from app import db`: db may be a module.
         module.imports.update(f"{name}.{a.name}".lstrip(".") for a in node.names if a.name != "*")
     elif isinstance(node, ast.Subscript) and _name(node.value).endswith("environ"):
-        _variable(module, node.slice, sets=isinstance(node.ctx, ast.Store))
+        if id(node) not in module.defaults:
+            _variable(module, node.slice, sets=isinstance(node.ctx, ast.Store))
+    elif isinstance(node, ast.Assign):
+        # Seen before the targets, which are deeper in the tree.
+        if isinstance(node.value, ast.Call) and _name(node.value.func) in module.stand_ins:
+            module.stand_ins.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        if _follows_environment(node.value):
+            module.defaults.update(id(target) for target in node.targets)
+    elif isinstance(node, ast.If):
+        missing = _missing_variable(node.test)
+        for step in node.body if missing else []:
+            for target in step.targets if isinstance(step, ast.Assign) else []:
+                if isinstance(target, ast.Subscript) and list(_strings(target.slice)) == [missing]:
+                    module.defaults.add(id(target))
+    elif isinstance(node, ast.With | ast.AsyncWith):
+        if any(
+            _name(item.context_expr).endswith(("raises", "assertRaises")) for item in node.items
+        ):
+            module.failing.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    elif isinstance(node, ast.arg):
+        module.mocks |= node.arg == "mocker"
     elif isinstance(node, ast.ClassDef):
         # pydantic settings fill their fields from the environment.
         module.reads_environment |= any(_name(b).endswith("BaseSettings") for b in node.bases)
@@ -336,9 +511,24 @@ def _call(node: ast.Call, module: _Module) -> None:
     name = _name(node.func)
     method = name.rsplit(".", 1)[-1]
     first = node.args[0] if node.args else None
+    passed_names = [_name(value) for value in [*node.args, *(word.value for word in node.keywords)]]
+    module.cleans_up |= (
+        method == "rollback"
+        or any(word.arg == "force_rollback" for word in node.keywords)
+        # Not as the default of a variable, which gives way to a value from the shell.
+        or (
+            not re.search(r"environ|getenv|setenv", name)
+            and any(_TEST_DATABASE.match(text) for value in node.args for text in _strings(value))
+        )
+    )
+    if not any(_FAKE.search(passed) or _THROWAWAY.search(passed) for passed in passed_names):
+        firsts = frozenset(passed.split(".")[0] for passed in passed_names)
+        module.calls.append((node.lineno, name, firsts))
     if name.endswith(("environ.get", "getenv")) and first is not None:
         _variable(module, first, sets=False)
     elif method == "setenv" and first is not None:
+        if len(node.args) > 1 and _follows_environment(node.args[1]):
+            return
         _variable(module, first, sets=True)
     elif method in {"load_dotenv", "dotenv_values"}:
         module.reads_environment = True
@@ -357,6 +547,7 @@ def _call(node: ast.Call, module: _Module) -> None:
         texts = [_sql(argument) for argument in passed if argument is not None]
         for statement in (part for text in texts for part in _statements(text)):
             if created := _CREATE_DATABASE.match(statement):
+                module.cleans_up = True
                 database = _bare(created.group(1))
                 if _HOLE not in database and "%" not in database:  # a name that can be matched
                     module.created.add(database)
@@ -372,6 +563,52 @@ def _call(node: ast.Call, module: _Module) -> None:
         )
 
 
+def _environment_read(node: ast.AST) -> str | None:
+    """The variable an expression reads from the environment, when it is written there."""
+    read: ast.AST | None = None
+    if isinstance(node, ast.Subscript) and _name(node.value).endswith("environ"):
+        read = node.slice
+    elif isinstance(node, ast.Call) and _name(node.func).endswith(("environ.get", "getenv")):
+        read = node.args[0] if node.args else None
+    if isinstance(read, ast.Constant) and isinstance(read.value, str):
+        return read.value
+    return None
+
+
+def _follows_environment(node: ast.AST) -> bool:
+    """Whether a value can be that of an ordinary variable as it is: `os.getenv("X") or "..."`.
+
+    One that is changed on the way (`os.environ["X"] + "_test"`) is a value of the test's own.
+    """
+    if isinstance(node, ast.BoolOp):
+        return any(map(_follows_environment, node.values))
+    if isinstance(node, ast.IfExp):
+        return _follows_environment(node.body) or _follows_environment(node.orelse)
+    name = _environment_read(node)
+    if name is None:
+        return False
+    if _names_target(name) and not _THROWAWAY.search(name.replace("_", " ")):
+        return True
+    return isinstance(node, ast.Call) and any(map(_follows_environment, node.args[1:]))
+
+
+def _missing_variable(test: ast.AST) -> str | None:
+    """The variable a condition finds unset: `"X" not in os.environ`, `not os.getenv("X")`."""
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        return _environment_read(test.operand)
+    if isinstance(test, ast.Compare) and len(test.ops) == 1:
+        if isinstance(test.ops[0], ast.NotIn) and _name(test.comparators[0]).endswith("environ"):
+            return next(_strings(test.left), None)
+        other = test.comparators[0]
+        if isinstance(test.ops[0], ast.Is) and isinstance(other, ast.Constant):
+            return _environment_read(test.left) if other.value is None else None
+    return None
+
+
+def _names_target(name: str) -> bool:
+    return bool(_TARGET_VARIABLE.search(name)) and not _NOT_DATABASE.search(name)
+
+
 def _variable(module: _Module, node: ast.AST, *, sets: bool) -> None:
     """Note a read or a write of an environment variable."""
     if not sets:
@@ -379,7 +616,7 @@ def _variable(module: _Module, node: ast.AST, *, sets: bool) -> None:
     if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
         return
     name = node.value
-    if not _TARGET_VARIABLE.search(name) or _NOT_DATABASE.search(name):
+    if not _names_target(name):
         return
     if sets:
         module.sets_target = True

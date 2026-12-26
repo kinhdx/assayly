@@ -13,8 +13,13 @@ versioning: [SemVer](https://semver.org/).
   `gemini-4-carbon`, `lyria-realtime-exp` as shut down, and the replacements of Claude Opus 4.5 and
   Sonnet 4.5 are the 5.6 models.
 - `ai.mcp-config` reports `mcp-server-sqlite` and `mcp-server-sentry` as archived.
+- `app.test-isolation` follows a call from a test into a function of the project that drops or empties
+  tables, such as a reset script or a loader of sample data. Expect new findings for review.
 
 ### Fixed
+- `app.test-isolation` no longer takes a test for isolated when it sets the variable only if it is
+  missing (`os.environ["DATABASE_URL"] = os.getenv("DATABASE_URL", "...")`): a value from the shell
+  stays in force.
 - `ai.mcp-config` no longer reports a toxic flow for `mcp-server-fetch` alone when it surely refuses
   internal addresses: version 2026.10.10 or later, or `@latest` with no option or variable that picks
   an older release, started without `--allow-private-ips`. When the configuration does not settle the

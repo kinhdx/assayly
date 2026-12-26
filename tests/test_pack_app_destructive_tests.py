@@ -271,3 +271,220 @@ def test_a_file_that_cannot_be_parsed_is_said(config: RunConfig, clock: Iterator
     [finding] = _run(config, clock, {"tests/test_a.py": "def broken(:\n"}).findings
 
     assert (finding.rule_id, finding.severity) == ("test-files-unreadable", Severity.INFO)
+
+
+@pytest.mark.parametrize(
+    ("setup", "reported"),
+    [
+        ("os.environ['DATABASE_URL'] = os.environ.get('DATABASE_URL', 'postgres://x/t')", True),
+        ("os.environ['DATABASE_URL'] = os.getenv('DATABASE_URL') or 'postgres://x/t'", True),
+        ("os.environ.setdefault('DATABASE_URL', 'postgres://x/t')", True),
+        ("if 'DATABASE_URL' not in os.environ:\n    os.environ['DATABASE_URL'] = 'x'", True),
+        ("if not os.getenv('DATABASE_URL'):\n    os.environ['DATABASE_URL'] = 'x'", True),
+        ("if os.getenv('DATABASE_URL') is None:\n    os.environ['DATABASE_URL'] = 'x'", True),
+        ("monkeypatch.setenv('DATABASE_URL', os.getenv('DATABASE_URL', 'x'))", True),
+        # Falls back to the ordinary one.
+        ("os.environ['DATABASE_URL'] = os.getenv('TEST_DB_URL', os.getenv('DATABASE_URL'))", True),
+        ("os.environ['DATABASE_URL'] = os.getenv('TEST_DB_URL') or 'postgres://x/t'", False),
+        # Another database on the same server.
+        ("os.environ['DATABASE_URL'] = os.environ['DATABASE_URL'] + '_test'", False),
+        ("if 'CI' not in os.environ:\n    os.environ['DATABASE_URL'] = 'x'", False),
+    ],
+)
+def test_a_variable_set_only_when_it_is_missing(
+    config: RunConfig, clock: Iterator[datetime], setup: str, reported: bool
+) -> None:
+    test = f"import os\n{setup}\nfrom shop import db\nconn = db.connect()\n{DROP}"
+    report = _run(config, clock, {"shop/db.py": APP_DB, "tests/test_a.py": test})
+
+    assert bool(_reported(report)) is reported
+
+
+RESET = """
+from shop.db import connect
+
+def wipe():
+    connect().execute("TRUNCATE orders")
+
+def seed():
+    wipe()
+
+def count():
+    return connect().execute("SELECT count(*) FROM orders")
+
+class Orders:
+    def _clear(self, conn):
+        conn.execute("DELETE FROM orders")
+
+    def reload(self, conn):
+        self._clear(conn)
+"""
+
+
+def test_a_call_to_a_function_that_empties_tables(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    test = "from shop.reset import wipe\n\ndef test_x():\n    wipe()\n"
+    files = {"shop/db.py": APP_DB, "shop/reset.py": RESET, "tests/test_a.py": test}
+
+    [finding] = _run(config, clock, files).findings
+    assert finding.status is FindingStatus.NEEDS_REVIEW
+    assert [(x.path, x.start_line) for x in finding.locations] == [("tests/test_a.py", 4)]
+    assert "calls wipe() in shop/reset.py, which runs TRUNCATE" in finding.message
+    assert "shop/db.py" in finding.message
+
+
+@pytest.mark.parametrize(
+    ("call", "reported"),
+    [
+        ("from shop import reset\nreset.wipe()", True),
+        ("import shop.reset\nshop.reset.wipe()", True),
+        ("from shop.reset import wipe as w\nw()", True),
+        # Through another function or method of the same file.
+        ("from shop.reset import seed\nseed()", True),
+        (
+            "from shop.db import connect\nfrom shop.reset import Orders\n"
+            "Orders().reload(connect())",
+            True,
+        ),
+        ("from shop.reset import count\ncount()", False),
+        ("from shop.reset import wipe", False),
+        # The function is replaced, or gets a stand-in.
+        ("from shop import reset\nmonkeypatch.setattr(reset, 'wipe', x)\nreset.wipe()", False),
+        ("from shop.reset import Orders\nOrders().reload(FakeConnection())", False),
+        (
+            "from unittest.mock import MagicMock\nfrom shop.reset import Orders\nc = MagicMock()\n"
+            "Orders().reload(c)",
+            False,
+        ),
+        (
+            "from shop.reset import Orders\nclass Connection:\n    pass\n"
+            "Orders().reload(Connection())",
+            False,
+        ),
+        (
+            "from shop.reset import Orders\nclass Connection:\n    pass\nc = Connection()\n"
+            "Orders().reload(conn=c)",
+            False,
+        ),
+        # A test database, or changes that do not stay.
+        ("from shop.reset import Orders\nOrders().reload(test_db)", False),
+        ("from shop.reset import wipe\nurl = database('shop_test')\nwipe()", False),
+        ("from shop.reset import wipe\nwipe()\nconn.rollback()", False),
+        (
+            "from shop.reset import wipe\nconn.execute(f'CREATE SCHEMA {name}')\nwipe()",
+            False,
+        ),
+        (
+            "from shop.reset import Orders\nwith c.transaction(force_rollback=True):\n"
+            "    Orders().reload(c)",
+            False,
+        ),
+        # Expected to stop before it connects.
+        ("from shop.reset import wipe\nwith pytest.raises(ValueError):\n    wipe()", False),
+        ("from shop.reset import Orders\ndef test_x(mocker):\n    Orders().reload(c)", False),
+        (
+            "import sqlite3\nfrom shop.reset import Orders\nc = sqlite3.connect(':memory:')\n"
+            "Orders().reload(c)",
+            False,
+        ),
+        ("import os\nos.environ['DATABASE_URL'] = 'x'\nfrom shop.reset import wipe\nwipe()", False),
+    ],
+)
+def test_calls_that_are_followed(
+    config: RunConfig, clock: Iterator[datetime], call: str, reported: bool
+) -> None:
+    files = {"shop/db.py": APP_DB, "shop/reset.py": RESET, "tests/test_a.py": call + "\n"}
+
+    assert bool(_reported(_run(config, clock, files))) is reported
+
+
+@pytest.mark.parametrize(
+    ("url", "statement", "reported"),
+    [
+        ("os.environ['DATABASE_URL']", "'TRUNCATE a'", True),
+        ("os.environ['DATABASE_URL']", "f'TRUNCATE {table}'", True),
+        ("os.environ['DATABASE_URL']", "'DROP TABLE a'", True),
+        ("os.environ['DATABASE_URL']", "f'DROP TABLE {partition}'", False),
+        ("os.environ['DATABASE_URL']", "'DROP VIEW a'", False),
+        ("os.environ['DATABASE_URL']", "'TRUNCATE tmp_a'", False),
+        ("os.environ['TEST_DATABASE_URL']", "'TRUNCATE a'", False),
+        ("'postgres://localhost/a'", "'TRUNCATE a'", False),
+    ],
+)
+def test_what_a_followed_function_does(
+    config: RunConfig, clock: Iterator[datetime], url: str, statement: str, reported: bool
+) -> None:
+    body = f"psycopg.connect({url}).execute({statement})"
+    files = {
+        "shop/db.py": APP_DB,
+        "shop/reset.py": f"import os, psycopg\ndef wipe():\n    {body}\n",
+        "tests/test_a.py": "from shop import db\nfrom shop.reset import wipe\nwipe()\n",
+    }
+
+    assert bool(_reported(_run(config, clock, files))) is reported
+
+
+def test_a_function_with_a_test_setting_next_to_an_ordinary_connection(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "shop/reset.py": "import os, psycopg\ndef wipe():\n"
+        "    psycopg.connect(os.environ['TEST_DATABASE_URL']).execute('TRUNCATE orders')\n",
+        "tests/test_a.py": CONNECT + "from shop.reset import wipe\nwipe()\n",
+    }
+
+    assert _run(config, clock, files).findings == []
+
+
+def test_a_helper_among_the_tests_is_reported_itself(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    files = {
+        "tests/tools.py": CONNECT + "def wipe():\n    " + DROP,
+        "tests/test_a.py": "from tests.tools import wipe\nwipe()\n",
+    }
+
+    assert _reported(_run(config, clock, files)) == ["tests/tools.py"]
+
+
+@pytest.mark.parametrize(
+    ("conftest", "test"),
+    [
+        # A pool of the test, given to the application's loader of sample data.
+        ("", CONNECT + "from shop.seed import seed\nseed(conn)\n"),
+        # The loader connects by itself.
+        ("", "from shop.seed import reseed\nreseed(reset=True)\n"),
+        # A test database only when the variable is missing, wiped in the setup itself.
+        (
+            "import os\nos.environ['DATABASE_URL'] = os.getenv('DATABASE_URL') or 'pg://x/shop_test'\n",
+            "from shop import db\nconn = db.connect()\n" + DROP,
+        ),
+        # Both: the default and a function of the application.
+        (
+            "import os\nos.environ['DB_HOST'] = os.environ.get('DB_HOST', '10.0.0.1')\n"
+            "os.environ.setdefault('DB_NAME', 'shop_test')\n",
+            "from shop.seed import reseed\nreseed()\n",
+        ),
+        (
+            "import os\nos.environ['DB_NAME'] = os.environ.get('DB_NAME', 'shop_test')\n",
+            "from shop.seed import reseed\nreseed()\n",
+        ),
+    ],
+)
+def test_shapes_seen_in_real_projects(
+    config: RunConfig, clock: Iterator[datetime], conftest: str, test: str
+) -> None:
+    seed = (
+        "from shop.db import connect\n"
+        "def seed(conn):\n    conn.execute('DELETE FROM orders')\n"
+        "def reseed(reset=False):\n    connect().execute('TRUNCATE orders')\n"
+    )
+    files = {
+        "shop/db.py": APP_DB,
+        "shop/seed.py": seed,
+        "tests/conftest.py": conftest,
+        "tests/test_a.py": test,
+    }
+
+    assert _reported(_run(config, clock, files)) == ["tests/test_a.py"]
