@@ -392,7 +392,7 @@ class FileTypeCount(_Model):
 
     type: str = Field(
         description="Lower-case suffix such as '.sql', or the file name if none; "
-        "'(other types)' pools the types past the first 40."
+        "'(other types)' pools the types past 40, code last."
     )
     files: int = Field(ge=0)
     read: int = Field(

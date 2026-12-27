@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Set
 from pathlib import Path
@@ -13,6 +14,12 @@ from assayly.packs.app._walk import iter_files
 
 MAX_TYPES = 40
 OTHER_TYPES = "(other types)"
+# Types of file that hold a project's code, for telling when its main part was not read.
+CODE_TYPES = re.compile(
+    r"\.(c|cbl|cc|clj|cob|cobol|cpp|cpy|cs|cxx|dart|erl|exs?|f90|fs|go|groovy|h|hpp|hs|java|jl|[cm]?js"
+    r"|jsx|kt|lua|mm?|pas|pco|php|pl|pli|plsql|pm|ps1|py|r|rb|rs|scala|sh|sol|sql|svelte|swift"
+    r"|[cm]?ts|tsx|vb|vue)"
+)
 
 
 def file_type(rel: str) -> str:
@@ -42,11 +49,14 @@ def census(
             seen[kind] += 1
             by[kind] |= readers[rel]
     ranked = sorted(files.items(), key=lambda kv: (-kv[1], kv[0]))
+    # Code is pooled last: a report says how much of the code was read.
+    code_first = sorted(ranked, key=lambda kv: CODE_TYPES.fullmatch(kv[0]) is None)
+    rest = [kind for kind, _ in code_first[MAX_TYPES:]]
     types = [
         FileTypeCount(type=kind, files=count, read=seen[kind], read_by=sorted(by[kind]))
-        for kind, count in ranked[:MAX_TYPES]
+        for kind, count in ranked
+        if kind not in rest
     ]
-    rest = [kind for kind, _ in ranked[MAX_TYPES:]]
     if rest:  # many names without a suffix must not grow findings.json without bound
         types.append(
             FileTypeCount(

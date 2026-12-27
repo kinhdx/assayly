@@ -297,7 +297,8 @@ def test_coverage_names_apart_the_checks_that_had_nothing_to_check() -> None:
     row = _score(report)
     assert (row.checked, row.no_input, row.nothing_to_check) == (("y",), ("x",), False)
     text = _render(report)
-    assert "| Security | 5/5 | 0 | 0 |" in text and "| y; nothing to check: x |" in text
+    assert "| Security | 5/5 | 0 | 0 |" in text
+    assert re.search(r"^\| Security \| [^|]+ \| y; nothing to check: x \|$", text, re.M)
 
 
 def test_a_check_with_findings_is_never_nothing_to_check() -> None:
@@ -591,8 +592,8 @@ def test_appendix_is_capped_with_a_note(tmp_path: Path) -> None:
     ("left_out", "review", "types", "appendix"),
     [
         (0, None, None, None),
-        (1, "and 1 more question in findings.json.", "1 more type", "1 more finding is in"),
-        (2, "and 2 more questions in findings.json.", "2 more types", "2 more findings are in"),
+        (1, "1 more question is in findings.json.", "1 more type", "1 more finding is in"),
+        (2, "2 more questions are in findings.json.", "2 more types", "2 more findings are in"),
     ],
 )
 def test_what_a_report_leaves_out_is_counted_in_words_that_agree(
@@ -1327,3 +1328,48 @@ def test_the_method_says_how_the_profile_orders_fixes(tmp_path: Path) -> None:
         assert "the more severe comes first" in _render(report, reporter())
         text = _render(report, reporter(profile=load_profile(profile_file)))
         assert "the more severe comes first" not in text and "weighed together" in text
+
+
+def test_questions_the_profile_hides_are_still_counted(tmp_path: Path) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text("limits: {review_items: 0, locations_per_fix: 0}\n", "utf-8")
+    findings = [_finding("x", f"x-{i}", n=i, confirmed=False) for i in (1, 2)]
+    report = _report([_check("x", rules=[SEC])], [*findings, _finding("x", "x-a", n=3)])
+    for reporter in (MarkdownReporter, HtmlReporter):
+        text = _render(report, reporter(profile=load_profile(profile_file)))
+        assert "Nothing to review" not in text
+        assert "2 questions are in findings.json." in text
+        assert "1 place" in text
+
+
+def test_a_question_without_a_location_says_so() -> None:
+    finding = _finding("x", "x-a", confirmed=False).model_copy(update={"locations": []})
+    report = _report([_check("x", rules=[SEC])], [finding])
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        assert "no file named" in _render(report, reporter)
+
+
+def test_both_reports_say_why_a_finding_matters() -> None:
+    findings = [_finding("x", "x-key"), _finding("x", "x-key", n=2, confirmed=False)]
+    report = _report([_check("x", rules=[CREDENTIAL])], findings)
+    md, html = _render(report), _html(report)
+    assert "   Why.\n   Fix:" in md and md.count("- Why it matters: Why.") == 2
+    assert html.count("<dt>Why it matters</dt><dd>Why.</dd>") == 2
+
+
+def test_a_recorded_profile_renders_the_same_report_again(tmp_path: Path) -> None:
+    from assayly.reporting import ProfileRecorder, load_profile_record
+
+    (tmp_path / "p.yaml").write_text(
+        "rules: [{match: x-key, dimension: governance, effort: S}]\n", "utf-8"
+    )
+    profile = load_profile(tmp_path / "p.yaml")
+    report = _report([_check("x", rules=[CREDENTIAL])], [_finding("x", "x-key", Severity.HIGH)])
+    record = tmp_path / "report-profile.json"
+    record.write_bytes(ProfileRecorder(profile).render(report))
+
+    again = load_profile_record(record)
+    assert [g.bucket for g in build_view(report, again).fixes] == ["today"]
+    assert _render(report, MarkdownReporter(profile=again)) == _render(
+        report, MarkdownReporter(profile=profile)
+    )

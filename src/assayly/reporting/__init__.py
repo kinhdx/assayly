@@ -6,6 +6,7 @@ mappings, templates) comes from a report profile, so it can change without a cod
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar
@@ -103,7 +104,10 @@ class ProfileRecorder:
     after_all_written: ClassVar[bool] = True
 
     def render(self, report: Report) -> bytes:
-        return (self.profile.model_dump_json(indent=2) + "\n").encode("utf-8")
+        data = self.profile.model_dump(mode="json")
+        # What a rule entry leaves out comes from the check; a default written here would win.
+        data["rules"] = [r.model_dump(mode="json", exclude_unset=True) for r in self.profile.rules]
+        return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def ownership_problem(report: Report) -> str | None:

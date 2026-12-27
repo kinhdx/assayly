@@ -16,6 +16,7 @@ from itertools import pairwise
 
 import yaml
 
+from assayly.coverage import CODE_TYPES
 from assayly.models import (
     CheckOutcome,
     CheckResult,
@@ -35,12 +36,6 @@ from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
 
 _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
 FILE_TYPE_ROWS = 10
-# Types of file that hold a project's code, for telling when its main part was not read.
-CODE_TYPES = re.compile(
-    r"\.(c|cbl|cc|clj|cob|cobol|cpp|cpy|cs|cxx|dart|erl|exs?|f90|fs|go|groovy|h|hpp|hs|java|jl|[cm]?js"
-    r"|jsx|kt|lua|mm?|pas|pco|php|pl|pli|plsql|pm|ps1|py|r|rb|rs|scala|sh|sol|sql|svelte|swift"
-    r"|[cm]?ts|tsx|vb|vue)"
-)
 UNREAD_SHARE = 10  # percent of the code files a type must reach to be named
 GROUP_DETAILS = 3  # appendix findings shown in full per group, plus any later one with a proof
 SAME_PLACE = 5  # other fixes named as being about the same line

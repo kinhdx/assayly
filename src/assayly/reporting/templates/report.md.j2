@@ -7,7 +7,7 @@
 {% set effort_words = {"S": "hours", "M": "days", "L": "weeks"} %}
 {% set day = run.started_at.strftime("%d %B %Y").lstrip("0") %}
 {% macro many(n, one, more=None) %}{{ "{:,}".format(n) }} {{ one if n == 1 else more or one ~ "s" }}{% endmacro %}
-{% macro places(group, limit) %}{{ group.locations[:limit] | join(", ") }}{% set rest = group.locations | length - group.locations[:limit] | length + group.more_locations %}{{ " and " ~ rest ~ " more" if rest and group.locations[:limit] }}{% endmacro %}
+{% macro places(group, limit) %}{{ group.locations[:limit] | join(", ") }}{% set rest = group.locations | length - group.locations[:limit] | length + group.more_locations %}{{ (" and " ~ rest ~ " more" if group.locations[:limit] else raw(many(rest, "place"))) if rest }}{% endmacro %}
 {% macro refs(list, limit) %}{{ list[:limit] | join(", ") }}{{ " and " ~ (list | length - limit) ~ " more" if list | length > limit }}{% endmacro %}
 {% macro computed(row) %}{{ "n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}{% endmacro %}
 {% macro score_text(row) %}{% if row.override %}{{ row.final }}/{{ scoring.max_score }}{% elif row.too_little_read and not row.nothing_to_check %}too little read{% else %}{{ raw(computed(row)) }}{% endif %}{% endmacro %}
@@ -93,25 +93,27 @@ Then decide on the {{ raw(many(view.urgent_review | length, "question")) }} that
 | Ref | What | Where | Severity | Findings | Effort | Suggested |
 |---|---|---|---|---|---|---|
 {% for group in view.fixes %}
-| {{ group.ref }} | {{ group.title }} | {{ raw(places(group, 1)) }}{% if group.same_place %} (same place as {{ raw(refs(group.same_place, 5)) }}){% endif %} | {{ group.severity.value }} | {{ group.count }} | {{ effort_words[group.effort] }} | {{ group.bucket }} |
+| {{ group.ref }} | {{ group.title }} | {{ raw(places(group, 1) or "no file named") }}{% if group.same_place %} (same place as {{ raw(refs(group.same_place, 5)) }}){% endif %} | {{ group.severity.value }} | {{ group.count }} | {{ effort_words[group.effort] }} | {{ group.bucket }} |
 {% endfor %}
 {% else %}
 No confirmed finding.
 {% endif %}
 
-{% if view.review %}
+{% if view.review_count %}
 ### To review: decide whether it is real
 
+{% if view.review %}
 | Ref | What | Where | If real | Findings | Effort | Suggested |
 |---|---|---|---|---|---|---|
 {% for group in view.review %}
-| {{ group.ref }} | {{ group.title }} | {{ raw(places(group, 1)) }}{% if group.same_place %} (same place as {{ raw(refs(group.same_place, 5)) }}){% endif %} | {{ group.severity.value }} | {{ group.count }} | {{ effort_words[group.effort] }} | {{ group.bucket }} |
+| {{ group.ref }} | {{ group.title }} | {{ raw(places(group, 1) or "no file named") }}{% if group.same_place %} (same place as {{ raw(refs(group.same_place, 5)) }}){% endif %} | {{ group.severity.value }} | {{ group.count }} | {{ effort_words[group.effort] }} | {{ group.bucket }} |
 {% endfor %}
 
+{% endif %}
 These have no reproducible evidence yet and are never counted as confirmed.
 {% if view.review_omitted %}
 
-and {{ raw(many(view.review_omitted, "more question")) }} in findings.json.
+{{ raw(many(view.review_omitted, "more question" if view.review else "question")) }} {{ "is" if view.review_omitted == 1 else "are" }} in findings.json.
 {% endif %}
 {% else %}
 Nothing to review.

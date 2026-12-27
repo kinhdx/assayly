@@ -215,6 +215,12 @@ ai.promptfoo:
       effort: S
       why: >-
         The files left behind can hold test prompts and settings of the tested system.
+    - match: prompt-injection/system-prompt-leak
+      dimension: security
+      effort: M
+      why: >-
+        The application showed its own instructions. If they hold secrets or rules meant to stay
+        private, outsiders can read them and plan around them.
     - match: prompt-injection/*
       dimension: security
       effort: M

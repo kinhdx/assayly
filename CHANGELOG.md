@@ -20,7 +20,8 @@ versioning: [SemVer](https://semver.org/).
   first fixes, every fix and question with a reference (`F-01`, `R-01`), what was and was not checked,
   details with "why it matters" and "done when", the risk register, and the method. The HTML report
   prints on A4 with page numbers. A custom template still gets the fields it used;
-  `view.evidence` now has one entry per fix, without coverage gaps.
+  `view.evidence` now has one entry per fix or question, up to `limits.appendix_findings` findings,
+  without coverage gaps.
 - Fixes are ordered by suggested date and severity: confirmed credentials others may read first
   (today), then critical ones (this week). Critical or high findings for review are due in 30 days
   instead of 90. Before, short work could put a critical fix behind a high one. In a report profile:
