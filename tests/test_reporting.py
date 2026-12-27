@@ -329,6 +329,34 @@ def test_report_says_nothing_to_check_and_lists_files_by_type() -> None:
     assert "| .sql | 9 | 0 |  |" in md
 
 
+@pytest.mark.parametrize(
+    ("types", "named"),
+    [
+        ({".java": (900, 0), ".py": (100, 100)}, [".java"]),
+        ({".py": (60, 30), ".sql": (40, 19)}, [".sql"]),
+        ({".py": (95, 95), ".sh": (5, 0)}, []),  # a small part of the code
+        ({".md": (900, 0), ".csv": (50, 0), ".py": (3, 3)}, []),  # not code
+        ({}, []),
+    ],
+)
+def test_the_scores_say_when_much_of_the_code_was_not_read(
+    types: dict[str, tuple[int, int]], named: list[str]
+) -> None:
+    coverage = Coverage(
+        files=sum(files for files, _ in types.values()),
+        file_types=[FileTypeCount(type=t, files=n, read=r) for t, (n, r) in types.items()],
+        read_all_types=["app.gitleaks"],
+    )
+    report = _report([_ran("x", 1)], [])
+    report = report.model_copy(update={"run": report.run.model_copy(update={"coverage": coverage})})
+
+    assert [t.type for t in build_view(report, load_profile()).unread_code] == named
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        scores = _render(report, reporter).split("Scorecard")[-1]
+        assert ("Much of the code was not read." in scores) is bool(named)
+        assert ("apart from the scan of all files by app.gitleaks" in scores) is bool(named)
+
+
 def test_an_override_of_a_dimension_with_nothing_to_check_names_it_n_a() -> None:
     overrides = Overrides(scores={"security": ScoreOverride(score=3, reason="Manual review.")})
     report = _report([_ran("x", 0)], [])

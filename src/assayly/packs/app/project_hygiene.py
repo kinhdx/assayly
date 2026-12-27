@@ -94,10 +94,11 @@ class ProjectHygieneCheck(Check):
     def run(self, ctx: CheckContext) -> list[Finding]:
         rules = self._rules or load_rules()
         scan = _scan(ctx.target, rules)
-        # The files it opens, and the tests it finds when the test-suite rule applies. Source
-        # files are only counted by name for that rule, so they are not noted.
+        # The files it opens. Sources and tests are only looked at by name, so they are not noted
+        # as read; one test stands for the test-suite rule when nothing else was there to check.
         tested = len(scan.sources) >= rules["min_source_files"]
-        for rel in [rel for rel, _ in scan.manifests + scan.pins] + (scan.tests if tested else []):
+        opened = [rel for rel, _ in scan.manifests + scan.pins]
+        for rel in opened or (scan.tests[:1] if tested else []):
             ctx.note_input(rel)
         findings: list[Finding] = []
         npm_tests = False

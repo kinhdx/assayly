@@ -26,6 +26,15 @@ versioning: [SemVer](https://semver.org/).
   tables, such as a reset script or a loader of sample data. Expect new findings for review.
 
 ### Fixed
+- `app.gitleaks` no longer reports names of COBOL data items (`IF A-KEY = WS-KEY-01`) as possible
+  secrets. In COBOL text is always in quotes; quoted values are still reported.
+- `app.gitleaks` reports a provider token for review, no longer as confirmed, when it holds eight or
+  more letters or digits in order (`ABCDEFGH`), as made-up samples do.
+- `ai.agent-config` no longer reports `.claude/settings.local.json` as committed when a `.gitignore`
+  of the target leaves it out. What the file allows is still judged.
+- Reports say next to the scores when much of the code was not read, with the types and how many
+  files of each were. Test files that `app.project-hygiene` only recognises by name no longer
+  count as read.
 - `app.test-isolation` no longer takes a test for isolated when it sets the variable only if it is
   missing (`os.environ["DATABASE_URL"] = os.getenv("DATABASE_URL", "...")`): a value from the shell
   stays in force.

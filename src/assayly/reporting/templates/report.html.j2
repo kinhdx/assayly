@@ -40,6 +40,7 @@ code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; }
 .review { color: var(--muted); font-style: italic; }
 .score { font-weight: 700; white-space: nowrap; }
 .score-na { color: var(--muted); font-weight: 400; }
+.notice { border-left: 4px solid var(--med); background: var(--panel); padding: 8px 12px; }
 .summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 0 0 8px; }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; }
@@ -125,6 +126,10 @@ that describes no rules), so their findings are scored only where the report pro
 {% endif %}
 
 <h2 id="scorecard">Scorecard</h2>
+{% if view.unread_code %}
+<p class="notice"><strong>Much of the code was not read.</strong> Files read, by type: {% for t in view.unread_code %}<code>{{ t.type }}</code> {{ t.read }} of {{ t.files }}{{ ", " if not loop.last }}{% endfor %}.
+The scores below say nothing about the rest{{ ", apart from the scan of all files by " ~ run.coverage.read_all_types | join(", ") if run.coverage.read_all_types }}.</p>
+{% endif %}
 <div class="table-wrap"><table>
 <thead><tr><th>Dimension</th><th>Score</th><th>Confirmed</th><th>To review</th><th>Coverage</th></tr></thead>
 <tbody>

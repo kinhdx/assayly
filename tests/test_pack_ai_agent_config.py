@@ -735,3 +735,56 @@ def test_an_input_written_as_a_block_scalar_is_read(value: str, expected: list[i
     )
     action, name = "anthropics/claude-code-action", "allowed_non_write_users"
     assert input_hits(steps, action, name, ["*"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("folder", "ignore", "reported"),
+    [
+        ("", {".gitignore": "/.claude/settings.local.json\n"}, False),
+        ("", {".gitignore": "# local\n*.local.json  \n"}, False),
+        ("", {".gitignore": ".claude/\n"}, False),
+        ("", {".gitignore": ".claude/*\n!.claude/settings.json\n"}, False),
+        ("", {".gitignore": "**/settings.local.json"}, False),
+        ("", {".gitignore": ".claude/**"}, False),
+        ("", {".claude/.gitignore": "settings.local.json"}, False),
+        (
+            "web/",
+            {".gitignore": ".claude/settings.local.json", "web/.gitignore": "/.claude"},
+            False,
+        ),
+        # Git reads a slash as "from here", a later pattern wins, and a file is not a folder.
+        ("web/", {".gitignore": ".claude/settings.local.json"}, True),
+        ("", {".gitignore": "*.json\n!settings.local.json\n"}, True),
+        ("", {".gitignore": "settings.local.json/\n"}, True),
+        ("", {".gitignore": "# .claude/\n\n/\n"}, True),
+        ("", {"web/.gitignore": ".claude/"}, True),
+        # An ignored folder stays ignored.
+        ("", {".gitignore": ".claude/\n!.claude/settings.local.json\n"}, False),
+    ],
+)
+def test_local_settings_that_gitignore_leaves_out_are_not_reported(
+    config: RunConfig,
+    clock: Iterator[datetime],
+    folder: str,
+    ignore: dict[str, str],
+    reported: bool,
+) -> None:
+    rel = f"{folder}.claude/settings.local.json"
+    _write(config.target, rel, '{"permissions": {"allow": ["Bash"]}}')
+    for path, text in ignore.items():
+        _write(config.target, path, text)
+
+    rules = {f.rule_id for f in _run(config, clock).findings}
+
+    assert ("agent-local-settings-committed" in rules) is reported
+    # What the file allows is judged all the same.
+    assert "agent-shell-preapproved" in rules
+
+
+def test_a_long_gitignore_pattern_is_matched_quickly() -> None:
+    from assayly.packs.ai._gitignore import _matches
+
+    start = time.perf_counter()
+    assert not _matches("**/" * 40 + "x", ["a"] * 200, is_folder=False)
+    assert not _matches("*a" * 200 + "b", ["a" * 200], is_folder=False)
+    assert time.perf_counter() - start < 1

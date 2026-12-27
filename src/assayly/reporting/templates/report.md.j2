@@ -82,6 +82,11 @@ Run notes:
 
 ## Scorecard
 
+{% if view.unread_code %}
+**Much of the code was not read.** Files read, by type: {% for t in view.unread_code %}{{ t.type }} {{ t.read }} of {{ t.files }}{{ ", " if not loop.last }}{% endfor %}.
+The scores below say nothing about the rest{{ ", apart from the scan of all files by " ~ run.coverage.read_all_types | join(", ") if run.coverage.read_all_types }}.
+
+{% endif %}
 | Dimension | Score | Confirmed | To review | Coverage |
 |---|---|---|---|---|
 {% for row in view.scorecard %}

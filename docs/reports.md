@@ -23,7 +23,7 @@ that recorded none, and their findings are scored only where the profile maps th
 |---|---|
 | Header | Project, target, run id, times, Assayly version, whether network access was allowed, finding totals; the measured accuracy of the published [demo benchmark](demo/benchmark.md), labelled as measured on the demo, not on the target |
 | Scope and limits | What was read, whether network access was allowed (so checks could contact registries, advisory databases or an authorized endpoint), every check with its outcome (passed, found issues, nothing to check, skipped, error), the files it checked, its confirmed and to-review counts, tools and message; the target's files by type with how many a check read and which checks, and the checks that scan files of any type; run notes |
-| Scorecard | A 0-5 score per dimension with confirmed and to-review counts and coverage; assessor adjustments with their reasons; rules that inform no dimension |
+| Scorecard | A notice when checks read less than half of a main type of code (at least 10% of the code files); a 0-5 score per dimension with confirmed and to-review counts and coverage; assessor adjustments with their reasons; rules that inform no dimension |
 | Top fixes | Confirmed findings grouped per check, rule and title (each vulnerable package is one fix, 30 locations of one problem are one fix), ranked by severity x effort, with locations and the fix |
 | To review | Groups of findings that need a person to confirm or dismiss them; never counted as confirmed |
 | Roadmap | Every fix and review item in a 30, 60 or 90-day bucket |

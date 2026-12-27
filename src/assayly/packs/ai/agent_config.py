@@ -30,6 +30,7 @@ from assayly import __version__
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Classification, Finding, Location, Severity, ToolInfo
 from assayly.packs.ai._agent_reading import flag_hits, input_hits, setting_hits
+from assayly.packs.ai._gitignore import ignored
 from assayly.packs.ai._mcp_sources import MAX_BYTES, ConfigFile, Source, load_file
 from assayly.packs.app._tools import cwe, iter_files
 from assayly.taxonomies import asi, llm
@@ -90,7 +91,8 @@ class AgentConfigCheck(Check):
             for local in catalog["local_files"]:
                 if matches(rel, local["file"]):
                     ctx.note_input(rel)
-                    findings.append(_local(ctx, catalog, local, file))
+                    if not ignored(ctx.target, rel):
+                        findings.append(_local(ctx, catalog, local, file))
             if any(matches(rel, pattern) for pattern in catalog["commands"]["files"]):
                 ctx.note_input(rel)
                 findings.extend(_commands(ctx, catalog, file))

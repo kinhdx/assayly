@@ -467,3 +467,16 @@ def test_release_data_names_its_sources_and_read_date() -> None:
     )
     codenames = rules["runtimes"]["node"]["codenames"]
     assert codenames["hydrogen"] == "18" and codenames["jod"] == "22"
+
+
+def test_test_files_are_not_counted_as_read(config: RunConfig, clock: Iterator[datetime]) -> None:
+    # They are recognised by name only: a report must not say that anything read them.
+    sources = {f"src/{n}.java": "class A {}" for n in "abc"}
+    _write(config.target, {**sources, "tests/ATest.java": "", "tests/BTest.java": ""})
+    assert _run(config, clock).run.checks[0].inputs == 1  # the rule had something to check
+
+    _write(config.target, {"package.json": _package()})
+    coverage = _run(config, clock).run.coverage
+    assert coverage is not None
+    read = {t.type: t.read for t in coverage.file_types}
+    assert (read[".java"], read[".json"]) == (0, 1)

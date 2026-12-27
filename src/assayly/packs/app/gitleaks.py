@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
 from assayly.packs.app._dbt_config import harmless_option_ends
+from assayly.packs.app._secret_values import SecretValues
 from assayly.packs.app._tools import (
     REDACTED,
     ToolError,
@@ -71,9 +72,12 @@ class GitleaksCheck(Check):
             raise ToolError("gitleaks report entry is not an object")
         tool = ctx.tool("gitleaks")
         names = _Names(ctx.target, leaks)
-        options = _OptionNames(ctx.target)
+        options, values = _OptionNames(ctx.target), SecretValues(ctx.target)
         findings = [
-            self._finding(ctx, leak, tool, names) for leak in leaks if not options.matched(leak)
+            self._finding(ctx, leak, tool, names, made_up=values.is_made_up(leak))
+            for leak in leaks
+            if not options.matched(leak)
+            and not (leak.get("RuleID") in _GENERIC_RULES and values.is_cobol_name(leak))
         ]
         return findings + self._suppressed(ctx, tool)
 
@@ -133,7 +137,9 @@ class GitleaksCheck(Check):
         return findings
 
     @staticmethod
-    def _finding(ctx: CheckContext, leak: dict[str, Any], tool: ToolInfo, names: _Names) -> Finding:
+    def _finding(
+        ctx: CheckContext, leak: dict[str, Any], tool: ToolInfo, names: _Names, *, made_up: bool
+    ) -> Finding:
         rule = str(leak.get("RuleID") or "unknown")
         where = location(
             ctx.target, str(leak.get("File") or ""), leak.get("StartLine"), leak.get("EndLine")
@@ -148,16 +154,21 @@ class GitleaksCheck(Check):
             + (f" {name}" if name else "")
             + f" at {where.path}:{where.start_line} (value redacted)"
         )
-        if rule in _GENERIC_RULES:
+        if rule in _GENERIC_RULES or made_up:
             # A keyword near an operator and any high-entropy word: configuration keys, column
             # names and hashes match as often as credentials, so a person has to look.
+            # A made-up token has the format of a real one, but counts through the alphabet.
+            why = (
+                "The value holds letters or digits in order, as made-up samples do: confirm it is "
+                "not in use."
+                if made_up
+                else "The generic rule matches any high-entropy word assigned to a "
+                "name containing key, token, secret or similar: confirm it is a credential."
+            )
             return ctx.finding(
                 rule_id=f"secret/{rule}",
                 title="Possible hard-coded secret",
-                message=(
-                    f"{matched}. The generic rule matches any high-entropy word assigned to a "
-                    "name containing key, token, secret or similar: confirm it is a credential."
-                ),
+                message=f"{matched}. {why}",
                 severity=Severity.HIGH,
                 tool=tool,
                 locations=[where],

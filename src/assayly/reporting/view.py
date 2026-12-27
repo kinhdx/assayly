@@ -6,6 +6,7 @@ once; rule lookups are cached per (check, rule).
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
@@ -32,6 +33,13 @@ from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
 
 _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
 FILE_TYPE_ROWS = 10
+# Types of file that hold a project's code, for telling when its main part was not read.
+CODE_TYPES = re.compile(
+    r"\.(c|cbl|cc|clj|cob|cpp|cpy|cs|cxx|dart|erl|exs?|f90|fs|go|groovy|h|hpp|hs|java|jl|[cm]?js"
+    r"|jsx|kt|lua|mm?|pas|php|pl|pli|plsql|pm|ps1|py|r|rb|rs|scala|sh|sol|sql|svelte|swift"
+    r"|[cm]?ts|tsx|vb|vue)"
+)
+UNREAD_SHARE = 10  # percent of the code files a type must reach to be named
 GROUP_DETAILS = 3  # appendix findings shown in full per group, plus any later one with a proof
 
 
@@ -241,6 +249,7 @@ class ReportView:
     checks: tuple[CheckRow, ...] = ()
     file_types: tuple[FileTypeCount, ...] = ()  # most files first, at most FILE_TYPE_ROWS
     file_types_omitted: int = 0  # further types, not shown
+    unread_code: tuple[FileTypeCount, ...] = ()  # main types of code, most files not read
     evidence: tuple[EvidenceGroup, ...] = ()  # the appendix findings, grouped
     accuracy: Accuracy | None = None
 
@@ -333,9 +342,17 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
         checks=_check_rows(report),
         file_types=tuple(types[:FILE_TYPE_ROWS]),
         file_types_omitted=max(0, len(types) - FILE_TYPE_ROWS),
+        unread_code=_unread_code(types),
         evidence=_evidence(appendix, proofs),
         accuracy=load_accuracy(),
     )
+
+
+def _unread_code(types: Iterable[FileTypeCount]) -> tuple[FileTypeCount, ...]:
+    """The types that make up much of the code, and of which checks read less than half."""
+    code = [t for t in types if CODE_TYPES.fullmatch(t.type)]
+    total = sum(t.files for t in code)
+    return tuple(t for t in code if t.files * 100 >= total * UNREAD_SHARE and t.read * 2 < t.files)
 
 
 def _evidence(

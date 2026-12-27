@@ -146,7 +146,7 @@ never match. A heredoc body is text (`cat <<'EOF'`) unless a shell reads it as a
 | `agent-unattended-flag` | confirmed (review for Aider, Cursor) | high (medium) | a script or CI step runs an agent with a bypass flag |
 | `agent-untrusted-trigger` | confirmed | high | `anthropics/claude-code-action` with `allowed_non_write_users: "*"` |
 | `agent-setting-inert` | review | medium | a setting current versions ignore in a project file but older ones apply |
-| `agent-local-settings-committed` | review | low | `.claude/settings.local.json` is in the audited tree |
+| `agent-local-settings-committed` | review | low | `.claude/settings.local.json` is in the audited tree and no `.gitignore` of the target leaves it out |
 | `agent-config-unreadable` | review | low | a settings file cannot be parsed, or a file is over 1 MB |
 
 Not reported: entries in `deny` or `ask`, an `allow` entry that `deny` or `ask` also holds
@@ -162,8 +162,9 @@ proof test that fails while the setting, flag or input is present.
   are not in the repository and cannot be seen.
 - Narrower risks are not judged: a pre-approved interpreter (`Bash(python:*)`), `acceptEdits`,
   Gemini `write_file`, Codex `approval_policy = "never"` inside the sandbox.
-- `.claude/settings.local.json` is reported when present; whether it is committed is not checked
-  (no git command is run).
+- `.claude/settings.local.json` is reported when present and not left out by a `.gitignore` of the
+  target; whether it is committed is not checked (no git command is run), so one that was added by
+  force is missed. What it allows is judged in any case.
 - Commands built at run time (variables holding flags, aliases, wrapper scripts) are not followed;
   a command a shell could not parse (an unclosed quote), a whole command quoted as a YAML string
   (`run: "claude ..."`), and a launcher option that takes a value (`sudo -u user claude`) are not

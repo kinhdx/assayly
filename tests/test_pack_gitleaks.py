@@ -637,3 +637,105 @@ def test_two_secrets_in_one_file_are_told_apart_by_their_names(
     assert " githubToken at src/app.txt:2 " in new
     # A new secret on the line of a removed one reads as new when its name differs.
     assert new_print != old_print
+
+
+def _hit_at(
+    config: RunConfig, clock: Iterator[datetime], path: str, text: str, value: str, rule: str
+) -> list[Finding]:
+    """Findings for a hit of ``rule`` on ``value`` in the last line of ``text``."""
+    (config.target / path).write_bytes(text.encode())
+    lines = text.encode().split(b"\n")
+    start = lines[-1].index(value.encode()) + (2 if len(lines) > 1 else 1)
+    leak = _leak(
+        RuleID=rule,
+        File=path,
+        StartLine=len(lines),
+        EndLine=len(lines),
+        StartColumn=start,
+        EndColumn=start + len(value.encode()) - 1,
+    )
+    runner = _runner(stdout=json.dumps([leak]))
+    return run_checks(config, clock, runner, GitleaksCheck()).findings
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "reported"),
+    [
+        ("A.cbl", "000100     IF  ORDER-KEY = @WS-ORDER-KEY-01@", False),
+        (
+            "A.cbl",
+            "000100 IDENTIFICATION DIVISION.\n000200     WHEN  A-KEY > @TB-A-KEY-02X@",
+            False,
+        ),
+        ("A.cbl", "000100     IF  ( A-KEY = @WS-ORDER-KEY-01@ )", False),
+        ("A.cbl", "000100     IF  (A-KEY = @WS-ORDER-KEY-01@).", False),
+        ("A.cbl", '000100     CALL "X" USING (KEY "@k7Qz-91xT-44bW@").', True),
+        ("A.CPY", '000100     STRING ", KEY=" @ITEM-KEY-7@', False),
+        # Text is in quotes, a comment may hold anything, and other files are not COBOL.
+        ("A.cbl", '000100     MOVE "@k7Qz-91xT-44bW@" TO API-KEY.', True),
+        ("A.cbl", "000100     MOVE '@k7Qz-91xT-44bW@' TO API-KEY.", True),
+        ("A.cbl", "000100* API-KEY = @k7Qz-91xT-44bW@", True),
+        ("A.cbl", "000100     CONTINUE. *> API-KEY = @k7Qz-91xT-44bW@", True),
+        ("A.cbl", "000100     API-KEY = @k7Qz+91xT/44bW@", True),  # no name has these characters
+        ("A.txt", "000100     IF  ORDER-KEY = @WS-ORDER-KEY-01@", True),
+    ],
+)
+def test_a_cobol_data_name_is_not_a_secret(
+    config: RunConfig, clock: Iterator[datetime], path: str, text: str, reported: bool
+) -> None:
+    value = text.split("@")[1]
+
+    found = _hit_at(config, clock, path, text.replace("@", ""), value, "generic-api-key")
+
+    assert bool(found) is reported
+
+
+def test_a_provider_token_in_cobol_is_reported_whatever_surrounds_it(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    text = "000100     IF  ORDER-KEY = WS-ORDER-KEY-01"
+
+    assert _hit_at(config, clock, "A.cbl", text, "WS-ORDER-KEY-01", "github-pat")
+
+
+@pytest.mark.parametrize(
+    ("rule", "body", "status"),
+    [
+        ("aws-access-token", "ABCDEFGHIJKLMNOP", FindingStatus.NEEDS_REVIEW),
+        ("aws-access-token", "Q7Z12345678XK2WM", FindingStatus.NEEDS_REVIEW),
+        ("aws-access-token", "Q7ZABCDEFGXK2WMR", FindingStatus.CONFIRMED),  # seven in a row
+        ("aws-access-token", "Q7ZT4PLN9VXK2WMR", FindingStatus.CONFIRMED),
+        # A person may have chosen this one, and use it.
+        ("curl-auth-user", "abcdefgh12345678", FindingStatus.CONFIRMED),
+    ],
+)
+def test_a_token_that_counts_through_the_alphabet_is_for_review(
+    config: RunConfig, clock: Iterator[datetime], rule: str, body: str, status: FindingStatus
+) -> None:
+    value = "AKIA" + body
+
+    [finding] = _hit_at(config, clock, "a.py", f'x = 1\nkey = "{value}"', value, rule)
+
+    assert finding.status is status
+    assert finding.severity is Severity.HIGH
+    assert value not in finding.model_dump_json()
+
+
+@pytest.mark.tools
+@needs_tool("gitleaks")
+def test_real_gitleaks_on_cobol_reports_the_literal_and_not_the_names(
+    config: RunConfig, clock: Iterator[datetime]
+) -> None:
+    literal = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(30))
+    (config.target / "ORDERS.cbl").write_text(
+        "000100     EVALUATE TRUE\n"
+        "000200       WHEN  ORD-KEY-1 = TBX-ORD4-KEY-92\n"
+        "000300       WHEN  ORD-KEY-1 > WS7-ITEM3-CD-81\n"
+        f'000400     MOVE "{literal}" TO X. API-KEY = "{literal}"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    report = run_checks(config, clock, LocalRunner(env=dict(os.environ)), GitleaksCheck())
+
+    assert [f.locations[0].start_line for f in report.findings] == [4]
