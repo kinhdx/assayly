@@ -359,6 +359,13 @@ def test_the_scores_say_when_much_of_the_code_was_not_read(
         assert all(f"{t} {types[t][1]} of {types[t][0]}" in plain for t in named)
 
 
+def test_every_cobol_suffix_the_secrets_check_knows_is_code() -> None:
+    from assayly.packs.app._secret_values import COBOL_SUFFIXES
+    from assayly.reporting.view import CODE_TYPES
+
+    assert all(map(CODE_TYPES.fullmatch, COBOL_SUFFIXES))
+
+
 def test_an_override_of_a_dimension_with_nothing_to_check_names_it_n_a() -> None:
     overrides = Overrides(scores={"security": ScoreOverride(score=3, reason="Manual review.")})
     report = _report([_ran("x", 0)], [])

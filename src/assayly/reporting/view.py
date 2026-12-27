@@ -35,8 +35,8 @@ _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
 FILE_TYPE_ROWS = 10
 # Types of file that hold a project's code, for telling when its main part was not read.
 CODE_TYPES = re.compile(
-    r"\.(c|cbl|cc|clj|cob|cpp|cpy|cs|cxx|dart|erl|exs?|f90|fs|go|groovy|h|hpp|hs|java|jl|[cm]?js"
-    r"|jsx|kt|lua|mm?|pas|php|pl|pli|plsql|pm|ps1|py|r|rb|rs|scala|sh|sol|sql|svelte|swift"
+    r"\.(c|cbl|cc|clj|cob|cobol|cpp|cpy|cs|cxx|dart|erl|exs?|f90|fs|go|groovy|h|hpp|hs|java|jl|[cm]?js"
+    r"|jsx|kt|lua|mm?|pas|pco|php|pl|pli|plsql|pm|ps1|py|r|rb|rs|scala|sh|sol|sql|svelte|swift"
     r"|[cm]?ts|tsx|vb|vue)"
 )
 UNREAD_SHARE = 10  # percent of the code files a type must reach to be named
