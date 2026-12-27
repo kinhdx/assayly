@@ -10,10 +10,14 @@ from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
 from assayly.packs.app._lockfiles import normalise_version, read_pins, readable, versions_of
 from assayly.packs.app._tools import ToolError, cwe, data_file, load_json, location, run_tool
+from assayly.packs.app._upgrades import Advisory, upgrade_advice
 
 # 0: no vulnerabilities, 1: vulnerabilities found. 127 (general error) and 128 (nothing to scan,
 # avoided with --allow-no-lockfiles) are failures.
 _OK_CODES = {0, 1}
+
+# Where a package is pinned, the package, one group of its advisories, and their records.
+_Match = tuple[Location, dict[str, Any], dict[str, Any], list[dict[str, Any]]]
 
 
 def severity_from_cvss(score: str | None) -> Severity | None:
@@ -79,11 +83,17 @@ class OsvScannerCheck(Check):
             raise ToolError("osv-scanner report has no results list")
         tool = ctx.tool("osv-scanner")
         pins: dict[str, list[tuple[str, str]] | None] = {}  # each lockfile is parsed once
+        matches = list(_matches(ctx.target, report["results"]))
+        advice = _advice(matches)
         findings = [
             _with_proof(
-                ctx, self._finding(ctx, tool, where, package, group, vulns), where, package, pins
+                ctx,
+                self._finding(ctx, tool, where, package, group, vulns, advice[_key(package)]),
+                where,
+                package,
+                pins,
             )
-            for where, package, group, vulns in _matches(ctx.target, report["results"])
+            for where, package, group, vulns in matches
         ]
         if result.returncode == 1 and not findings:
             raise ToolError("osv-scanner reported vulnerabilities but none could be parsed")
@@ -97,6 +107,7 @@ class OsvScannerCheck(Check):
         package: dict[str, Any],
         group: dict[str, Any],
         vulns: list[dict[str, Any]],
+        remediation: str,
     ) -> Finding:
         name, version = str(package.get("name")), str(package.get("version"))
         ecosystem = str(package.get("ecosystem") or "unknown")
@@ -105,7 +116,6 @@ class OsvScannerCheck(Check):
         cvss = group.get("max_severity")
         severity = severity_from_cvss(str(cvss) if cvss is not None else None)
         score_note = f"CVSS {cvss}" if severity else "no CVSS score published; rated medium"
-        fixed = _fixed_versions(vulns, ids, name)
         known_as = f" (also {', '.join(aliases)})" if aliases else ""
         summary = next(
             (str(v["summary"]) for v in vulns if v.get("id") in ids and v.get("summary")), ""
@@ -127,12 +137,7 @@ class OsvScannerCheck(Check):
                 )
             ],
             classifications=[cwe(1395)],
-            remediation=(
-                f"Upgrade {name} to a release that fixes {ids[0]}; the advisory lists fixes in "
-                f"{', '.join(fixed)}. Check the affected ranges for the release line you use."
-                if fixed
-                else f"No fixed version of {name} is published; replace it or mitigate."
-            ),
+            remediation=remediation,
         )
 
 
@@ -181,9 +186,7 @@ def _read_pins(path: Path) -> list[tuple[str, str]] | None:
         return None
 
 
-def _matches(
-    target: Path, results: list[Any]
-) -> Iterator[tuple[Location, dict[str, Any], dict[str, Any], list[dict[str, Any]]]]:
+def _matches(target: Path, results: list[Any]) -> Iterator[_Match]:
     for result in results:
         source = result.get("source") if isinstance(result, dict) else None
         raw = str(source.get("path") or "") if isinstance(source, dict) else ""
@@ -215,14 +218,17 @@ def _line_of(path: Path, name: str) -> int | None:
     return next((n for n, text in enumerate(lines, 1) if needle and needle in text.lower()), None)
 
 
-def _fixed_versions(vulns: list[dict[str, Any]], ids: list[str], name: str) -> list[str]:
-    fixed: set[str] = set()
-    for vuln in vulns:
-        if vuln.get("id") not in ids:
-            continue
-        for affected in vuln.get("affected") or []:
-            if str((affected.get("package") or {}).get("name", "")).lower() != name.lower():
-                continue
-            for rng in affected.get("ranges") or []:
-                fixed.update(str(e["fixed"]) for e in rng.get("events") or [] if "fixed" in e)
-    return sorted(fixed)
+def _key(package: dict[str, Any]) -> tuple[str, str, str]:
+    ecosystem = str(package.get("ecosystem") or "unknown")
+    return ecosystem, str(package.get("name")), str(package.get("version"))
+
+
+def _advice(matches: list[_Match]) -> dict[tuple[str, str, str], str]:
+    """One piece of advice per package version, over all its advisories in every lockfile: the
+    report shows them as one fix, so the release named must fix them all."""
+    advisories: dict[tuple[str, str, str], dict[str, Advisory]] = {}
+    for _, package, group, vulns in matches:
+        ids = [str(i) for i in group["ids"]]
+        records = tuple(v for v in vulns if v.get("id") in ids)
+        advisories.setdefault(_key(package), {}).setdefault(ids[0], Advisory(ids[0], records))
+    return {key: upgrade_advice(*key, list(found.values())) for key, found in advisories.items()}

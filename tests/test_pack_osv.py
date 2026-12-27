@@ -94,8 +94,9 @@ def test_vulnerable_package_is_a_confirmed_finding(
         "api/requirements.txt",
         2,
     )
-    assert "fixes in 2.10.1." in (finding.remediation or "")
-    assert "or later" not in (finding.remediation or "")
+    assert (finding.remediation or "").startswith(
+        "Upgrade jinja2 to 2.10.1, the lowest release listed as fixing PYSEC-0000-1."
+    )
     assert finding.classifications[0].id == "CWE-1395"
 
 
@@ -245,3 +246,30 @@ def test_real_osv_scanner_finds_lockfiles_listed_in_gitignore(
 @pytest.mark.parametrize("score", ["nan", "inf", "-1", "11"])
 def test_out_of_range_cvss_scores_fall_back(score: str) -> None:
     assert severity_from_cvss(score) is None
+
+
+def test_every_finding_of_a_package_names_the_release_that_fixes_them_all(
+    online: RunConfig, clock: Iterator[datetime]
+) -> None:
+    report = _report(online.target)
+    [package] = report["results"][0]["packages"]
+    package["groups"].append({"ids": ["PYSEC-0000-2"], "max_severity": "5.0"})
+    second = json.loads(json.dumps(package["vulnerabilities"][0]).replace("0000-1", "0000-2"))
+    second["affected"][0]["ranges"][0]["events"][1]["fixed"] = "3.1.6"
+    package["vulnerabilities"].append(second)
+    # The same version in a second lockfile, where only the first advisory is reported.
+    other = json.loads(json.dumps(report["results"][0]))
+    (online.target / "requirements.txt").write_text("jinja2==2.10\n", encoding="utf-8")
+    other["source"]["path"] = (online.target / "requirements.txt").as_posix()
+    other["packages"][0]["groups"].pop()
+    report["results"].append(other)
+
+    findings = run_checks(online, clock, _runner(1, report), OsvScannerCheck()).findings
+
+    assert len(findings) == 3
+    [advice] = {f.remediation for f in findings}
+    assert advice is not None
+    assert advice.startswith(
+        "Upgrade jinja2 to 3.1.6, the lowest release listed as fixing all 2 advisories found "
+        "for 2.10.0. It is a new major version"
+    )
