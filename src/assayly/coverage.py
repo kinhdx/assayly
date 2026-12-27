@@ -51,7 +51,7 @@ def census(
     ranked = sorted(files.items(), key=lambda kv: (-kv[1], kv[0]))
     # Code is pooled last: a report says how much of the code was read.
     code_first = sorted(ranked, key=lambda kv: CODE_TYPES.fullmatch(kv[0]) is None)
-    rest = [kind for kind, _ in code_first[MAX_TYPES:]]
+    rest = {kind for kind, _ in code_first[MAX_TYPES:]}
     types = [
         FileTypeCount(type=kind, files=count, read=seen[kind], read_by=sorted(by[kind]))
         for kind, count in ranked
