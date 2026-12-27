@@ -355,6 +355,8 @@ def test_the_scores_say_when_much_of_the_code_was_not_read(
         scores = _render(report, reporter).split("Scorecard")[-1]
         assert ("Much of the code was not read." in scores) is bool(named)
         assert ("apart from the scan of all files by app.gitleaks" in scores) is bool(named)
+        plain = scores.replace("<code>", "").replace("</code>", "")
+        assert all(f"{t} {types[t][1]} of {types[t][0]}" in plain for t in named)
 
 
 def test_an_override_of_a_dimension_with_nothing_to_check_names_it_n_a() -> None:

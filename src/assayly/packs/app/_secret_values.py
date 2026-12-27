@@ -21,13 +21,18 @@ _ISSUED = frozenset(
         "anthropic-api-key",
         "aws-access-token",
         "gcp-api-key",
+        "github-app-token",
         "github-fine-grained-pat",
+        "github-oauth",
         "github-pat",
+        "github-refresh-token",
         "gitlab-pat",
         "npm-access-token",
         "openai-api-key",
         "sendgrid-api-token",
+        "slack-app-token",
         "slack-bot-token",
+        "slack-user-token",
         "stripe-access-token",
     }
 )
@@ -43,7 +48,11 @@ class SecretValues:
         self._lines: dict[str, list[bytes]] = {}
 
     def is_cobol_name(self, leak: dict[str, Any]) -> bool:
-        """Whether the value is a word of COBOL: a data name, since text there is in quotes."""
+        """Whether the value is a word of COBOL: a data name, since text there is in quotes.
+
+        The generic rule's value holds no blank and ends its match, so the last word of the match
+        is the whole value, on however many lines the match began.
+        """
         rel = relative_path(self._target, str(leak.get("File") or ""))
         if rel is None or not rel.lower().endswith(COBOL_SUFFIXES):
             return False

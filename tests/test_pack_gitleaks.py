@@ -690,6 +690,26 @@ def test_a_cobol_data_name_is_not_a_secret(
     assert bool(found) is reported
 
 
+@pytest.mark.parametrize(
+    ("last", "reported"), [("WS-ORDER-KEY-01", False), ('"k7Qz-91xT-44bW"', True)]
+)
+def test_a_cobol_match_over_two_lines_is_judged_by_its_value(
+    config: RunConfig, clock: Iterator[datetime], last: str, reported: bool
+) -> None:
+    text = f"000100     IF  ORDER-KEY =\n000200         {last}"
+    (config.target / "A.cbl").write_text(text, encoding="utf-8", newline="\n")
+    end = len(text.split("\n")[1]) + 1
+    leak = _leak(
+        RuleID="generic-api-key", File="A.cbl", StartLine=1, EndLine=2, EndColumn=end, Match="x"
+    )
+
+    findings = run_checks(
+        config, clock, _runner(stdout=json.dumps([leak])), GitleaksCheck()
+    ).findings
+
+    assert bool(findings) is reported
+
+
 def test_a_provider_token_in_cobol_is_reported_whatever_surrounds_it(
     config: RunConfig, clock: Iterator[datetime]
 ) -> None:
