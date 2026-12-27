@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "0.4.0"
+SCHEMA_VERSION = "0.5.0"
 
 DEFAULT_TENANT = "local"
 
@@ -354,6 +354,15 @@ class RuleInfo(_Model):
         default=False,
         description="The rule reports that part of the target could not be analysed, so the "
         "check's dimensions are only partly covered.",
+    )
+    credential: bool = Field(
+        default=False,
+        description="The rule reports a credential that others may be able to read, so a "
+        "confirmed finding is dealt with before the rest.",
+    )
+    why: str | None = Field(
+        default=None,
+        description="Why a finding matters, in plain words, and under which condition.",
     )
 
 

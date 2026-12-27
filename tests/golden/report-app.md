@@ -1,85 +1,126 @@
 # Audit report: demo / shop
 
-| | |
-|---|---|
-| Run | r |
-| Target kind | app |
-| Started | 2026-12-02T08:00:00+00:00 |
-| Finished | 2026-12-02T08:00:00+00:00 |
-| Assayly | 0.0.0 |
-| Network allowed | no |
-| Findings | 4 (3 confirmed, 1 to review) |
-| Measured accuracy | On the demo project, with network access, Assayly 0.5.0 found 57 of 57 planted defects, with 0 false positives and 0 decoys hit (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md). This was measured on the demo, not on this target. |
+2 December 2026. Automatic check of the project's files.
 
-## Scope and limits
+**2 confirmed findings, 1 critical. They take 2 fixes.**
 
-This report lists what the checks below found in the target when the run was made. It covers only
-the rules these checks implement, and it is no guarantee that other issues are absent.
-Network access was not allowed for this run: only the target's files were read, and no running
-system or third-party service was contacted.
-Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.
+**Do now**
 
-| Check | Outcome | Files checked | Confirmed | To review | Tools | Note |
-|---|---|---|---|---|---|---|
-| x | found issues |  | 3 | 1 |  |  |
-| y | skipped |  | 0 | 0 |  |  |
+- F-01 Title of x-secret (critical, this week)
 
-## Scorecard
+| Confirmed findings | Questions to review | Fixes to make |
+|---|---|---|
+| 2 | 1 | 2 |
 
-| Dimension | Score | Confirmed | To review | Coverage |
-|---|---|---|---|---|
-| Security | 1/5 | 2 | 0 | partial: x could not analyse every file |
-| Permissions | not assessed | 0 | 0 | no check for this dimension ran |
-| Cost | not assessed | 0 | 0 | no check for this dimension ran (y did not run) |
-| Reliability | not assessed | 0 | 0 | no check for this dimension ran |
-| Eval coverage | 4/5 | 0 | 1 | partial: x could not analyse every file |
-| Governance | not assessed | 0 | 0 | no check for this dimension ran |
-| Maintainability | not assessed | 0 | 0 | no check for this dimension ran |
+| Severity | Confirmed | To review |
+|---|---|---|
+| Critical | 1 | 0 |
+| Medium | 1 | 1 |
 
-A score is capped by the worst confirmed finding in the dimension:
-critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
-Findings to review cap it at 4. 5/5 means no
-issue was found by the checks that ran; it does not mean that none exists. n/a means those checks
-found no file they apply to.
+| Area | Score | Confirmed | To review |
+|---|---|---|---|
+| Security | 1/5 (partly checked) | 2 | 0 |
+| Permissions | not assessed | 0 | 0 |
+| Cost | not assessed (partly checked) | 0 | 0 |
+| Reliability | not assessed | 0 | 0 |
+| Eval coverage | 4/5 (partly checked) | 0 | 1 |
+| Governance | not assessed | 0 | 0 |
+| Maintainability | not assessed | 0 | 0 |
 
-## Top fixes
+5/5 means the checks that ran reported nothing in that area; it does not mean that nothing is there.
+"Confirmed" means the pattern is in the files; nobody tried to exploit it. "To review" means a
+person must decide whether it is real.
 
-1. **Title of x-secret** (critical, effort S, security)
-   Rule x: x-secret. Where: src/app.py:1.
+Made with Assayly 0.0.0, automatic checks. Not reviewed by a person. 1 of 20 known AI risks were looked at (section 5).
+
+## 1. What to do first
+
+1. **F-01 Title of x-secret** (critical; suggested: this week; usually hours of work)
    Fix: Fix x-secret.
-2. **Title of x-cors** (medium, effort S, security)
-   Rule x: x-cors. Where: api/server.py:2.
+   Where: src/app.py:1
+2. **F-02 Title of x-cors** (medium; suggested: 60 days; usually hours of work)
    Fix: Fix x-cors.
+   Where: api/server.py:2
 
-## To review
+## 2. All fixes and open questions
 
-These need a person to confirm or dismiss them; they are not confirmed findings.
+### Confirmed: fix
 
-- **Title of eval-missing** (medium): x: eval-missing. Where: src/app.py:3.
+| Ref | What | Where | Severity | Findings | Effort | Suggested |
+|---|---|---|---|---|---|---|
+| F-01 | Title of x-secret | src/app.py:1 | critical | 1 | hours | this week |
+| F-02 | Title of x-cors | api/server.py:2 | medium | 1 | hours | 60 days |
 
-## Roadmap
+### To review: decide whether it is real
 
-### 30 days
+| Ref | What | Where | If real | Findings | Effort | Suggested |
+|---|---|---|---|---|---|---|
+| R-01 | Title of eval-missing | src/app.py:3 | medium | 1 | weeks | 90 days |
 
-- Fix: Title of x-secret (critical, effort S)
+These have no reproducible evidence yet and are never counted as confirmed.
 
-### 60 days
+## 3. What was and was not checked
 
-- Fix: Title of x-cors (medium, effort S)
+- This report covers only the rules its checks implement, and it is no guarantee that other issues are absent.
+- Network access was not allowed: only the files were read, and no running system or third-party service was contacted.
+- y did not run (skipped)
+- Not fully analysed by x: Title of x-gap. broken.py:4
 
-### 90 days
+| Area | What it covers | Checked by |
+|---|---|---|
+| Security | Secrets, vulnerable or unknown dependencies, unsafe network exposure, injection. | partial: x could not analyse every file; checked by x |
+| Permissions | Who and what may read, change or run things - data access rules, agent tools. | no check for this area ran |
+| Cost | Scheduled model usage - frequency, model tier, overlapping jobs. | no check for this area ran (y did not run) |
+| Reliability | Rate limits, pinned versions and other guards against unexpected change or load. | no check for this area ran |
+| Eval coverage | Evaluations, datasets and CI runs for the code that calls models. | partial: x could not analyse every file; checked by x |
+| Governance | Versioned prompts, suppressed alerts and other traceability of decisions. | no check for this area ran |
+| Maintainability | Maintained, current components. | no check for this area ran |
 
-- Review: Title of eval-missing (medium, effort L)
+### If you order a manual security test
 
-## Risk register
+This report does not replace a test of the running system by a person. It can save that person time:
+
+- Try these first: F-01. They concern security or access and would be critical or high.
+- Hand over this section too: what was not read or not checked here needs their attention most.
+- Give them a copy of the system with test data, an account for each role, and written permission
+  that names the systems they may test.
+
+## 4. Details and evidence
+
+Code is left out, because it may hold secrets; it is in findings.json, where the ids identify each finding.
+
+### F-01 Title of x-secret (critical)
+
+- x/1: Message of x-secret.
+  - Evidence: x-secret matched (src/app.py:1)
+- Fix: Fix x-secret.
+- Done when: `assayly verify` passes proof-1-x.py, and a new run no longer lists it.
+- Area, source: Security. x: x-secret, assayly 0.0.0; OWASP LLM Top 10 LLM01:2025
+
+### F-02 Title of x-cors (medium)
+
+- x/2: Message of x-cors.
+  - Evidence: x-cors matched (api/server.py:2)
+- Fix: Fix x-cors.
+- Done when: a new run no longer lists it.
+- Area, source: Security. x: x-cors, assayly 0.0.0
+
+### R-01 Title of eval-missing (medium, to review)
+
+- x/3: Message of eval-missing.
+  - At src/app.py:3
+- What to do: Fix eval-missing.
+- Area, source: Eval coverage. x: eval-missing, assayly 0.0.0
+
+## 5. Known risks
 
 ### OWASP LLM Top 10 2025
 
 Source: https://genai.owasp.org/llm-top-10/ (read 2026-12-02).
 
-| ID | Risk | Status |
+| ID | Risk | Result |
 |---|---|---|
-| LLM01:2025 | Prompt Injection | 1 confirmed, 0 to review |
+| LLM01:2025 | Prompt Injection | 1 confirmed, 0 to review: F-01 |
 | LLM02:2025 | Sensitive Information Disclosure | not covered by the checks that ran |
 | LLM03:2025 | Supply Chain | not covered by the checks that ran |
 | LLM04:2025 | Data and Model Poisoning | not covered by the checks that ran |
@@ -94,7 +135,7 @@ Source: https://genai.owasp.org/llm-top-10/ (read 2026-12-02).
 
 Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026-12-02).
 
-| ID | Risk | Status |
+| ID | Risk | Result |
 |---|---|---|
 | ASI01 | Agent Goal Hijack | not covered by the checks that ran |
 | ASI02 | Tool Misuse and Exploitation | not covered by the checks that ran |
@@ -107,39 +148,54 @@ Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026
 | ASI09 | Human-Agent Trust Exploitation | not covered by the checks that ran |
 | ASI10 | Rogue Agents | not covered by the checks that ran |
 
-## Coverage gaps
+## 6. Method, scores and tools
 
-Parts of the target these checks could not analyse; findings there may be missing.
+### Severity
 
-- x: Title of x-gap. broken.py:4
+Critical and high findings could expose data, credentials or control of the system, or stop a
+feature from working. Medium ones weaken a protection or will stop working later. Low ones are good
+practice. Known weaknesses in dependencies follow the CVSS score of their advisory (critical from
+9.0, high from 7.0, medium from 4.0), and are medium when it gives none. Other findings have no CVSS
+score, because nothing was exploited.
 
-## Evidence appendix
+### Order and suggested dates
 
-Code snippets are left out of this report; they are in findings.json. Findings of one rule are
-grouped: the first few are shown in full, the others on one line each (their evidence is in
-findings.json).
+Dates are suggestions, given by the first of these rules that fits; within one date
+the more severe comes first, then the shorter work.
+Effort is typical for this kind of fix; nobody estimated it for this project.
 
-### x: x-secret: Title of x-secret
+- today: critical or high confirmed findings about credentials others may read
+- this week: critical confirmed findings
+- 30 days: high confirmed findings that usually take hours or days
+- 30 days: critical or high questions to review
+- 60 days: high or medium confirmed findings
+- 90 days: everything else
 
-- Status: confirmed; severity critical; tool assayly 0.0.0
-- Classified as: OWASP LLM Top 10 2025 LLM01:2025
-- x/1: Message of x-secret.
-  - Evidence: x-secret matched (src/app.py:1)
-  - Proof test: proof-1-x.py (fails before the fix, as it should)
+### Scores
 
-### x: x-cors: Title of x-cors
+Each area starts at 5. The worst confirmed finding caps it:
+critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
+Questions to review cap it at 4. n/a means the checks for that area found no
+file they apply to. There is no overall score, because one number would hide what was not checked.
 
-- Status: confirmed; severity medium; tool assayly 0.0.0
-- x/2: Message of x-cors.
-  - Evidence: x-cors matched (api/server.py:2)
+### Measured accuracy
 
-### x: x-gap: Title of x-gap
+On its public demo project, with network access, Assayly 0.5.0 found 57 of 57 planted defects, with 0 false positives and 0 decoys hit. This was measured on the demo, not on this target; Assayly's
+authors planted those defects, so expect other results on other projects (https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md).
 
-- Status: confirmed; severity info; tool assayly 0.0.0
-- x/4: Message of x-gap.
-  - Evidence: x-gap matched (broken.py:4)
+### Checks and tools
 
-### x: eval-missing: Title of eval-missing
+| Check | Result | Files | Confirmed | To review | Tools | Note |
+|---|---|---|---|---|---|---|
+| x | found issues |  | 3 | 1 |  |  |
+| y | skipped |  | 0 | 0 |  |  |
 
-- Status: to review; severity medium; tool assayly 0.0.0
-- x/3: Message of eval-missing.
+### This run
+
+| | |
+|---|---|
+| Run | r |
+| Target kind | app |
+| Started | 2026-12-02T08:00:00+00:00 |
+| Finished | 2026-12-02T08:00:00+00:00 |
+| Network allowed | no |

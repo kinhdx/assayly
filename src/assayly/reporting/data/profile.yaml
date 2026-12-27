@@ -33,21 +33,26 @@ scoring:
   # Findings that need review never lower a score below this, and never count as confirmed.
   review_cap: 4
 
-severity_weights: {critical: 4, high: 3, medium: 2, low: 1, info: 0}
+# Order of the fixes with one suggested date: the highest severity weight x effort weight first.
+# With these values the severity decides, and the shorter work goes first within one severity.
+severity_weights: {critical: 1000, high: 100, medium: 10, low: 1, info: 0}
 effort_weights: {S: 3, M: 2, L: 1}
 # Effort of a rule that no check or profile describes.
 default_effort: M
 
 limits:
-  top_fixes: 10
-  review_items: 20
+  top_fixes: 5
+  review_items: 100
   locations_per_fix: 5
   appendix_findings: 200
 
-# Each fix goes to the bucket of the first rule whose given conditions all match.
+# The suggested date of each fix or question: the bucket of the first rule whose given conditions
+# all match. Fixes are listed in the order of the buckets here.
 roadmap:
-  - {bucket: 30 days, status: [confirmed], severity: [critical]}
+  - {bucket: today, status: [confirmed], severity: [critical, high], credential: true}
+  - {bucket: this week, status: [confirmed], severity: [critical]}
   - {bucket: 30 days, status: [confirmed], severity: [high], effort: [S, M]}
+  - {bucket: 30 days, status: [needs_review], severity: [critical, high]}
   - {bucket: 60 days, status: [confirmed], severity: [high, medium]}
   - {bucket: 90 days}
 

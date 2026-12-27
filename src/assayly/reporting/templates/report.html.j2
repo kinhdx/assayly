@@ -1,10 +1,28 @@
 {#- HTML report. Every {{ value }} is HTML-escaped by the environment (element content and quoted
     attributes); raw("...") marks trusted literal markup. A macro's output is already escaped
-    inside, so a call is wrapped in raw(...). The page loads nothing: inline styles,
-    no scripts, no external fonts, images or links. -#}
+    inside, so a call is wrapped in raw(...). The page loads nothing: inline styles and drawings,
+    no scripts, no external fonts or images, and links only within the page. -#}
 {% set run = view.report.run %}
 {% set scoring = view.profile.scoring %}
-{% macro score_text(row) %}{% if row.nothing_to_check and not row.override %}n/a{% elif row.final is none %}not assessed{% else %}{{ row.final }}/{{ scoring.max_score }}{% endif %}{% endmacro %}
+{% set acc = view.accuracy %}
+{% set detailed = view.evidence | map(attribute="fix.ref") | list %}
+{% set effort_words = {"S": "hours", "M": "days", "L": "weeks"} %}
+{% set day = run.started_at.strftime("%d %B %Y").lstrip("0") %}
+{% macro many(n, one, more=None) %}{{ "{:,}".format(n) }} {{ one if n == 1 else more or one ~ "s" }}{% endmacro %}
+{% macro tag(severity) %}<span class="tag {{ severity.value }}">{{ severity.value }}</span>{% endmacro %}
+{% macro link(ref) %}{% if ref in detailed %}<a href="#{{ ref }}">{{ ref }}</a>{% else %}{{ ref }}{% endif %}{% endmacro %}
+{% macro links(refs, limit) %}{% for ref in refs[:limit] %}{{ raw(link(ref)) }}{{ ", " if not loop.last }}{% endfor %}{{ " and " ~ (refs | length - limit) ~ " more" if refs | length > limit }}{% endmacro %}
+{% macro places(group, limit) %}{% for place in group.locations[:limit] %}<code>{{ place }}</code>{{ ", " if not loop.last }}{% endfor %}{% set rest = group.locations | length - group.locations[:limit] | length + group.more_locations %}{{ " and " ~ rest ~ " more" if rest and group.locations[:limit] }}{% endmacro %}
+{% macro computed(row) %}{{ "n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}{% endmacro %}
+{% macro score_text(row) %}{% if row.override %}{{ row.final }}/{{ scoring.max_score }}{% elif row.too_little_read and not row.nothing_to_check %}too little read{% else %}{{ raw(computed(row)) }}{% endif %}{% endmacro %}
+{% macro coverage(row) %}{% if row.nothing_to_check %}nothing to check: {{ row.checks_ran | join(", ") }} found no file to check{{ "; " ~ row.checks_not_ran | join(", ") ~ " did not run" if row.checks_not_ran }}{% elif not row.checks_ran %}no check for this area ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{{ "; checked by " ~ row.checked | join(", ") if row.checked }}{% else %}{{ row.checked | join(", ") }}{% endif %}{{ "; nothing to check: " ~ row.no_input | join(", ") if row.no_input and not row.nothing_to_check }}{% endmacro %}
+{% macro icon(name) %}<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">{{ {
+  "confirmed": raw('<circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2.1 2.1L11 6.2"/>'),
+  "review": raw('<circle cx="8" cy="8" r="6.5"/><path d="M6 6.3a2 2 0 1 1 2.6 2c-.4.2-.6.5-.6 1"/><path d="M8 11.3v.2"/>'),
+  "fix": raw('<path d="M10.5 1.8a3.6 3.6 0 0 0-3.4 4.9L2 11.8 4.2 14l5.1-5.1a3.6 3.6 0 0 0 4.7-4.4l-2.1 2.1-2-.5-.5-2z"/>'),
+  "file": raw('<path d="M4 1.5h5L12.5 5v9.5H4z"/><path d="M9 1.5V5h3.5"/>'),
+  "now": raw('<path d="M8 1.8l6.5 12h-13z"/><path d="M8 6.5v3.5"/><path d="M8 11.9v.2"/>'),
+}[name] }}</svg>{% endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -14,262 +32,451 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Audit report: {{ run.project.name }} / {{ run.target.name }}</title>
 <style>
-:root { --fg: #1d1f23; --muted: #5b6270; --bg: #ffffff; --line: #d9dde3; --panel: #f5f7f9;
-  --crit: #9b1c1c; --high: #c2410c; --med: #a16207; --low: #1d4ed8; --info: #4b5563; --ok: #15803d; }
-@media (prefers-color-scheme: dark) {
-  :root { --fg: #e6e8eb; --muted: #a3aab5; --bg: #15171a; --line: #2e333a; --panel: #1d2025;
-    --crit: #f87171; --high: #fb923c; --med: #facc15; --low: #93c5fd; --info: #9ca3af; --ok: #4ade80; }
+:root { color-scheme: light dark; --fg: #191919; --muted: #595e64; --bg: #ffffff; --line: #d9dde2;
+  --link: #1b5fb4; --con: #2370cd; --rev: #84b9f3; --edge: #6b7280; --crit: #9b1c1c; --high: #b93815;
+  --warn: #b45309; }
+@media screen and (prefers-color-scheme: dark) {
+  :root { --fg: #e6e8eb; --muted: #a3aab5; --bg: #15171a; --line: #2e333a; --link: #8ab8f0;
+    --con: #6da9ef; --rev: #2f6fc0; --edge: #8b93a0; --crit: #b42318; --high: #fb923c; --warn: #d97706; }
 }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 1040px; padding: 24px 16px 64px; color: var(--fg); background: var(--bg);
-  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
-h1 { font-size: 1.6rem; margin: 0 0 12px; }
-h2 { font-size: 1.25rem; margin: 36px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-h3 { font-size: 1.05rem; margin: 24px 0 8px; }
-p, li { max-width: 78ch; }
-.muted { color: var(--muted); }
-table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 0.93rem; }
-th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-th { background: var(--panel); font-weight: 600; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0 auto; max-width: 900px; padding: 28px 20px 60px; color: var(--fg); background: var(--bg);
+  font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overflow-wrap: anywhere; }
+p { margin: 0 0 8px; }
+h1 { font-size: 27px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-top: 12px; border-top: 2px solid var(--fg); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h2.small { font-size: 16px; border: 0; padding: 0; margin: 0 0 6px; }
+a { color: var(--link); }
+code { font: 13px Consolas, ui-monospace, monospace; }
+.muted { color: var(--muted); font-size: 13.5px; }
+.verdict { font-size: 20px; line-height: 1.45; margin: 18px 0 14px; max-width: 44em; }
+.notice, .urgent { border: 1px solid var(--warn); border-left-width: 6px; padding: 10px 14px; margin: 0 0 16px; }
+.urgent { border-color: var(--crit); }
+.urgent ul { margin: 0; padding-left: 18px; }
+.urgent p { margin: 0 0 4px; font-weight: 600; }
+.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; margin-right: 5px; }
+.kpi { display: flex; border: 1px solid var(--line); margin: 0 0 24px; }
+.kpi div { flex: 1; padding: 10px 14px; border-left: 1px solid var(--line); }
+.kpi div:first-child { border-left: 0; }
+.kpi div:last-child { flex-grow: 1.3; }
+.kpi strong { display: block; font-size: 25px; line-height: 1.25; }
+.kpi .icon { color: var(--con); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.two > * { min-width: 0; }
+.two h3 { margin-top: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; overflow-wrap: normal; }
+thead th { font-size: 13px; color: var(--muted); font-weight: 400; }
+caption { text-align: left; font-weight: 600; font-size: 16px; padding: 14px 0 6px; }
+.chart th, .chart td { border: 0; padding: 5px 8px 5px 0; }
+.wide { width: 46%; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.keep { white-space: nowrap; }
+.advisory { width: 170px; }
 .table-wrap { overflow-x: auto; }
-code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; }
-.sev { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;
-  border: 1px solid currentColor; }
-.sev-critical { color: var(--crit); } .sev-high { color: var(--high); } .sev-medium { color: var(--med); }
-.sev-low { color: var(--low); } .sev-info { color: var(--info); }
-.review { color: var(--muted); font-style: italic; }
-.score { font-weight: 700; white-space: nowrap; }
-.score-na { color: var(--muted); font-weight: 400; }
-.notice { border-left: 4px solid var(--med); background: var(--panel); padding: 8px 12px; }
-.summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 0 0 8px; }
-.summary dt { color: var(--muted); }
-.summary dd { margin: 0; }
-ol.fixes > li { margin-bottom: 12px; }
-.finding { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
-.finding h3 { margin: 0 0 4px; font-size: 1rem; }
-.finding ul { margin: 4px 0 0; padding-left: 20px; }
-@media print { body { max-width: none; } .finding { break-inside: avoid; } }
+.bar { display: flex; gap: 2px; height: 14px; width: 100%; margin-top: 3px; }
+.bar i { min-width: 3px; }
+.con { background: var(--con); }
+.rev { background: repeating-linear-gradient(45deg, var(--rev) 0 4px, var(--bg) 4px 6px); border: 1px solid var(--con); }
+.unread { border: 1px solid var(--edge); }
+.key i { display: inline-block; width: 14px; height: 11px; margin: 0 4px 0 10px; vertical-align: -1px; }
+.key i:first-child { margin-left: 0; }
+.meter { display: inline-flex; gap: 2px; margin-right: 8px; }
+.meter i { width: 13px; height: 9px; border: 1px solid var(--edge); }
+.meter i.on { background: var(--con); border-color: var(--con); }
+.tag { font-size: 12px; font-weight: 600; border: 1px solid var(--edge); border-radius: 3px; padding: 0 6px; white-space: nowrap; }
+.tag.critical { background: var(--crit); border-color: var(--crit); color: #ffffff; }
+.tag.high { border-color: var(--high); color: var(--high); }
+.first { padding-left: 0; list-style: none; margin: 0 0 12px; }
+.first li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.first p { margin: 0 0 3px; }
+.about th { width: 130px; font-weight: 400; color: var(--muted); }
+.toc { columns: 2; padding-left: 20px; }
+article { padding: 4px 0 10px; border-bottom: 1px solid var(--line); }
+dl { display: grid; grid-template-columns: 120px 1fr; gap: 5px 14px; margin: 0; font-size: 14px; }
+dt { color: var(--muted); }
+dd { margin: 0; min-width: 0; }
+dd p { margin: 0 0 4px; }
+dd table { margin: 0; }
+dd td { padding: 2px 10px 2px 0; font-size: 13px; }
+.id { color: var(--muted); font-size: 12px; }
+@media (max-width: 700px) {
+  .table-wrap table { min-width: 620px; }
+  .two, dl { grid-template-columns: minmax(0, 1fr); }
+  .kpi { flex-wrap: wrap; }
+  .kpi div { flex: 1 0 45%; border-left: 0; }
+  .toc { columns: 1; }
+  .wide { width: 34%; }
+}
+@page { size: A4; margin: 16mm 15mm 18mm;
+  @bottom-left { content: "Assayly audit report"; font: 8pt "Segoe UI", sans-serif; color: #595e64; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt "Segoe UI", sans-serif; color: #595e64; } }
+@media print {
+  body { padding: 0; max-width: none; font-size: 9.5pt; }
+  .muted { font-size: 8.5pt; }
+  .verdict { font-size: 14pt; margin: 10px 0; }
+  .kpi { margin-bottom: 16px; }
+  .kpi strong { font-size: 17pt; }
+  table { font-size: 9pt; }
+  thead th { font-size: 8pt; }
+  .meter { margin-right: 5px; }
+  .meter i { width: 11px; }
+  #first, #details { break-before: page; margin-top: 0; }
+  article.short, tr, li, .kpi, .urgent, .notice { break-inside: avoid; }
+  h2, h3, caption, thead { break-after: avoid; }
+  p, dd { orphans: 3; widows: 3; }
+  .two { gap: 20px; }
+  h3 { margin: 14px 0 6px; }
+  article { padding: 0 0 6px; }
+  dl { gap: 3px 12px; font-size: 9pt; line-height: 1.4; }
+  dl code, dd td { font-size: 8.5pt; }
+  th, td, .chart th, .chart td { padding-top: 4px; padding-bottom: 4px; }
+  .table-wrap { overflow: visible; }
+  .table-wrap table { min-width: 0; }
+  a { color: inherit; text-decoration: none; }
+}
 </style>
 </head>
 <body>
+<main>
 <h1>Audit report: {{ run.project.name }} / {{ run.target.name }}</h1>
-<dl class="summary">
-<dt>Run</dt><dd><code>{{ run.run_id }}</code></dd>
-<dt>Target kind</dt><dd>{{ run.target.kind.value }}</dd>
-<dt>Started</dt><dd>{{ run.started_at.isoformat() }}</dd>
-<dt>Finished</dt><dd>{{ run.finished_at.isoformat() }}</dd>
-<dt>Assayly</dt><dd>{{ run.assayly_version }}</dd>
-<dt>Network allowed</dt><dd>{{ "yes" if run.allow_network else "no" }}</dd>
-<dt>Findings</dt><dd>{{ view.report.findings | length }} ({{ view.totals["confirmed"].values() | sum }} confirmed, {{ view.totals["needs_review"].values() | sum }} to review)</dd>
-{% if view.accuracy %}
-{% set acc = view.accuracy %}
-<dt>Measured accuracy</dt><dd>On the demo project, with{{ "" if acc.network else "out" }} network access, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ acc.false_positives }} false positives and {{ acc.decoy_hits }} decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
-{% endif %}
-</dl>
-
-<h2 id="scope">Scope and limits</h2>
-<p>This report lists what the checks below found in the target when the run was made. It covers only
-the rules these checks implement, and it is no guarantee that other issues are absent.
-{% if run.allow_network %}
-Network access was allowed for this run, so checks that need it could query package registries and
-advisory databases or send test prompts to the authorized endpoint named in the run configuration.
-{% else %}
-Network access was not allowed for this run: only the target's files were read, and no running
-system or third-party service was contacted.
-{% endif %}
-Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.</p>
-<div class="table-wrap"><table>
-<thead><tr><th>Check</th><th>Outcome</th><th>Files checked</th><th>Confirmed</th><th>To review</th><th>Tools</th><th>Note</th></tr></thead>
-<tbody>
-{% for row in view.checks %}
-{% set check = row.result %}
-<tr><td><code>{{ check.check_id }}</code></td><td>{{ row.label }}</td><td>{{ "" if check.inputs is none else check.inputs }}</td><td>{{ row.confirmed }}</td><td>{{ row.review }}</td><td>{% for tool in check.tools %}{{ tool.name }} {{ tool.version }}{{ ", " if not loop.last }}{% endfor %}</td><td>{{ check.message }}</td></tr>
-{% else %}
-<tr><td colspan="7" class="muted">No checks ran.</td></tr>
-{% endfor %}
-</tbody></table></div>
-{% if "nothing to check" in view.checks | map(attribute="label") | list %}
-<p>"Nothing to check" means the check found no file it applies to, so its rules were not exercised.</p>
-{% endif %}
-{% if run.coverage %}
-<p>Files in the target by type ({{ run.coverage.files }} file{{ "" if run.coverage.files == 1 else "s" }}; installed and generated folders such
-as .venv are left out). "Read" counts the files a check found it applies to; a check may look for
-one narrow thing in them (model ids, say), so read is not the same as reviewed.</p>
-<div class="table-wrap"><table>
-<thead><tr><th>Type</th><th>Files</th><th>Read</th><th>Read by</th></tr></thead>
-<tbody>
-{% for t in view.file_types %}
-<tr><td><code>{{ t.type }}</code></td><td>{{ t.files }}</td><td{{ raw(' class="muted"') if t.read == 0 }}>{{ t.read }}</td><td>{{ t.read_by | join(", ") }}</td></tr>
-{% else %}
-<tr><td colspan="4" class="muted">No files.</td></tr>
-{% endfor %}
-{% if view.file_types_omitted %}
-<tr><td colspan="4" class="muted">{{ view.file_types_omitted }} more type{{ "" if view.file_types_omitted == 1 else "s" }}</td></tr>
-{% endif %}
-</tbody></table></div>
-{% if run.coverage.read_all_types %}
-<p>Files of any type were also scanned by {{ run.coverage.read_all_types | join(", ") }}, each with its
-own exclusions, for the one kind of problem it looks for.</p>
-{% endif %}
-{% endif %}
-{% if view.undescribed_checks %}
-<p>These checks ran but recorded no report metadata (a run made with an older Assayly, or a check
-that describes no rules), so their findings are scored only where the report profile maps them: {{ view.undescribed_checks | join(", ") }}.</p>
-{% endif %}
-{% if run.notes %}
-<p>Run notes:</p>
-<ul>
-{% for note in run.notes %}
-<li>{{ note }}</li>
-{% endfor %}
-</ul>
-{% endif %}
-
-<h2 id="scorecard">Scorecard</h2>
+<p class="muted">{{ day }} · automatic check of the project's files</p>
+<p class="verdict">{{ view.verdict }}</p>
 {% if view.unread_code %}
-<p class="notice"><strong>Much of the code was not read.</strong> Files read, by type: {% for t in view.unread_code %}<code>{{ t.type }}</code> {{ t.read }} of {{ t.files }}{{ ", " if not loop.last }}{% endfor %}.
-The scores below say nothing about the rest{{ ", apart from the scan of all files by " ~ run.coverage.read_all_types | join(", ") if run.coverage.read_all_types }}.</p>
+<div class="notice"><strong>{{ "Most" if view.little_read else "Part" }} of the code was not read.</strong> Files read, by type: {% for t in view.unread_code %}<code>{{ t.type }}</code> {{ "{:,}".format(t.read) }} of {{ "{:,}".format(t.files) }}{{ ", " if not loop.last }}{% endfor %}.
+This report says nothing about the rest{{ ", apart from the scan of all files by " ~ run.coverage.read_all_types | join(", ") if run.coverage.read_all_types }}.</div>
+{% elif not view.confirmed_count %}
+<div class="notice">No confirmed finding is not proof that no problem exists. <a href="#checked">Section 3</a> lists what was and was not checked.</div>
 {% endif %}
-<div class="table-wrap"><table>
-<thead><tr><th>Dimension</th><th>Score</th><th>Confirmed</th><th>To review</th><th>Coverage</th></tr></thead>
+{% if view.do_now %}
+<div class="urgent"><p>{{ raw(icon("now")) }}Do now</p>
+<ul>
+{% for group in view.do_now %}
+<li>{{ raw(link(group.ref)) }} {{ group.title }} {{ raw(tag(group.severity)) }} <span class="muted">{{ group.bucket }}</span></li>
+{% endfor %}
+{% if view.do_now_omitted %}
+<li>and {{ view.do_now_omitted }} more in <a href="#all">section 2</a></li>
+{% endif %}
+</ul></div>
+{% endif %}
+<div class="kpi">
+<div><strong>{{ raw(icon("confirmed")) }}{{ "{:,}".format(view.confirmed_count) }}</strong>confirmed finding{{ "" if view.confirmed_count == 1 else "s" }}</div>
+<div><strong>{{ raw(icon("review")) }}{{ "{:,}".format(view.review_count) }}</strong>question{{ "" if view.review_count == 1 else "s" }} to review{{ " (" ~ raw(many(view.review_finding_count, "finding")) ~ ")" if view.review_finding_count > view.review_count }}</div>
+<div><strong>{{ raw(icon("fix")) }}{{ "{:,}".format(view.fixes | length) }}</strong>fix{{ "" if view.fixes | length == 1 else "es" }} to make</div>
+{% if view.code_files %}
+<div><strong>{{ raw(icon("file")) }}{{ "{:,}".format(view.code_read) }} of {{ "{:,}".format(view.code_files) }}</strong>code files opened by a check</div>
+{% endif %}
+</div>
+<div class="two">
+<section><h2 class="small">Findings by severity</h2>
+{% if view.severities %}
+{% set longest = namespace(value=1) %}
+{% for severity, confirmed, review in view.severities %}{% set longest.value = [longest.value, confirmed + review] | max %}{% endfor %}
+<table class="chart">
+<thead><tr><th scope="col">Severity</th><td></td><th scope="col" class="num">confirmed</th><th scope="col" class="num">to review</th></tr></thead>
+<tbody>
+{% for severity, confirmed, review in view.severities %}
+<tr><th scope="row">{{ severity.value | capitalize }}</th><td class="wide"><span class="bar" aria-hidden="true">{% if confirmed %}<i class="con" style="width:{{ (confirmed / longest.value * 100) | round(1) }}%"></i>{% endif %}{% if review %}<i class="rev" style="width:{{ (review / longest.value * 100) | round(1) }}%"></i>{% endif %}</span></td><td class="num">{{ confirmed }}</td><td class="num">{{ review }}</td></tr>
+{% endfor %}
+</tbody></table>
+<p class="key muted"><i class="con"></i>confirmed <i class="rev"></i>to review</p>
+{% else %}
+<p>No finding of any severity.</p>
+{% endif %}
+</section>
+<section><h2 class="small">Score by area</h2>
+<table class="chart">
+<thead><tr><th scope="col">Area</th><th scope="col">Score</th><th scope="col" class="num">confirmed</th><th scope="col" class="num">to review</th></tr></thead>
 <tbody>
 {% for row in view.scorecard %}
-<tr>
-<td>{{ row.dimension.title }}{% if row.dimension.description %}<br><span class="muted">{{ row.dimension.description }}</span>{% endif %}</td>
-<td><span class="score{{ " score-na" if row.final is none or (row.nothing_to_check and not row.override) }}">{{ raw(score_text(row) | trim) }}</span>{% if row.override %}<br><span class="muted">assessor; computed {{ "n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}</span>{% endif %}</td>
-<td>{{ row.confirmed }}</td>
-<td>{{ row.review }}</td>
-<td>{% if row.nothing_to_check %}nothing to check: {{ row.checks_ran | join(", ") }} found no file to check{{ "; " ~ row.checks_not_ran | join(", ") ~ " did not run" if row.checks_not_ran }}{% elif not row.checks_ran %}no check for this dimension ran{% if row.checks_not_ran %} ({{ row.checks_not_ran | join(", ") }} did not run){% endif %}{% elif row.partial %}partial: {{ (([row.checks_not_ran | join(", ") ~ " did not run"] if row.checks_not_ran else []) + ([row.incomplete | join(", ") ~ " could not analyse every file"] if row.incomplete else [])) | join("; ") }}{% else %}{{ row.checked | join(", ") }}{% endif %}{{ "; nothing to check: " ~ row.no_input | join(", ") if row.no_input and not row.nothing_to_check }}</td>
-</tr>
+<tr><th scope="row">{{ row.dimension.title }}</th><td class="keep">{% if row.final is not none and (row.override or not (row.nothing_to_check or row.too_little_read)) %}{% if scoring.max_score <= 10 %}<span class="meter" aria-hidden="true">{% for step in range(scoring.max_score) %}<i{{ raw(' class="on"') if step < row.final }}></i>{% endfor %}</span>{% endif %}<strong>{{ raw(score_text(row)) }}</strong>{% else %}<span class="muted">{{ raw(score_text(row)) }}</span>{% endif %}{{ "*" if row.partial }}{% if row.override %}<br><span class="muted">assessor; computed {{ raw(computed(row)) }}</span>{% endif %}</td><td class="num">{{ row.confirmed }}</td><td class="num">{{ row.review }}</td></tr>
 {% endfor %}
-</tbody></table></div>
-<p class="muted">A score is capped by the worst confirmed finding in the dimension:
-{% for severity, cap in scoring.caps.items() | sort(attribute="0.rank", reverse=True) %}{{ severity.value }} {{ cap }}{{ ", " if not loop.last }}{% endfor %}
-{%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
-Findings to review cap it at {{ scoring.review_cap }}. {{ scoring.max_score }}/{{ scoring.max_score }} means no issue was found by the
-checks that ran; it does not mean that none exists. n/a means those checks found no file they
-apply to.</p>
-{% set adjusted = view.scorecard | selectattr("override") | list %}
-{% if adjusted %}
-<h3>Assessor adjustments</h3>
-<ul>
-{% for row in adjusted %}
-<li><strong>{{ row.dimension.title }}</strong>: {{ raw(score_text(row) | trim) }} instead of {{ "n/a" if row.nothing_to_check else "not assessed" if row.score is none else row.score ~ "/" ~ scoring.max_score }}. {{ row.override.reason }}</li>
-{% endfor %}
-</ul>
+</tbody></table></section>
+</div>
+<p class="muted">{{ "* Partly checked, see section 3. " if view.scorecard | selectattr("partial") | list }}{{ scoring.max_score }}/{{ scoring.max_score }} means the checks that ran reported nothing in that area; it does not mean that nothing is there. <strong>Confirmed</strong> means the pattern is in the files; nobody tried to exploit it. <strong>To review</strong> means a person must decide whether it is real.</p>
+<table class="about">
+<tr><th scope="row">What was audited</th><td>The files of {{ run.target.name }}, as they were on {{ day }}.{{ " No running system was tested." if not run.allow_network }}</td></tr>
+{% if view.register_size %}
+<tr><th scope="row">AI risk lists</th><td>{{ view.register_looked_at }} of {{ view.register_size }} known risks were looked at (<a href="#risks">section 5</a>).</td></tr>
 {% endif %}
-{% if view.unscored %}
-<p>Not scored (these rules inform no dimension of this profile):</p>
-<ul>
-{% for group in view.unscored %}
-<li><code>{{ group.check_id }}: {{ group.rule_id }}</code> ({{ group.count }} {{ "confirmed" if group.status.value == "confirmed" else "to review" }})</li>
-{% endfor %}
-</ul>
-{% endif %}
+<tr><th scope="row">Made with</th><td>Assayly {{ run.assayly_version }}, automatic checks. {{ "An assessor changed some scores; the findings were not reviewed by a person." if view.scorecard | selectattr("override") | list else "Not reviewed by a person." }} Run <code>{{ run.run_id }}</code>.</td></tr>
+</table>
+<nav aria-label="Contents"><ol class="toc">
+<li><a href="#first">What to do first</a></li>
+<li><a href="#all">All fixes and open questions</a></li>
+<li><a href="#checked">What was and was not checked</a></li>
+<li><a href="#details">Details and evidence</a></li>
+<li><a href="#risks">Known risks</a></li>
+<li><a href="#method">Method, scores and tools</a></li>
+</ol></nav>
 
-<h2 id="top-fixes">Top fixes</h2>
+<h2 id="first">1. What to do first</h2>
 {% if view.top_fixes %}
-<ol class="fixes">
+<ol class="first">
 {% for group in view.top_fixes %}
-<li><strong>{{ group.title }}</strong> <span class="sev sev-{{ group.severity.value }}">{{ group.severity.value }}</span> effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}{{ ", " ~ group.dimension if group.dimension }}<br>
-<span class="muted">Rule <code>{{ group.check_id }}: {{ group.rule_id }}</code>. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.</span>
-{% if group.remediation %}<br>Fix: {{ group.remediation | code }}{% endif %}
-</li>
+<li><p>{{ raw(link(group.ref)) }} <strong>{{ group.title }}</strong> {{ raw(tag(group.severity)) }}</p>
+{% if group.why %}
+<p>{{ group.why }}</p>
+{% endif %}
+{% if group.remediation %}
+<p><strong>Fix:</strong> {{ group.remediation | code }}</p>
+{% endif %}
+<p class="muted">{{ raw(places(group, 2)) }}{{ " · " if group.locations }}usually {{ effort_words[group.effort] }} of work · suggested: {{ group.bucket }}</p></li>
 {% endfor %}
 </ol>
 {% if view.confirmed_fix_count > view.top_fixes | length %}
-<p class="muted">{{ view.confirmed_fix_count - view.top_fixes | length }} more confirmed fixes are listed in the roadmap.</p>
+<p>{{ raw(many(view.confirmed_fix_count - view.top_fixes | length, "more confirmed fix", "more confirmed fixes")) }} {{ "is" if view.confirmed_fix_count - view.top_fixes | length == 1 else "are" }} listed in section 2.</p>
 {% endif %}
 {% else %}
-<p>{{ "No top fixes selected; confirmed fixes are listed in the roadmap." if view.confirmed_fix_count else "No confirmed finding." }}</p>
+<p>{{ "No top fixes selected; confirmed fixes are listed in section 2." if view.confirmed_fix_count else "No confirmed finding, so there is nothing to fix from this run." }}{{ " Most of the code was not read, so this is not a clean result." if view.little_read and not view.confirmed_fix_count }}</p>
+{% endif %}
+{% if view.urgent_review %}
+<p>Then decide on the {{ raw(many(view.urgent_review | length, "question")) }} that would be critical or high if real, starting with {{ raw(link(view.urgent_review[0].ref)) }} ({{ view.urgent_review[0].title }}). Each may be a real problem or a false alarm.</p>
+{% endif %}
+
+<h2 id="all">2. All fixes and open questions</h2>
+{% if view.fixes %}
+<div class="table-wrap"><table>
+<caption>Confirmed: fix</caption>
+<thead><tr><th scope="col">Ref</th><th scope="col">What and where</th><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col">Effort</th><th scope="col">Suggested</th></tr></thead>
+<tbody>
+{% for group in view.fixes %}
+<tr><td class="keep">{{ raw(link(group.ref)) }}</td><td>{{ group.title }}<br><span class="muted">{{ raw(places(group, 1)) }}{% if group.same_place %} · same place as {{ raw(links(group.same_place, 5)) }}{% endif %}</span></td><td>{{ raw(tag(group.severity)) }}</td><td class="num">{{ group.count }}</td><td class="keep">{{ effort_words[group.effort] }}</td><td class="keep">{{ group.bucket }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}
+<p>No confirmed finding.</p>
 {% endif %}
 {% if view.review %}
-
-<h2 id="to-review">To review</h2>
-<p>These need a person to confirm or dismiss them; they are not confirmed findings.</p>
-<ul>
+<div class="table-wrap"><table>
+<caption>To review: decide whether it is real</caption>
+<thead><tr><th scope="col">Ref</th><th scope="col">What and where</th><th scope="col">If real</th><th scope="col" class="num">Findings</th><th scope="col">Effort</th><th scope="col">Suggested</th></tr></thead>
+<tbody>
 {% for group in view.review %}
-<li class="review"><strong>{{ group.title }}</strong> ({{ group.severity.value }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}): <code>{{ group.check_id }}: {{ group.rule_id }}</code>. Where: {{ group.locations | join(", ") or "see the evidence appendix" }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}.</li>
+<tr><td class="keep">{{ raw(link(group.ref)) }}</td><td>{{ group.title }}<br><span class="muted">{{ raw(places(group, 1)) }}{% if group.same_place %} · same place as {{ raw(links(group.same_place, 5)) }}{% endif %}</span></td><td>{{ raw(tag(group.severity)) }}</td><td class="num">{{ group.count }}</td><td class="keep">{{ effort_words[group.effort] }}</td><td class="keep">{{ group.bucket }}</td></tr>
 {% endfor %}
+</tbody></table></div>
+<p class="muted">These have no reproducible evidence yet and are never counted as confirmed.</p>
 {% if view.review_omitted %}
-<li>and {{ view.review_omitted }} more group{{ "" if view.review_omitted == 1 else "s" }} in the evidence appendix.</li>
+<p>and {{ raw(many(view.review_omitted, "more question")) }} in findings.json.</p>
 {% endif %}
-</ul>
-{% endif %}
-
-<h2 id="roadmap">Roadmap</h2>
-{% for bucket, groups in view.roadmap %}
-<h3>{{ bucket }}</h3>
-<ul>
-{% for group in groups %}
-<li{{ raw(' class="review"') if group.status.value == "needs_review" }}>{{ "Review" if group.status.value == "needs_review" else "Fix" }}: {{ group.title }} <span class="sev sev-{{ group.severity.value }}">{{ group.severity.value }}</span> effort {{ group.effort }}{{ ", " ~ group.count ~ " findings" if group.count > 1 }}</li>
-{% endfor %}
-</ul>
 {% else %}
-<p>Nothing to schedule.</p>
-{% endfor %}
+<p>Nothing to review.</p>
+{% endif %}
 
-<h2 id="risk-register">Risk register</h2>
+<h2 id="checked">3. What was and was not checked</h2>
+<div class="two">
+<section><h3>Files read, by type</h3>
+{% if run.coverage %}
+<table class="chart">
+<tbody>
+{% for t in view.file_types %}
+<tr><th scope="row"><code>{{ t.type }}</code></th><td class="wide"><span class="bar" aria-hidden="true">{% if t.read %}<i class="con" style="width:{{ (t.read / t.files * 100) | round(1) }}%"></i>{% endif %}{% if t.files > t.read %}<i class="unread" style="width:{{ ((t.files - t.read) / t.files * 100) | round(1) }}%"></i>{% endif %}</span></td><td class="num">{{ "{:,}".format(t.read) }} of {{ "{:,}".format(t.files) }}</td></tr>
+{% else %}
+<tr><td class="muted">No files.</td></tr>
+{% endfor %}
+</tbody></table>
+<p class="key muted"><i class="con"></i>read by at least one check <i class="unread"></i>not read</p>
+<p class="muted">{{ raw(many(run.coverage.files, "file")) }} in all{{ ", with " ~ raw(many(view.file_types_omitted, "more type")) ~ " not shown" if view.file_types_omitted }}; installed and generated folders such as .venv are left out. A check may look for one narrow thing in a file, so read is not the same as reviewed.</p>
+{% if run.coverage.read_all_types %}
+<p class="muted">Files of any type were also scanned by {{ run.coverage.read_all_types | join(", ") }}, each with its own exclusions, for the one kind of problem it looks for.</p>
+{% endif %}
+{% else %}
+<p>This run recorded no count of files by type.</p>
+{% endif %}
+</section>
+<section><h3>Limits</h3>
+<ul>
+<li>This report covers only the rules its checks implement, and it is no guarantee that other issues are absent.</li>
+{% if run.allow_network %}
+<li>Network access was allowed, so checks that need it could query package registries and advisory databases, or send test prompts to the authorized endpoint named in the run configuration.</li>
+{% else %}
+<li>Network access was not allowed: only the files were read, and no running system or third-party service was contacted.</li>
+{% endif %}
+{% for row in view.not_run %}
+<li><code>{{ row.result.check_id }}</code> did not run ({{ row.label }}){{ ": " ~ row.result.message if row.result.message }}</li>
+{% endfor %}
+{% for group in view.coverage_gaps %}
+<li>Not fully analysed by <code>{{ group.check_id }}</code>: {{ group.title }}. {{ raw(places(group, 5)) }}</li>
+{% endfor %}
+{% for note in run.notes %}
+<li>{{ note }}</li>
+{% endfor %}
+</ul></section>
+</div>
+<div class="table-wrap"><table>
+<caption>Checks behind each area</caption>
+<thead><tr><th scope="col">Area</th><th scope="col">What it covers</th><th scope="col">Checked by</th></tr></thead>
+<tbody>
+{% for row in view.scorecard %}
+<tr><th scope="row">{{ row.dimension.title }}</th><td>{{ row.dimension.description }}</td><td>{{ raw(coverage(row)) }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<h3>If you order a manual security test</h3>
+<p>This report does not replace a test of the running system by a person. It can save that person time:</p>
+<ul>
+{% if view.manual_test %}
+<li>Try these first: {{ raw(links(view.manual_test | map(attribute="ref") | list, 12)) }}. They concern security or access and would be critical or high.</li>
+{% endif %}
+<li>Hand over this section too: what was not read or not checked here needs their attention most.</li>
+<li>Give them a copy of the system with test data, an account for each role, and written permission that names the systems they may test.</li>
+</ul>
+
+<h2 id="details">4. Details and evidence</h2>
+<p class="muted">Code is left out, because it may hold secrets; it is in findings.json, where the small codes identify each finding.</p>
+{% for group in view.evidence %}
+{% set fix = group.fix %}
+{% set lead = group.lead %}
+<article id="{{ fix.ref }}"{{ raw(' class="short"') if group.findings | length <= 4 }}>
+<h3>{{ fix.ref }} {{ fix.title }} {{ raw(tag(fix.severity)) }}{{ raw(' <span class="muted">to review</span>') if not fix.confirmed }}</h3>
+<dl>
+{% if group.advisories %}
+<dt>Where</dt><dd>{{ raw(places(fix, 5)) }}</dd>
+<dt>Advisories</dt><dd><table>
+{% for a in group.advisories %}
+<tr><td class="advisory">{{ a.id }}{% if a.aliases %}<br><span class="id">{{ a.aliases }}</span>{% endif %}</td><td class="keep">{{ "CVSS " ~ a.cvss if a.cvss else "no score" }}</td><td>{{ a.summary }} <span class="id">{{ a.finding_id }}</span></td></tr>
+{% endfor %}
+</table></dd>
+{% else %}
+<dt>Found</dt><dd>
+{% for finding in group.detailed %}
+<p>{{ finding.message }} <span class="id">{{ finding.id }}</span>
+{% for item in finding.evidence %}
+<br><span class="muted">Evidence: {{ item.description }}{% if item.location %} (<code>{{ item.location.path }}{{ ":" ~ item.location.start_line if item.location.start_line }}</code>){% endif %}</span>
+{% else %}
+{% if finding.locations %}
+<br><span class="muted">At <code>{{ finding.locations[0].path }}{{ ":" ~ finding.locations[0].start_line if finding.locations[0].start_line }}</code></span>
+{% endif %}
+{% endfor %}</p>
+{% endfor %}
+{% for id, at, message in group.brief %}
+<p>{{ message }}{% if at %} <code>{{ at }}</code>{% endif %} <span class="id">{{ id }}</span></p>
+{% endfor %}
+</dd>
+{% endif %}
+{% if group.omitted %}
+<dt></dt><dd>{{ raw(many(group.omitted, "more finding")) }} in findings.json.</dd>
+{% endif %}
+{% if fix.same_place %}
+<dt>Related</dt><dd>Same place as {{ raw(links(fix.same_place, 5)) }}; settle them together.</dd>
+{% endif %}
+{% if fix.why %}
+<dt>Why it matters</dt><dd>{{ fix.why }}</dd>
+{% endif %}
+{% if fix.remediation %}
+<dt>{{ "Fix" if fix.confirmed else "What to do" }}</dt><dd>{{ fix.remediation | code }}</dd>
+{% endif %}
+{% if fix.confirmed %}
+<dt>Done when</dt><dd>{% if group.proofs %}<code>assayly verify</code> passes {% for proof in group.proofs[:2] %}<code>{{ proof.path }}</code>{{ ", " if not loop.last }}{% endfor %}{{ " and " ~ (group.proofs | length - 2) ~ " more" if group.proofs | length > 2 }}, and a new run no longer lists it.{% else %}A new run no longer lists it.{% endif %}</dd>
+{% endif %}
+<dt>Area, source</dt><dd>{{ view.profile.dimensions | selectattr("id", "equalto", fix.dimension) | map(attribute="title") | first | default("not scored") }}. <code>{{ fix.check_id }}: {{ fix.rule_id }}</code>, {{ lead.tool | tool }}{% for c in group.classifications %}{{ " · " if loop.first else ", " }}{{ c.id if c.id.startswith(c.taxonomy) else c.taxonomy ~ " " ~ c.id }}{% endfor %}</dd>
+</dl>
+</article>
+{% else %}
+<p>No findings.</p>
+{% endfor %}
+{% if view.appendix_omitted %}
+<p>{{ raw(many(view.appendix_omitted, "more finding")) }} {{ "is" if view.appendix_omitted == 1 else "are" }} in findings.json.</p>
+{% endif %}
+
+<h2 id="risks">5. Known risks</h2>
 {% for table in view.register %}
 <h3>{{ table.taxonomy.name }} {{ table.taxonomy.version }}</h3>
 <p class="muted">Source: {{ table.taxonomy.source }} (read {{ table.taxonomy.read }}).</p>
 <div class="table-wrap"><table>
-<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Result</th></tr></thead>
 <tbody>
 {% for row in table.rows %}
-<tr><td><code>{{ row.item.id }}</code></td><td>{{ row.item.title }}</td><td>{% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}<span class="muted">nothing to check ({{ row.covered_by | join(", ") }} found no file to check{{ "; " ~ row.not_run | join(", ") ~ " did not run" if row.not_run }})</span>{% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){% else %}<span class="muted">not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}</span>{% endif %}</td></tr>
+<tr><td class="keep">{{ row.item.id }}</td><td>{{ row.item.title }}</td><td>{% if row.confirmed or row.review %}{{ row.confirmed }} confirmed, {{ row.review }} to review{% if row.refs %}: {{ raw(links(row.refs, 8)) }}{% endif %}{% elif row.incomplete %}not fully analysed ({{ row.incomplete | join(", ") }} could not analyse every file){% elif row.nothing_to_check %}<span class="muted">nothing to check ({{ row.covered_by | join(", ") }} found no file to check{{ "; " ~ row.not_run | join(", ") ~ " did not run" if row.not_run }})</span>{% elif row.covered_by %}no finding ({{ row.covered_by | join(", ") }}){{ "; most of the code was not read" if view.little_read }}{% else %}<span class="muted">not covered by the checks that ran{% if row.not_run %} ({{ row.not_run | join(", ") }} did not run){% endif %}</span>{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% endfor %}
 {% if view.other_classifications %}
 <h3>Other classifications</h3>
 <div class="table-wrap"><table>
-<thead><tr><th>Taxonomy</th><th>Version</th><th>ID</th><th>Confirmed</th><th>To review</th></tr></thead>
+<thead><tr><th scope="col">List</th><th scope="col">Version</th><th scope="col">ID</th><th scope="col" class="num">Confirmed</th><th scope="col" class="num">To review</th></tr></thead>
 <tbody>
 {% for row in view.other_classifications %}
-<tr><td>{{ row.classification.taxonomy }}</td><td>{{ row.classification.taxonomy_version }}</td><td><code>{{ row.classification.id }}</code></td><td>{{ row.confirmed }}</td><td>{{ row.review }}</td></tr>
+<tr><td>{{ row.classification.taxonomy }}</td><td>{{ row.classification.taxonomy_version }}</td><td class="keep">{{ row.classification.id }}</td><td class="num">{{ row.confirmed }}</td><td class="num">{{ row.review }}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% endif %}
-{% if view.coverage_gaps %}
 
-<h2 id="coverage-gaps">Coverage gaps</h2>
-<p>Parts of the target these checks could not analyse; findings there may be missing.</p>
+<h2 id="method">6. Method, scores and tools</h2>
+<h3>Severity</h3>
+<p>Critical and high findings could expose data, credentials or control of the system, or stop a feature from working. Medium ones weaken a protection or will stop working later. Low ones are good practice. Known weaknesses in dependencies follow the CVSS score of their advisory (critical from 9.0, high from 7.0, medium from 4.0), and are medium when it gives none. Other findings have no CVSS score, because nothing was exploited.</p>
+<h3>Order and suggested dates</h3>
+<p>Dates are suggestions, given by the first of these rules that fits; within one date {{ "the more severe comes first, then the shorter work" if view.severity_decides else "severity and effort are weighed together, so short work can come before a more severe fix" }}. Effort is typical for this kind of fix; nobody estimated it for this project.</p>
 <ul>
-{% for group in view.coverage_gaps %}
-<li><code>{{ group.check_id }}</code>: {{ group.title }}. {{ group.locations | join(", ") }}{{ " and " ~ group.more_locations ~ " more" if group.more_locations }}</li>
+{% for rule in view.profile.roadmap %}
+<li>{{ rule.bucket }}: {{ ([rule.severity | map(attribute="value") | join(" or ")] if rule.severity else []) | join }}{{ " " if rule.severity }}{{ "confirmed findings" if rule.status and rule.status | map(attribute="value") | list == ["confirmed"] else "questions to review" if rule.status and rule.status | map(attribute="value") | list == ["needs_review"] else "findings" if rule.severity or rule.effort or rule.credential is not none else "everything else" }}{{ " about credentials others may read" if rule.credential }}{% if rule.effort %} that usually take {% for e in rule.effort %}{{ effort_words[e] }}{{ " or " if not loop.last }}{% endfor %}{% endif %}</li>
+{% endfor %}
+</ul>
+<h3>Scores</h3>
+<p>Each area starts at {{ scoring.max_score }}. The worst confirmed finding caps it:
+{% for severity, cap in scoring.caps.items() | sort(attribute="0.rank", reverse=True) %}{{ severity.value }} {{ cap }}{{ ", " if not loop.last }}{% endfor %}
+{%- if scoring.floor %}; {{ scoring.floor.count }} or more {{ scoring.floor.severity.value }} findings give {{ scoring.floor.score }}{% endif %}.
+Questions to review cap it at {{ scoring.review_cap }}. n/a means the checks for that area found no file they apply to. There is no overall score, because one number would hide what was not checked.</p>
+{% set adjusted = view.scorecard | selectattr("override") | list %}
+{% if adjusted %}
+<p>Changed by the assessor:</p>
+<ul>
+{% for row in adjusted %}
+<li><strong>{{ row.dimension.title }}</strong>: {{ raw(score_text(row)) }} instead of {{ raw(computed(row)) }}. {{ row.override.reason }}</li>
 {% endfor %}
 </ul>
 {% endif %}
-
-<h2 id="evidence">Evidence appendix</h2>
-<p class="muted">Code snippets are left out of this report; they are in findings.json. Findings of one rule are grouped: the first few are shown in full, the others on one line each (their evidence is in findings.json).</p>
-{% for group in view.evidence %}
-{% set lead = group.lead %}
-<section class="finding{{ " review" if lead.status.value != "confirmed" }}">
-<h3><code>{{ lead.check_id }}: {{ lead.rule_id }}</code> {{ lead.title }}{{ " (" ~ group.findings | length ~ " findings)" if group.findings | length > 1 }}</h3>
-<div><span class="sev sev-{{ lead.severity.value }}">{{ lead.severity.value }}</span> {{ "confirmed" if lead.status.value == "confirmed" else "to review" }} · {{ lead.tool.name }} {{ lead.tool.version }}{% if group.classifications %} · {% for c in group.classifications %}{{ c.taxonomy }} {{ c.taxonomy_version }} {{ c.id }}{{ ", " if not loop.last }}{% endfor %}{% endif %}</div>
+{% if view.unscored %}
+<p>Not scored (these rules inform no area of this profile):</p>
 <ul>
-{% for finding in group.detailed %}
-<li><code>{{ finding.id }}</code>: {{ finding.message }}
-<ul>
-{% for evidence in finding.evidence %}
-<li>Evidence: {{ evidence.description }}{% if evidence.location %} (<code>{{ evidence.location.path }}{{ ":" ~ evidence.location.start_line if evidence.location.start_line }}</code>){% endif %}</li>
-{% endfor %}
-{% if finding.id in view.proofs %}
-{% set proof = view.proofs[finding.id] %}
-<li>Proof test: <code>{{ proof.path }}</code> ({{ {True: "fails before the fix, as it should", False: "passes on the audited target, so it proves nothing", None: "could not be run"}[proof.fails_before_fix] }})</li>
-{% endif %}
-</ul></li>
-{% endfor %}
-{% for id, at, message in group.brief %}
-<li><code>{{ id }}</code>{% if at %} (<code>{{ at }}</code>){% endif %}: {{ message }}</li>
+{% for group in view.unscored %}
+<li><code>{{ group.check_id }}: {{ group.rule_id }}</code> ({{ group.count }} {{ "confirmed" if group.confirmed else "to review" }})</li>
 {% endfor %}
 </ul>
-</section>
-{% endfor %}
-{% if view.appendix_omitted %}
-<p class="muted">{{ view.appendix_omitted }} more finding{{ " is" if view.appendix_omitted == 1 else "s are" }} in findings.json.</p>
 {% endif %}
+{% if view.undescribed_checks %}
+<p>These checks ran but recorded no report metadata (a run made with an older Assayly, or a check that describes no rules), so their findings are scored only where the report profile maps them: {{ view.undescribed_checks | join(", ") }}.</p>
+{% endif %}
+{% if acc %}
+<h3>Measured accuracy</h3>
+<p>On its public demo project, with{{ "" if acc.network else "out" }} network access, Assayly {{ acc.assayly }} found {{ acc.found }} of {{ acc.expectations }} planted defects, with {{ raw(many(acc.false_positives, "false positive")) }} and {{ raw(many(acc.decoy_hits, "decoy")) }} hit. This was measured on the demo, not on this target; Assayly's authors planted those defects, so expect other results on other projects (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>).</p>
+{% endif %}
+<h3>Checks and tools</h3>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col" class="num">Files</th><th scope="col" class="num">Confirmed</th><th scope="col" class="num">To review</th><th scope="col">Tools and notes</th></tr></thead>
+<tbody>
+{% for row in view.checks %}
+{% set check = row.result %}
+<tr><td><code>{{ check.check_id }}</code></td><td class="keep">{{ row.label }}</td><td class="num">{{ check.inputs }}</td><td class="num">{{ row.confirmed }}</td><td class="num">{{ row.review }}</td><td>{% for tool in check.tools %}{{ tool | tool }}{{ ", " if not loop.last }}{% endfor %}{{ ". " if check.tools and check.message }}{{ check.message }}</td></tr>
+{% else %}
+<tr><td colspan="6" class="muted">No checks ran.</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% if "nothing to check" in view.checks | map(attribute="label") | list %}
+<p class="muted">"Nothing to check" means the check found no file it applies to, so its rules were not exercised.</p>
+{% endif %}
+{% if view.file_types %}
+<h3>Which checks read which files</h3>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Type</th><th scope="col">Read by</th></tr></thead>
+<tbody>
+{% for t in view.file_types %}
+<tr><td><code>{{ t.type }}</code></td><td>{{ t.read_by | join(", ") or "none" }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endif %}
+<h3>This run</h3>
+<table class="about">
+<tr><th scope="row">Run</th><td><code>{{ run.run_id }}</code></td></tr>
+<tr><th scope="row">Target kind</th><td>{{ run.target.kind.value }}</td></tr>
+<tr><th scope="row">Started</th><td>{{ run.started_at.isoformat() }}</td></tr>
+<tr><th scope="row">Finished</th><td>{{ run.finished_at.isoformat() }}</td></tr>
+<tr><th scope="row">Network allowed</th><td>{{ "yes" if run.allow_network else "no" }}</td></tr>
+</table>
+</main>
 </body>
 </html>

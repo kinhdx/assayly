@@ -74,6 +74,9 @@ class BucketRule(_Model):
     status: list[FindingStatus] | None = None
     severity: list[Severity] | None = None
     effort: list[Effort] | None = None
+    credential: bool | None = Field(
+        default=None, description="Whether the rule reports a credential others may read."
+    )
 
 
 class ProfileRule(RuleInfo):
@@ -127,7 +130,7 @@ class Profile(_Model):
         if missing:
             raise ValueError(f"severity_weights is missing {sorted(missing)}")
         last = self.roadmap[-1] if self.roadmap else None
-        if last is None or (last.status, last.severity, last.effort) != (None, None, None):
+        if last is None or last.model_dump(exclude={"bucket"}, exclude_none=True):
             # Without a catch-all, a fix that matches no rule would silently leave the roadmap.
             raise ValueError("the last roadmap rule must have no conditions (a catch-all bucket)")
         return self

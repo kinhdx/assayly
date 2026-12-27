@@ -14,6 +14,7 @@ from typing import Any
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PackageLoader, StrictUndefined
 from markupsafe import Markup, escape
 
+from assayly.models import ToolInfo
 from assayly.reporting.profile import Profile
 
 # Characters that can start inline markup, a link, raw HTML, a heading or a table cell.
@@ -67,6 +68,12 @@ def code_spans(text: str, escape: Callable[[str], str]) -> Markup:
     return Markup("".join(parts))  # noqa: S704 - every part is escaped above
 
 
+def tool_label(tool: ToolInfo) -> str:
+    """Name and version once each: some tools print their own name as part of the version."""
+    version = re.sub(rf"(?i)\b(?:{re.escape(tool.name)}|version)\b:?", " ", tool.version)
+    return " ".join([tool.name, *version.split()])
+
+
 def _finalize(escape: Callable[[str], str]) -> Callable[[Any], str]:
     def finalize(value: Any) -> str:
         if value is None:
@@ -95,5 +102,6 @@ def environment(profile: Profile, escape: Callable[[str], str] = md_escape) -> E
         keep_trailing_newline=True,
     )
     env.globals["raw"] = Markup
+    env.filters["tool"] = tool_label
     env.filters["code"] = lambda value: code_spans(str(value), escape)
     return env
