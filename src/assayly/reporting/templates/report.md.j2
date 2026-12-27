@@ -219,11 +219,11 @@ Code is left out, because it may hold secrets; it is in findings.json, where the
 - Area, source: {{ view.profile.dimensions | selectattr("id", "equalto", fix.dimension) | map(attribute="title") | first | default("not scored") }}. {{ fix.check_id }}: {{ fix.rule_id }}, {{ lead.tool | tool }}{% for c in group.classifications %}{{ "; " if loop.first else ", " }}{{ c.id if c.id.startswith(c.taxonomy) else c.taxonomy ~ " " ~ c.id }}{% endfor +%}
 {% else %}
 
-No findings.
+{{ "This report shows no details." if view.appendix_omitted else "No findings." }}
 {% endfor %}
 {% if view.appendix_omitted %}
 
-{{ raw(many(view.appendix_omitted, "more finding")) }} {{ "is" if view.appendix_omitted == 1 else "are" }} in findings.json.
+{{ raw(many(view.appendix_omitted, "more finding" if view.evidence else "finding")) }} {{ "is" if view.appendix_omitted == 1 else "are" }} in findings.json.
 {% endif %}
 
 ## 5. Known risks

@@ -1330,14 +1330,19 @@ def test_the_method_says_how_the_profile_orders_fixes(tmp_path: Path) -> None:
         assert "the more severe comes first" not in text and "weighed together" in text
 
 
-def test_questions_the_profile_hides_are_still_counted(tmp_path: Path) -> None:
+def test_what_the_profile_hides_is_still_counted(tmp_path: Path) -> None:
     profile_file = tmp_path / "profile.yaml"
-    profile_file.write_text("limits: {review_items: 0, locations_per_fix: 0}\n", "utf-8")
+    profile_file.write_text(
+        "limits: {top_fixes: 0, review_items: 0, locations_per_fix: 0, appendix_findings: 0}\n",
+        "utf-8",
+    )
     findings = [_finding("x", f"x-{i}", n=i, confirmed=False) for i in (1, 2)]
     report = _report([_check("x", rules=[SEC])], [*findings, _finding("x", "x-a", n=3)])
     for reporter in (MarkdownReporter, HtmlReporter):
         text = _render(report, reporter(profile=load_profile(profile_file)))
-        assert "Nothing to review" not in text
+        assert "Nothing to review" not in text and "No findings" not in text
+        assert "nothing to fix" not in text and "No top fixes selected" in text
+        assert "3 findings are in findings.json." in text
         assert "2 questions are in findings.json." in text
         assert "1 place" in text
 

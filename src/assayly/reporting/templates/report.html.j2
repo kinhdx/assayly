@@ -379,10 +379,10 @@ This report says nothing about the rest{{ ", apart from the scan of all files by
 </dl>
 </article>
 {% else %}
-<p>No findings.</p>
+<p>{{ "This report shows no details." if view.appendix_omitted else "No findings." }}</p>
 {% endfor %}
 {% if view.appendix_omitted %}
-<p>{{ raw(many(view.appendix_omitted, "more finding")) }} {{ "is" if view.appendix_omitted == 1 else "are" }} in findings.json.</p>
+<p>{{ raw(many(view.appendix_omitted, "more finding" if view.evidence else "finding")) }} {{ "is" if view.appendix_omitted == 1 else "are" }} in findings.json.</p>
 {% endif %}
 
 <h2 id="risks">5. Known risks</h2>
