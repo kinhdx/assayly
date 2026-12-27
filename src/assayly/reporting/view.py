@@ -323,6 +323,13 @@ class ReportView:
         return sum(review for _, _, review in self.severities)
 
     @property
+    def endpoint_tested(self) -> bool:
+        """Whether a check sent test prompts to a running system, so not all is from the files."""
+        return any(
+            c.check_id == "ai.promptfoo" and c.outcome in _RAN for c in self.report.run.checks
+        )
+
+    @property
     def little_read(self) -> bool:
         """Checks opened less than half of the project's code files."""
         return self.code_read * 2 < self.code_files

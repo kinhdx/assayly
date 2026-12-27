@@ -1378,3 +1378,18 @@ def test_a_recorded_profile_renders_the_same_report_again(tmp_path: Path) -> Non
     assert _render(report, MarkdownReporter(profile=again)) == _render(
         report, MarkdownReporter(profile=profile)
     )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "tested"), [(CheckOutcome.FAILED, True), (CheckOutcome.SKIPPED, False)]
+)
+def test_the_report_says_when_a_running_system_was_tested(
+    outcome: CheckOutcome, tested: bool
+) -> None:
+    report = _report([_check("ai.promptfoo", outcome, [SEC]), _check("x", rules=[SEC])], [])
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        text = _render(report, reporter)
+        assert ("test prompts to a running system" in text) is tested
+        assert ("the running system gave way to a test prompt" in text) is tested
+        assert ("nobody tried to exploit it" in text) is not tested
+        assert ("because nothing was exploited" in " ".join(text.split())) is not tested
