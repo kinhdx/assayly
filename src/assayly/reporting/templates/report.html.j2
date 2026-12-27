@@ -144,7 +144,7 @@ dd td { padding: 2px 10px 2px 0; font-size: 13px; }
 <body>
 <main>
 <h1>Audit report: {{ run.project.name }} / {{ run.target.name }}</h1>
-<p class="muted">{{ day }} · automatic check of the project's files{{ " and test prompts to a running system" if view.endpoint_tested }}</p>
+<p class="muted">{{ day }} · automatic check of the project's files{{ {"yes": " and test prompts to a running system", "maybe": "; test prompts may have reached a running system before their check failed"}[view.endpoint_tested] if view.endpoint_tested }}</p>
 <p class="verdict">{{ view.verdict }}</p>
 {% if view.unread_code %}
 <div class="notice"><strong>{{ "Most" if view.little_read else "Part" }} of the code was not read.</strong> Files read, by type: {% for t in view.unread_code %}<code>{{ t.type }}</code> {{ "{:,}".format(t.read) }} of {{ "{:,}".format(t.files) }}{{ ", " if not loop.last }}{% endfor %}.
@@ -199,7 +199,7 @@ This report says nothing about the rest{{ ", apart from the scan of all files by
 </div>
 <p class="muted">{{ "* Partly checked, see section 3. " if view.scorecard | selectattr("partial") | list }}{{ scoring.max_score }}/{{ scoring.max_score }} means the checks that ran reported nothing in that area; it does not mean that nothing is there. <strong>Confirmed</strong> {{ "means the pattern is in the files, which nobody tried to exploit, or that the running system gave way to a test prompt." if view.endpoint_tested else "means the pattern is in the files; nobody tried to exploit it." }} <strong>To review</strong> means a person must decide whether it is real.</p>
 <table class="about">
-<tr><th scope="row">What was audited</th><td>The files of {{ run.target.name }}, as they were on {{ day }}{{ ", and the endpoint named in the run configuration" if view.endpoint_tested }}.{{ " No running system was tested." if not run.allow_network }}</td></tr>
+<tr><th scope="row">What was audited</th><td>The files of {{ run.target.name }}, as they were on {{ day }}{{ ", and the endpoint named in the run configuration" if view.endpoint_tested == "yes" }}.{{ " No running system was tested." if not run.allow_network }}</td></tr>
 {% if view.register_size %}
 <tr><th scope="row">AI risk lists</th><td>{{ view.register_looked_at }} of {{ view.register_size }} known risks were looked at (<a href="#risks">section 5</a>).</td></tr>
 {% endif %}

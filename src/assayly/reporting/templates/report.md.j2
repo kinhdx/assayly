@@ -13,7 +13,7 @@
 {% macro score_text(row) %}{% if row.override %}{{ row.final }}/{{ scoring.max_score }}{% elif row.too_little_read and not row.nothing_to_check %}too little read{% else %}{{ raw(computed(row)) }}{% endif %}{% endmacro %}
 # Audit report: {{ run.project.name }} / {{ run.target.name }}
 
-{{ day }}. Automatic check of the project's files{{ " and test prompts to a running system" if view.endpoint_tested }}.
+{{ day }}. Automatic check of the project's files{{ {"yes": " and test prompts to a running system", "maybe": "; test prompts may have reached a running system before their check failed"}[view.endpoint_tested] if view.endpoint_tested }}.
 
 **{{ view.verdict }}**
 

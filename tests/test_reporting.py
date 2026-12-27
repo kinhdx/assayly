@@ -1381,15 +1381,23 @@ def test_a_recorded_profile_renders_the_same_report_again(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize(
-    ("outcome", "tested"), [(CheckOutcome.FAILED, True), (CheckOutcome.SKIPPED, False)]
+    ("outcome", "said"),
+    [
+        (CheckOutcome.PASSED, "files and test prompts to a running system"),
+        (CheckOutcome.FAILED, "files and test prompts to a running system"),
+        (CheckOutcome.ERROR, "files; test prompts may have reached a running system"),
+        (CheckOutcome.SKIPPED, ""),
+    ],
 )
-def test_the_report_says_when_a_running_system_was_tested(
-    outcome: CheckOutcome, tested: bool
-) -> None:
+def test_the_report_says_when_a_running_system_was_tested(outcome: CheckOutcome, said: str) -> None:
     report = _report([_check("ai.promptfoo", outcome, [SEC]), _check("x", rules=[SEC])], [])
+    report = report.model_copy(
+        update={"run": report.run.model_copy(update={"allow_network": bool(said)})}
+    )
     for reporter in (MarkdownReporter(), HtmlReporter()):
-        text = _render(report, reporter)
-        assert ("test prompts to a running system" in text) is tested
-        assert ("the running system gave way to a test prompt" in text) is tested
-        assert ("nobody tried to exploit it" in text) is not tested
-        assert ("because nothing was exploited" in " ".join(text.split())) is not tested
+        text = " ".join(_render(report, reporter).split())
+        assert said in text and ("test prompts to a running" in text) is ("and test" in said)
+        assert ("the running system gave way to a test prompt" in text) is bool(said)
+        assert ("nobody tried to exploit it." in text) is (not said)
+        assert ("because nothing was exploited" in text) is (not said)
+        assert ("no running system" in text) is (not said)

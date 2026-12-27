@@ -323,11 +323,16 @@ class ReportView:
         return sum(review for _, _, review in self.severities)
 
     @property
-    def endpoint_tested(self) -> bool:
-        """Whether a check sent test prompts to a running system, so not all is from the files."""
-        return any(
-            c.check_id == "ai.promptfoo" and c.outcome in _RAN for c in self.report.run.checks
-        )
+    def endpoint_tested(self) -> str:
+        """Whether a check sent test prompts to a running system: "yes", "maybe" when it failed on
+        the way, or empty, so the report never says "only files" when that may be untrue."""
+        for check in self.report.run.checks:
+            if check.check_id == "ai.promptfoo" and self.report.run.allow_network:
+                if check.outcome in _RAN:
+                    return "yes"
+                if check.outcome is CheckOutcome.ERROR:
+                    return "maybe"
+        return ""
 
     @property
     def little_read(self) -> bool:
