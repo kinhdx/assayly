@@ -118,6 +118,10 @@ class _Package:
                 about = affected.get("package") or {}
                 if normalise_name(self.ecosystem, str(about.get("name", ""))).lower() != wanted:
                     continue
+                # "Debian:12" and "Debian" are one ecosystem; a record may cover several.
+                ecosystem = str(about.get("ecosystem") or self.ecosystem)
+                if ecosystem.split(":")[0].lower() != self.ecosystem.split(":")[0].lower():
+                    continue
                 versions += affected.get("versions") or []
                 ranges += [
                     r.get("events") or []
@@ -153,18 +157,16 @@ class _Package:
         if at is None:
             return None
         records = list(self.records(advisory))
-        # One database can lack the end of a range that another one gives: the ranges of a
-        # record without any end count only when no record has one.
-        ended = [
-            ranges
-            for _, ranges in records
-            if any("introduced" not in event for events in ranges for event in events)
-        ]
-        answers = [
-            self._in_range(events, at)
-            for ranges in ended or [ranges for _, ranges in records]
-            for events in ranges
-        ]
+        # One database can lack the end of a range that another one gives, so a record without
+        # any end does not count where a record with one covers its start. A start of its own is
+        # a release line that is still affected.
+        closed: list[list[Any]] = []
+        endless: list[list[Any]] = []
+        for _, ranges in records:
+            ends = any("introduced" not in event for events in ranges for event in events)
+            (closed if ends else endless).extend(ranges)
+        counted = closed + [r for r in endless if not closed or not self._covered(r, closed)]
+        answers = [self._in_range(events, at) for events in counted]
         if None in answers:
             return None
         wanted = normalise_version(self.ecosystem, version)
@@ -173,6 +175,15 @@ class _Package:
             for versions, _ in records
             for v in versions
         )
+
+    def _covered(self, events: list[Any], closed: list[list[Any]]) -> bool:
+        """Whether every start of an endless range is the first version or in a closed range."""
+        for event in events:
+            start = str(event.get("introduced"))
+            at = order(self.ecosystem, start)
+            if start != "0" and not (at and any(self._in_range(r, at) for r in closed)):
+                return False
+        return True
 
     def _in_range(self, events: list[Any], at: Order) -> bool | None:
         points: list[tuple[Order, int, str]] = []

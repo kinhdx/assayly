@@ -90,10 +90,31 @@ def test_a_database_without_the_fix_does_not_hide_the_one_another_lists() -> Non
     assert "Upgrade pkg to 1.1," in _advice("1.0", (open_ended, _record(_until("1.1"))))
 
 
-def test_a_release_line_without_a_fix_is_not_recommended() -> None:
-    # The first advisory is fixed in 1.5 and open again from 2.0 on; the second needs 2.1.
-    reopened = _record(_until("1.5"), [{"introduced": "2.0"}])
+def test_the_same_name_in_another_ecosystem_is_another_package() -> None:
+    record = _record(_until("1.1"))
+    other = _record(_until("7.0"))
+    record["affected"][0]["package"]["ecosystem"] = "PyPI"
+    other["affected"][0]["package"]["ecosystem"] = "npm"
+    both = {"affected": record["affected"] + other["affected"]}
 
+    assert "Upgrade pkg to 1.1," in _advice("1.0", both)
+
+
+def test_an_open_range_that_another_database_closes_does_not_count() -> None:
+    records = _record([{"introduced": "2.0"}]), _record(_until("2.4", "2.0"))
+
+    assert "Upgrade pkg to 2.4," in _advice("2.1", records)
+
+
+@pytest.mark.parametrize(
+    "reopened",
+    [
+        _record(_until("1.5"), [{"introduced": "2.0"}]),
+        (_record(_until("1.5")), _record([{"introduced": "2.0"}])),  # said by another database
+    ],
+)
+def test_a_release_line_without_a_fix_is_not_recommended(reopened: Any) -> None:
+    # The first advisory is fixed in 1.5 and open again from 2.0 on; the second needs 2.1.
     advice = _advice("1.0", reopened, _record(_until("2.1")))
 
     assert "Upgrade pkg 1.0 to a release that fixes all 2 advisories" in advice

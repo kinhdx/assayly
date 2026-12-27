@@ -8,7 +8,13 @@ from typing import Any, ClassVar
 
 from assayly.checks import Check, CheckContext, declared_rules
 from assayly.models import Finding, Location, Severity, ToolInfo
-from assayly.packs.app._lockfiles import normalise_version, read_pins, readable, versions_of
+from assayly.packs.app._lockfiles import (
+    normalise_name,
+    normalise_version,
+    read_pins,
+    readable,
+    versions_of,
+)
 from assayly.packs.app._tools import ToolError, cwe, data_file, load_json, location, run_tool
 from assayly.packs.app._upgrades import Advisory, upgrade_advice
 
@@ -226,9 +232,18 @@ def _key(package: dict[str, Any]) -> tuple[str, str, str]:
 def _advice(matches: list[_Match]) -> dict[tuple[str, str, str], str]:
     """One piece of advice per package version, over all its advisories in every lockfile: the
     report shows them as one fix, so the release named must fix them all."""
+
+    def same(key: tuple[str, str, str]) -> tuple[str, str, str]:
+        """One key for every spelling: Jinja2 2.10 in one lockfile, jinja2 2.10.0 in another."""
+        ecosystem, name, version = key
+        return ecosystem, normalise_name(ecosystem, name), normalise_version(ecosystem, version)
+
     advisories: dict[tuple[str, str, str], dict[str, Advisory]] = {}
     for _, package, group, vulns in matches:
         ids = [str(i) for i in group["ids"]]
         records = tuple(v for v in vulns if v.get("id") in ids)
-        advisories.setdefault(_key(package), {}).setdefault(ids[0], Advisory(ids[0], records))
-    return {key: upgrade_advice(*key, list(found.values())) for key, found in advisories.items()}
+        advisories.setdefault(same(_key(package)), {}).setdefault(ids[0], Advisory(ids[0], records))
+    return {
+        key: upgrade_advice(*key, list(advisories[same(key)].values()))
+        for key in {_key(package) for _, package, _, _ in matches}
+    }

@@ -27,9 +27,9 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 - `app.osv` named the fix of one advisory when a package has several, so the upgrade could leave most
-  of them open (`urllib3` 1.24.2 instead of 2.8.0). It now names the lowest listed release that none
-  of them affects, says when that is a new major version and which advisories have no fix, and lists
-  the fixes one by one when it cannot tell. Commit ids are no longer listed as releases.
+  of them open (`urllib3` 1.24.2 instead of 2.8.0). It now names the lowest listed release that fixes
+  every advisory with a known fix, names those without one, says when it is a new major version, and
+  lists the fixes one by one when it cannot tell. Commit ids are no longer listed as releases.
 - `app.gitleaks` no longer reports names of COBOL data items (`IF A-KEY = WS-KEY-01`) as possible
   secrets. In COBOL text is always in quotes; quoted values are still reported.
 - `app.gitleaks` reports a provider token for review, no longer as confirmed, when it holds eight or
