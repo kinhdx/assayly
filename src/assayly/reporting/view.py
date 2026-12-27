@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from functools import cache
 from importlib.resources import files
+from itertools import pairwise
 
 import yaml
 
@@ -376,10 +377,7 @@ class ReportView:
         """Whether, by the profile's weights, no short work puts a fix before a more severe one."""
         efforts = self.profile.effort_weights.values()
         weights = [self.profile.severity_weights[s] for s in sorted(Severity, key=lambda s: s.rank)]
-        return all(
-            low * max(efforts) < high * min(efforts)
-            for low, high in zip(weights, weights[1:], strict=False)
-        )
+        return all(low * max(efforts) < high * min(efforts) for low, high in pairwise(weights))
 
     @property
     def verdict(self) -> str:
