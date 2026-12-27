@@ -126,3 +126,15 @@ def test_model_lifecycle_counts_only_files_that_name_a_model(
     )
     [result] = report.run.checks
     assert result.inputs == (1 if counted else 0), result
+
+
+def test_code_is_named_before_other_types_are_pooled(tmp_path: Path) -> None:
+    for n in range(MAX_TYPES + 5):
+        for name in ("a", "b"):
+            (tmp_path / f"{name}.x{n:02}").write_text("", encoding="utf-8")
+    (tmp_path / "main.py").write_text("", encoding="utf-8")
+
+    result = census(tmp_path, {"x.a": {"main.py"}})
+
+    assert len(result.file_types) == MAX_TYPES + 1
+    assert [(t.type, t.read) for t in result.file_types[-2:]] == [(".py", 1), (OTHER_TYPES, 0)]

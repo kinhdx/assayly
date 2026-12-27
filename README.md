@@ -102,11 +102,12 @@ so moved code keeps its fingerprint. GitHub code scanning tracks alerts with its
 
 ### Reports
 
-`report.md` and `report.html` (self-contained, nothing fetched) give the scope and limits, a 0-5
-score per dimension ("not assessed" when no check for it ran), the top fixes ranked by severity x
-effort, findings to review kept apart, a 30/60/90-day roadmap, a risk register for OWASP LLM Top 10
-2025 and OWASP Agentic Top 10 2026, and an evidence appendix without code snippets. Dimensions,
-scoring, buckets, taxonomies, rule mappings and templates come from a YAML report profile, and an
+`report.md` and `report.html` (self-contained, nothing fetched, prints on A4) open with one page for
+whoever decides: the result in a sentence, what to do now, the findings by severity and a 0-5 score
+per area ("not assessed" when no check for it ran). Then come every fix with why it matters, where
+it is, a suggested date and how to tell it is done; the questions for a person, kept apart; what was
+and was not checked; and a risk register for OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026.
+Code snippets are left out. Areas, scoring, dates, taxonomies, rule mappings and templates come from a YAML report profile, and an
 assessor can replace a score with a reason: see [docs/reports.md](docs/reports.md).
 
 ### Proof tests

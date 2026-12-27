@@ -12,9 +12,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from functools import cache
 from importlib.resources import files
+from itertools import pairwise
 
 import yaml
 
+from assayly.coverage import CODE_TYPES
 from assayly.models import (
     CheckOutcome,
     CheckResult,
@@ -23,6 +25,7 @@ from assayly.models import (
     FileTypeCount,
     Finding,
     FindingStatus,
+    Location,
     ProofTest,
     Report,
     RuleInfo,
@@ -33,14 +36,19 @@ from assayly.reporting.profile import Dimension, Profile, Taxonomy, TaxonomyItem
 
 _RAN = frozenset({CheckOutcome.PASSED, CheckOutcome.FAILED})
 FILE_TYPE_ROWS = 10
-# Types of file that hold a project's code, for telling when its main part was not read.
-CODE_TYPES = re.compile(
-    r"\.(c|cbl|cc|clj|cob|cobol|cpp|cpy|cs|cxx|dart|erl|exs?|f90|fs|go|groovy|h|hpp|hs|java|jl|[cm]?js"
-    r"|jsx|kt|lua|mm?|pas|pco|php|pl|pli|plsql|pm|ps1|py|r|rb|rs|scala|sh|sol|sql|svelte|swift"
-    r"|[cm]?ts|tsx|vb|vue)"
-)
 UNREAD_SHARE = 10  # percent of the code files a type must reach to be named
 GROUP_DETAILS = 3  # appendix findings shown in full per group, plus any later one with a proof
+SAME_PLACE = 5  # other fixes named as being about the same line
+DO_NOW = 5  # fixes the first page names as urgent
+_URGENT = frozenset({Severity.CRITICAL, Severity.HIGH})
+# Report dimensions whose findings are of use to someone who tests the running system by hand.
+_MANUAL_TEST = frozenset({"security", "permissions"})
+# The messages of app.osv, whose findings on one package read better as a table.
+_ADVISORY = re.compile(
+    r".+? is affected by (?P<id>[^\s,]+)(?: \(also (?P<aliases>[^)]*)\))?, "
+    r"(?:CVSS (?P<cvss>[\d.]+)|no CVSS score published; rated medium)\.(?: (?P<summary>.*))?",
+    re.DOTALL,
+)
 
 
 def no_input(check: CheckResult) -> bool:
@@ -61,8 +69,21 @@ class RuleResolver:
         key = (check_id, rule_id)
         if key not in self._cache:
             profile = (r for r in self._profile if r.check in (None, check_id))
-            candidates = (*profile, *self._declared.get(check_id, ()))
-            self._cache[key] = next((r for r in candidates if matches(r.match, rule_id)), None)
+            declared = next(
+                (r for r in self._declared.get(check_id, ()) if matches(r.match, rule_id)), None
+            )
+            rule: RuleInfo | None = next((r for r in profile if matches(r.match, rule_id)), None)
+            if rule is None:
+                rule = declared
+            elif declared is not None:
+                # A profile entry that only maps a rule elsewhere keeps what the check says of it.
+                kept: dict[str, object] = {
+                    name: getattr(declared, name)
+                    for name in ("why", "credential")
+                    if name not in rule.model_fields_set
+                }
+                rule = rule.model_copy(update=kept)
+            self._cache[key] = rule
         return self._cache[key]
 
     def dimensions_of(self, check_id: str) -> set[str]:
@@ -99,6 +120,9 @@ class DimensionScore:
     # the target has nothing of this kind, so a score would claim more than was checked.
     nothing_to_check: bool = False
     no_input: tuple[str, ...] = ()  # checks that ran but found no file they apply to
+    # Most of the project's code was not opened and nothing was confirmed here: a computed score
+    # would read as a good result.
+    too_little_read: bool = False
 
     @property
     def checked(self) -> tuple[str, ...]:
@@ -117,7 +141,7 @@ class DimensionScore:
 
 @dataclass(frozen=True)
 class FixGroup:
-    """Findings of one check and rule with one status and one title: one fix.
+    """Findings of one check and rule with one status and one title: one fix, or one question.
 
     The title names what the finding is about (a package and version, a table, a setting), so
     two vulnerable packages are two fixes while 30 locations of one problem are one.
@@ -139,6 +163,21 @@ class FixGroup:
     finding_ids: tuple[str, ...]
     priority: int
     bucket: str | None = None
+    ref: str = ""  # F-01 for a confirmed fix, R-01 for a question to review, in report order
+    why: str | None = None  # why it matters, in plain words
+    credential: bool = False
+    same_place: tuple[str, ...] = ()  # refs of other groups with a finding on the same line
+
+    @property
+    def confirmed(self) -> bool:
+        return self.status is FindingStatus.CONFIRMED
+
+    @property
+    def urgent(self) -> bool:
+        """Critical, or a serious finding of a credential others may read."""
+        return self.confirmed and (
+            self.severity is Severity.CRITICAL or (self.credential and self.severity in _URGENT)
+        )
 
 
 @dataclass(frozen=True)
@@ -150,6 +189,7 @@ class RegisterRow:
     not_run: tuple[str, ...]  # checks that look for it but did not run
     incomplete: tuple[str, ...]  # covering checks that could not analyse every file
     no_input: tuple[str, ...] = ()  # covering checks that ran but found no file to check
+    refs: tuple[str, ...] = ()  # the fixes and questions about it
 
     @property
     def nothing_to_check(self) -> bool:
@@ -180,12 +220,27 @@ class OtherClassification:
 
 
 @dataclass(frozen=True)
-class EvidenceGroup:
-    """Appendix findings of one check, rule, status, severity and title, in appendix order."""
+class Advisory:
+    """One published weakness of a vulnerable package."""
 
+    finding_id: str
+    id: str
+    aliases: str
+    cvss: str
+    summary: str
+
+
+@dataclass(frozen=True)
+class EvidenceGroup:
+    """The findings of one fix or question, most severe first."""
+
+    fix: FixGroup
     findings: tuple[Finding, ...]
     detailed: tuple[Finding, ...]  # shown in full: the first few and any with a proof test
     classifications: tuple[Classification, ...]  # of any finding in the group, first seen first
+    proofs: tuple[ProofTest, ...] = ()  # those that fail before the fix, so can show it is done
+    advisories: tuple[Advisory, ...] = ()  # when every finding is a published weakness
+    omitted: int = 0  # further findings, left out by the profile's limit
 
     @property
     def lead(self) -> Finding:
@@ -222,7 +277,7 @@ def load_accuracy() -> Accuracy:
 def where(finding: Finding) -> str:
     """The first location of a finding, else of its evidence, as ``path:line`` or the path
     alone; "" when it has none."""
-    places = finding.locations or [e.location for e in finding.evidence if e.location]
+    places = _places(finding)
     if not places:
         return ""
     first = places[0]
@@ -250,8 +305,113 @@ class ReportView:
     file_types: tuple[FileTypeCount, ...] = ()  # most files first, at most FILE_TYPE_ROWS
     file_types_omitted: int = 0  # further types, not shown
     unread_code: tuple[FileTypeCount, ...] = ()  # main types of code, most files not read
-    evidence: tuple[EvidenceGroup, ...] = ()  # the appendix findings, grouped
+    evidence: tuple[EvidenceGroup, ...] = ()  # the appendix findings, one entry per fix
     accuracy: Accuracy | None = None
+    fixes: tuple[FixGroup, ...] = ()  # every confirmed fix, in the order to do them
+    severities: tuple[tuple[Severity, int, int], ...] = ()  # (severity, confirmed, to review)
+    code_files: int = 0  # files of code in the target, and how many of them a check opened
+    code_read: int = 0
+    gap_findings: int = 0  # findings that report a part of the target as not analysed
+
+    @property
+    def confirmed_count(self) -> int:
+        """Confirmed findings, without those that only report a gap in coverage."""
+        return sum(confirmed for _, confirmed, _ in self.severities)
+
+    @property
+    def review_finding_count(self) -> int:
+        return sum(review for _, _, review in self.severities)
+
+    @property
+    def endpoint_tested(self) -> str:
+        """Whether a check sent test prompts to a running system: "yes", "maybe" when it failed on
+        the way, or empty, so the report never says "only files" when that may be untrue."""
+        for check in self.report.run.checks:
+            if check.check_id == "ai.promptfoo" and self.report.run.allow_network:
+                if check.outcome in _RAN:
+                    return "yes"
+                if check.outcome is CheckOutcome.ERROR:
+                    return "maybe"
+        return ""
+
+    @property
+    def little_read(self) -> bool:
+        """Checks opened less than half of the project's code files."""
+        return self.code_read * 2 < self.code_files
+
+    @property
+    def not_run(self) -> tuple[CheckRow, ...]:
+        return tuple(row for row in self.checks if row.result.outcome not in _RAN)
+
+    @property
+    def do_now(self) -> tuple[FixGroup, ...]:
+        return tuple(g for g in self.fixes if g.urgent)[:DO_NOW]
+
+    @property
+    def do_now_omitted(self) -> int:
+        return sum(g.urgent for g in self.fixes) - len(self.do_now)
+
+    @property
+    def urgent_review(self) -> tuple[FixGroup, ...]:
+        """Questions that would be critical or high findings if they are real."""
+        return tuple(g for g in self.review if g.severity in _URGENT)
+
+    @property
+    def manual_test(self) -> tuple[FixGroup, ...]:
+        """What a person testing the running system could try first: the serious questions, then
+        the serious fixes, about security and access."""
+        return tuple(
+            g
+            for g in (*self.review, *self.fixes)
+            if g.severity in _URGENT and g.dimension in _MANUAL_TEST
+        )
+
+    @property
+    def register_size(self) -> int:
+        return sum(len(table.rows) for table in self.register)
+
+    @property
+    def register_looked_at(self) -> int:
+        """Items of the risk lists that a check looked for or a finding names."""
+        return sum(
+            bool(row.covered_by or row.refs) and not row.nothing_to_check
+            for table in self.register
+            for row in table.rows
+        )
+
+    @property
+    def severity_decides(self) -> bool:
+        """Whether, by the profile's weights, no short work puts a fix before a more severe one."""
+        efforts = self.profile.effort_weights.values()
+        weights = [self.profile.severity_weights[s] for s in sorted(Severity, key=lambda s: s.rank)]
+        return all(low * max(efforts) < high * min(efforts) for low, high in pairwise(weights))
+
+    @property
+    def verdict(self) -> str:
+        """The result in one or two sentences, for a reader who reads nothing else."""
+        if not any(row.result.outcome in _RAN for row in self.checks):
+            return "No check ran, so this report says nothing about the project."
+        result = "The checks that ran reported no findings."
+        if self.confirmed_count:
+            count = {severity: confirmed for severity, confirmed, _ in self.severities}
+            serious = [f"{count[s]} {s.value}" for s in _SEVERE_FIRST[:2] if count.get(s)]
+            result = (
+                f"{_plural(self.confirmed_count, 'confirmed finding')}, "
+                f"{' and '.join(serious) or 'none critical or high'}. "
+                f"{'It takes' if self.confirmed_count == 1 else 'They take'} "
+                f"{_plural(len(self.fixes), 'fix', 'fixes')}."
+            )
+        elif self.review_finding_count:
+            result = (
+                "No confirmed finding, but "
+                f"{_plural(self.review_count, 'question')} for a person to review."
+            )
+        if self.little_read:
+            return (
+                "This run says little about the project: its checks opened "
+                f"{self.code_read:,} of {self.code_files:,} code files. {result}"
+            )
+        return result
 
     @property
     def undescribed_checks(self) -> tuple[str, ...]:
@@ -268,7 +428,14 @@ class ReportView:
 
     @property
     def appendix_omitted(self) -> int:
-        return len(self.report.findings) - len(self.appendix)
+        return len(self.report.findings) - self.gap_findings - len(self.appendix)
+
+
+_SEVERE_FIRST = tuple(sorted(Severity, key=lambda s: -s.rank))
+
+
+def _plural(count: int, one: str, many: str = "") -> str:
+    return f"{count:,} {one if count == 1 else many or one + 's'}"
 
 
 def build_view(report: Report, profile: Profile, overrides: Overrides | None = None) -> ReportView:
@@ -298,9 +465,11 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
         _group(profile, c, r, s, items, resolver.resolve(c, r), known_dimensions)
         for (c, r, s), items in gap_items.items()
     ]
-    groups.sort(key=_rank)
-    gaps.sort(key=_rank)
+    order = {name: i for i, name in enumerate(dict.fromkeys(r.bucket for r in profile.roadmap))}
     groups = [_with_bucket(profile, g) for g in groups]
+    groups.sort(key=lambda g: (order.get(g.bucket or "", 0), *_rank(g)))
+    gaps.sort(key=_rank)
+    groups = _with_refs(groups, grouped)
 
     confirmed = [g for g in groups if g.status is FindingStatus.CONFIRMED]
     review = [g for g in groups if g.status is FindingStatus.NEEDS_REVIEW]
@@ -310,10 +479,12 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
             buckets[group.bucket].append(group)
     coverage = report.run.coverage
     types = coverage.file_types if coverage else []
-    appendix = tuple(
-        sorted(report.findings, key=_finding_order)[: profile.limits.appendix_findings]
-    )
+    code = [t for t in types if CODE_TYPES.fullmatch(t.type)]
+    code_files, code_read = sum(t.files for t in code), sum(t.read for t in code)
     proofs = {p.finding_id: p for p in report.proof_tests}
+    evidence = _evidence([*confirmed, *review], grouped, proofs, profile.limits.appendix_findings)
+
+    refs = {i: g.ref for g in (*confirmed, *review) for i in g.finding_ids}
 
     return ReportView(
         report=report,
@@ -321,10 +492,16 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
         totals=_totals(report.findings),
         scorecard=tuple(
             replace(
-                _score(profile, dim, groups, resolver, outcome, incomplete, empty),
-                override=overrides.scores.get(dim.id) if overrides else None,
+                row,
+                override=overrides.scores.get(row.dimension.id) if overrides else None,
+                too_little_read=code_read * 2 < code_files
+                and not row.confirmed
+                and row.score is not None,
             )
-            for dim in profile.dimensions
+            for row in (
+                _score(profile, dim, groups, resolver, outcome, incomplete, empty)
+                for dim in profile.dimensions
+            )
         ),
         top_fixes=tuple(confirmed[: profile.limits.top_fixes]),
         confirmed_fix_count=len(confirmed),
@@ -334,17 +511,22 @@ def build_view(report: Report, profile: Profile, overrides: Overrides | None = N
         coverage_gaps=tuple(gaps),
         unscored=_per_rule(g for g in groups if g.unscored),
         register=tuple(
-            _register(t, report, outcome, incomplete, empty) for t in profile.taxonomies
+            _register(t, report, outcome, incomplete, empty, refs) for t in profile.taxonomies
         ),
         other_classifications=_others(report.findings, profile.taxonomies),
-        appendix=appendix,
+        appendix=tuple(f for group in evidence for f in group.findings),
         proofs=proofs,
         checks=_check_rows(report),
         file_types=tuple(types[:FILE_TYPE_ROWS]),
         file_types_omitted=max(0, len(types) - FILE_TYPE_ROWS),
         unread_code=_unread_code(types),
-        evidence=_evidence(appendix, proofs),
+        evidence=evidence,
         accuracy=load_accuracy(),
+        fixes=tuple(confirmed),
+        severities=_severities(groups),
+        code_files=code_files,
+        code_read=code_read,
+        gap_findings=sum(g.count for g in gaps),
     )
 
 
@@ -355,25 +537,100 @@ def _unread_code(types: Iterable[FileTypeCount]) -> tuple[FileTypeCount, ...]:
     return tuple(t for t in code if t.files * 100 >= total * UNREAD_SHARE and t.read * 2 < t.files)
 
 
+_Grouped = dict[tuple[str, str, FindingStatus, str], list[Finding]]
+
+
+def _findings_of(group: FixGroup, grouped: _Grouped) -> list[Finding]:
+    return grouped[(group.check_id, group.rule_id, group.status, group.title)]
+
+
+def _with_refs(groups: list[FixGroup], grouped: _Grouped) -> list[FixGroup]:
+    """The groups in report order, numbered, each naming the others on one of its lines."""
+    numbers: Counter[FindingStatus] = Counter()
+    numbered = []
+    for group in groups:
+        numbers[group.status] += 1
+        ref = f"{'F' if group.confirmed else 'R'}-{numbers[group.status]:02}"
+        numbered.append(replace(group, ref=ref))
+    lines = [
+        {(p.path, p.start_line) for f in _findings_of(g, grouped) for p in _places(f)}
+        for g in numbered
+    ]
+    # Without a line a place is a whole file, which says nothing about two findings in it.
+    at: dict[tuple[str, int | None], dict[str, None]] = defaultdict(dict)
+    for group, places in zip(numbered, lines, strict=True):
+        for place in places:
+            if place[1]:
+                at[place][group.ref] = None
+    result = []
+    for group, places in zip(numbered, lines, strict=True):
+        others = {ref for place in places for ref in at.get(place, ()) if ref != group.ref}
+        position = sorted(others, key=lambda ref: (len(ref), ref))
+        result.append(replace(group, same_place=tuple(position[:SAME_PLACE])))
+    return result
+
+
 def _evidence(
-    appendix: Iterable[Finding], proofs: dict[str, ProofTest]
+    groups: Iterable[FixGroup], grouped: _Grouped, proofs: dict[str, ProofTest], limit: int
 ) -> tuple[EvidenceGroup, ...]:
-    grouped: dict[tuple[str, str, FindingStatus, Severity, str], list[Finding]] = {}
-    for f in appendix:
-        grouped.setdefault((f.check_id, f.rule_id, f.status, f.severity, f.title), []).append(f)
-    groups = []
-    for items in grouped.values():
+    """The findings of each group, in report order, until ``limit`` findings are shown."""
+    result = []
+    for group in groups:
+        if limit <= 0:
+            break
+        every = sorted(_findings_of(group, grouped), key=_finding_order)
+        items = every[:limit]
+        limit -= len(items)
         # The first few, and every finding with a proof test after them.
         detailed = [f for i, f in enumerate(items) if i < GROUP_DETAILS or f.id in proofs]
-        classifications = dict.fromkeys(c for f in items for c in f.classifications)
-        groups.append(
+        result.append(
             EvidenceGroup(
+                fix=group,
                 findings=tuple(items),
                 detailed=tuple(detailed),
-                classifications=tuple(classifications),
+                classifications=tuple(dict.fromkeys(c for f in items for c in f.classifications)),
+                proofs=tuple(
+                    proofs[f.id] for f in items if f.id in proofs and proofs[f.id].fails_before_fix
+                ),
+                advisories=_advisories(items),
+                omitted=len(every) - len(items),
             )
         )
-    return tuple(groups)
+    return tuple(result)
+
+
+def _advisories(items: list[Finding]) -> tuple[Advisory, ...]:
+    """The findings as published weaknesses, highest CVSS score first; none unless all are."""
+    rows = []
+    for finding in items:
+        match = _ADVISORY.fullmatch(finding.message) if finding.check_id == "app.osv" else None
+        if match is None:
+            return ()
+        rows.append(
+            Advisory(
+                finding_id=finding.id,
+                id=match["id"],
+                aliases=match["aliases"] or "",
+                cvss=match["cvss"] or "",
+                summary=match["summary"] or "",
+            )
+        )
+    return tuple(sorted(rows, key=lambda a: -_number(a.cvss)))
+
+
+def _number(text: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        return 0.0
+
+
+def _severities(groups: Iterable[FixGroup]) -> tuple[tuple[Severity, int, int], ...]:
+    counts: dict[Severity, Counter[bool]] = defaultdict(Counter)
+    for group in groups:
+        for severity, count in group.severities:
+            counts[severity][group.confirmed] += count
+    return tuple((s, counts[s][True], counts[s][False]) for s in _SEVERE_FIRST if s in counts)
 
 
 def _check_rows(report: Report) -> tuple[CheckRow, ...]:
@@ -432,14 +689,19 @@ def _group(
         remediation=lead.remediation or next((f.remediation for f in items if f.remediation), None),
         finding_ids=tuple(f.id for f in items),
         priority=profile.severity_weights[severity] * profile.effort_weights[effort],
+        why=rule.why if rule else None,
+        credential=rule is not None and rule.credential,
     )
+
+
+def _places(finding: Finding) -> list[Location]:
+    return finding.locations or [e.location for e in finding.evidence if e.location]
 
 
 def _locations(items: list[Finding]) -> list[str]:
     seen: set[tuple[str, int]] = set()
     for finding in items:
-        places = finding.locations or [e.location for e in finding.evidence if e.location]
-        seen.update((loc.path, loc.start_line or 0) for loc in places)
+        seen.update((loc.path, loc.start_line or 0) for loc in _places(finding))
     return [f"{path}:{line}" if line else path for path, line in sorted(seen)]
 
 
@@ -473,6 +735,7 @@ def _with_bucket(profile: Profile, group: FixGroup) -> FixGroup:
             (rule.status is None or group.status in rule.status)
             and (rule.severity is None or group.severity in rule.severity)
             and (rule.effort is None or group.effort in rule.effort)
+            and (rule.credential is None or group.credential is rule.credential)
         ):
             return replace(group, bucket=rule.bucket)
     return group
@@ -528,12 +791,16 @@ def _register(
     outcome: dict[str, CheckOutcome],
     incomplete: set[str],
     empty: set[str],
+    refs: dict[str, str],
 ) -> RegisterTable:
     found: dict[str, Counter[FindingStatus]] = defaultdict(Counter)
+    named: dict[str, set[str]] = defaultdict(set)
     for finding in report.findings:
         for c in finding.classifications:
             if (c.taxonomy, c.taxonomy_version) == (taxonomy.name, taxonomy.version):
                 found[c.id][finding.status] += 1
+                if finding.id in refs:
+                    named[c.id].add(refs[finding.id])
     covering: dict[str, set[str]] = defaultdict(set)
     for check in report.run.checks:
         for c in check.covers:
@@ -548,6 +815,7 @@ def _register(
             not_run=tuple(sorted(c for c in covering[item.id] if outcome[c] not in _RAN)),
             incomplete=tuple(sorted(covering[item.id] & incomplete)),
             no_input=tuple(sorted(covering[item.id] & empty)),
+            refs=tuple(sorted(named[item.id], key=lambda ref: (ref[0], len(ref), ref))),
         )
         for item in taxonomy.items
     )

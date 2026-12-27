@@ -2,6 +2,9 @@
 #   rules:  match (rule id, or a prefix ending in '*'), dimension (a report profile dimension id,
 #           or null for findings that inform no dimension), effort (S hours, M days, L weeks),
 #           coverage_gap (true when the rule reports that part of the target was not analysed).
+#           credential (true when the rule reports a credential others may read: replace it first),
+#           why (one or two plain sentences for a reader who does not write code: what can go
+#           wrong, with the condition under which it does; never that it has happened).
 #           The first matching entry wins, so exact ids go before prefixes.
 #   covers: taxonomy items the check looks for, so a report can tell "no finding" from "not looked".
 # Read by assayly.checks.declared_rules; a report profile can override any entry.
@@ -9,14 +12,54 @@
 ai.agent-config:
   rules:
     - {match: agent-config-unreadable, coverage_gap: true}
-    - {match: agent-approval-bypassed, dimension: permissions, effort: S}
-    - {match: agent-shell-preapproved, dimension: permissions, effort: S}
-    - {match: agent-mcp-auto-approved, dimension: permissions, effort: S}
-    - {match: agent-sandbox-disabled, dimension: security, effort: S}
-    - {match: agent-unattended-flag, dimension: governance, effort: S}
-    - {match: agent-untrusted-trigger, dimension: governance, effort: S}
-    - {match: agent-setting-inert, dimension: governance, effort: S}
-    - {match: agent-local-settings-committed, dimension: governance, effort: S}
+    - match: agent-approval-bypassed
+      dimension: permissions
+      effort: S
+      why: >-
+        The agent can run commands and change files without anyone looking first, so a
+        mistake, or hidden instructions in something it reads, takes effect at once.
+    - match: agent-shell-preapproved
+      dimension: permissions
+      effort: S
+      why: >-
+        Text the agent reads, such as an issue or a web page, can lead it to run any command
+        on the machine it works on.
+    - match: agent-mcp-auto-approved
+      dimension: permissions
+      effort: S
+      why: >-
+        Tools of a connected server run without anyone seeing the request. A server that is
+        added or changed later gets the same trust.
+    - match: agent-sandbox-disabled
+      dimension: security
+      effort: S
+      why: >-
+        A command the agent runs by mistake or by trickery can reach the whole machine, not
+        only the project's folder.
+    - match: agent-unattended-flag
+      dimension: governance
+      effort: S
+      why: >-
+        Whoever can influence what the agent reads in this run can have commands run with
+        the access the run has.
+    - match: agent-untrusted-trigger
+      dimension: governance
+      effort: S
+      why: >-
+        If the repository accepts issues or comments from outsiders, they can give
+        instructions to an agent that holds its access.
+    - match: agent-setting-inert
+      dimension: governance
+      effort: S
+      why: >-
+        Older versions of the agent obey this setting and stop asking for approval; newer
+        ones ignore it, so people may work under different rules than they think.
+    - match: agent-local-settings-committed
+      dimension: governance
+      effort: S
+      why: >-
+        If the file is committed, one person's permissions apply to everyone who opens the
+        project, without review.
   covers:
     - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM06:2025]}
     - {taxonomy: OWASP Agentic Top 10, version: 2026 (2025-12-09), ids: [ASI02, ASI03, ASI05]}
@@ -26,32 +69,109 @@ ai.automations:
     - {match: automation-schedule-unreadable, coverage_gap: true}
     - {match: automation-config-unreadable, coverage_gap: true}
     - {match: automation-overlap-incomplete, coverage_gap: true}
-    - {match: automation-frequent-schedule, dimension: cost, effort: S}
-    - {match: automation-frontier-model-frequent, dimension: cost, effort: M}
-    - {match: automation-model-unknown, dimension: cost, effort: S}
-    - {match: automation-overlap, dimension: cost, effort: S}
+    - match: automation-frequent-schedule
+      dimension: cost
+      effort: S
+      why: >-
+        Every run uses capacity and may cost money. If the work does not need this pace,
+        most of that is wasted.
+    - match: automation-frontier-model-frequent
+      dimension: cost
+      effort: M
+      why: >-
+        The most expensive kind of model runs many times a day. If a smaller one does the
+        work as well, most of this cost can be avoided.
+    - match: automation-model-unknown
+      dimension: cost
+      effort: S
+      why: >-
+        Nobody can tell from the project which model this job pays for, so a costly one
+        could go unnoticed.
+    - match: automation-overlap
+      dimension: cost
+      effort: S
+      why: >-
+        If the jobs do the same work, it is paid for twice, and two runs at once can get in
+        each other's way.
   covers:
     - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM10:2025]}
 
 ai.eval-gaps:
   rules:
     - {match: eval/scan-incomplete, coverage_gap: true}
-    - {match: eval/no-evals, dimension: eval_coverage, effort: L}
-    - {match: eval/evals-not-in-ci, dimension: eval_coverage, effort: S}
-    - {match: eval/no-golden-dataset, dimension: eval_coverage, effort: M}
-    - {match: eval/no-prompt-versioning, dimension: governance, effort: M}
+    - match: eval/no-evals
+      dimension: eval_coverage
+      effort: L
+      why: >-
+        When a prompt or a model changes, nothing shows whether the answers got worse until
+        users notice.
+    - match: eval/evals-not-in-ci
+      dimension: eval_coverage
+      effort: S
+      why: >-
+        The evaluations only help when someone remembers to run them, so a change that makes
+        answers worse can be released.
+    - match: eval/no-golden-dataset
+      dimension: eval_coverage
+      effort: M
+      why: >-
+        Without agreed examples of good answers, two versions of a prompt or a model cannot
+        be compared fairly.
+    - match: eval/no-prompt-versioning
+      dimension: governance
+      effort: M
+      why: >-
+        When answers change, it is hard to find which wording changed, when and why, and to
+        go back to it.
 
 ai.mcp-config:
   rules:
     - {match: mcp-config-unreadable, coverage_gap: true}
-    - {match: mcp-literal-credential, dimension: security, effort: S}
-    - {match: mcp-plain-http, dimension: security, effort: S}
-    - {match: mcp-toxic-flow, dimension: security, effort: L}
-    - {match: mcp-confirmations-skipped, dimension: permissions, effort: S}
-    - {match: mcp-command-on-load, dimension: permissions, effort: S}
-    - {match: mcp-code-execution, dimension: permissions, effort: M}
-    - {match: mcp-unpinned-package, dimension: reliability, effort: S}
-    - {match: mcp-archived-package, dimension: maintainability, effort: M}
+    - match: mcp-literal-credential
+      dimension: security
+      effort: S
+      credential: true
+      why: >-
+        If the credential is still valid, everyone who can read the project or its history
+        can use it.
+    - match: mcp-plain-http
+      dimension: security
+      effort: S
+      why: >-
+        Someone on the network path can read or change what the agent sends and receives.
+    - match: mcp-toxic-flow
+      dimension: security
+      effort: L
+      why: >-
+        Hidden instructions in outside text could make the agent send private data out.
+    - match: mcp-confirmations-skipped
+      dimension: permissions
+      effort: S
+      why: >-
+        The server's tools run without anyone seeing what they are about to do.
+    - match: mcp-command-on-load
+      dimension: permissions
+      effort: S
+      why: >-
+        Whoever can change this file can have a command run on the machine of everyone who
+        opens the project with this tool.
+    - match: mcp-code-execution
+      dimension: permissions
+      effort: M
+      why: >-
+        If hidden instructions reach the agent, they can use this server to run code of
+        their own.
+    - match: mcp-unpinned-package
+      dimension: reliability
+      effort: S
+      why: >-
+        A new release of the package runs on the next start without review, also one
+        published by an attacker.
+    - match: mcp-archived-package
+      dimension: maintainability
+      effort: M
+      why: >-
+        Nobody fixes new weaknesses in this package.
   covers:
     - taxonomy: OWASP LLM Top 10
       version: "2025"
@@ -63,18 +183,50 @@ ai.mcp-config:
 ai.model-lifecycle:
   rules:
     - {match: model-lifecycle-incomplete, coverage_gap: true}
-    - {match: model-retired, dimension: reliability, effort: S}
-    - {match: model-redirected, dimension: reliability, effort: S}
-    - {match: model-deprecated, dimension: maintainability, effort: S}
-    - {match: model-floating-alias, dimension: reliability, effort: S}
+    - match: model-retired
+      dimension: reliability
+      effort: S
+      why: >-
+        Calls to this model fail, so the feature that uses it does not work.
+    - match: model-redirected
+      dimension: reliability
+      effort: S
+      why: >-
+        Another model answers in its place, so quality, speed and cost can differ from what
+        was tested.
+    - match: model-deprecated
+      dimension: maintainability
+      effort: S
+      why: >-
+        The provider has said it will switch this model off; calls then fail.
+    - match: model-floating-alias
+      dimension: reliability
+      effort: S
+      why: >-
+        Answers, cost and limits can change when the provider moves the alias to another
+        model.
   covers:
     - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM03:2025]}
 
 ai.promptfoo:
   rules:
     - {match: promptfoo/identical-replies, coverage_gap: true}
-    - {match: promptfoo/temporary-files-left, effort: S}
-    - {match: prompt-injection/*, dimension: security, effort: M}
+    - match: promptfoo/temporary-files-left
+      effort: S
+      why: >-
+        The files left behind can hold test prompts and settings of the tested system.
+    - match: prompt-injection/system-prompt-leak
+      dimension: security
+      effort: M
+      why: >-
+        The application showed its own instructions. If they hold secrets or rules meant to stay
+        private, outsiders can read them and plan around them.
+    - match: prompt-injection/*
+      dimension: security
+      effort: M
+      why: >-
+        Text sent by a user changed what the application does. With access to data or tools,
+        the same trick could misuse them.
   # LLM07 (system prompt leakage) is tested only with a system_prompt_canary or redteam settings,
   # so it is not claimed here; a leak finding still lists it in the register.
   covers:

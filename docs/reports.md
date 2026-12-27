@@ -19,17 +19,20 @@ that recorded none, and their findings are scored only where the profile maps th
 
 ## What a report contains
 
+Both formats hold the same sections in the same order; the HTML report draws the severities, the
+scores and the files read as bars, and prints on A4 with page numbers.
+
 | Section | Content |
 |---|---|
-| Header | Project, target, run id, times, Assayly version, whether network access was allowed, finding totals; the measured accuracy of the published [demo benchmark](demo/benchmark.md), labelled as measured on the demo, not on the target |
-| Scope and limits | What was read, whether network access was allowed (so checks could contact registries, advisory databases or an authorized endpoint), every check with its outcome (passed, found issues, nothing to check, skipped, error), the files it checked, its confirmed and to-review counts, tools and message; the target's files by type with how many a check read and which checks, and the checks that scan files of any type; run notes |
-| Scorecard | A notice when checks read less than half of a main type of code (at least 10% of the code files); a 0-5 score per dimension with confirmed and to-review counts and coverage; assessor adjustments with their reasons; rules that inform no dimension |
-| Top fixes | Confirmed findings grouped per check, rule and title (each vulnerable package is one fix, 30 locations of one problem are one fix), ranked by severity x effort, with locations and the fix |
-| To review | Groups of findings that need a person to confirm or dismiss them; never counted as confirmed |
-| Roadmap | Every fix and review item in a 30, 60 or 90-day bucket |
-| Risk register | One row per item of each registered list (OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026 by default): findings, no finding, nothing to check, not fully analysed, or not covered by the checks that ran; other classifications (CWE, OWASP Top 10) with counts |
-| Coverage gaps | Parts of the target a check could not analyse |
-| Evidence appendix | Findings grouped per check, rule, status, severity and title, with tool and version and classifications; in each group the first three findings, and every later one with a proof test, are shown with message, evidence and proof test, the others on one line each with id, location and message; at most 200 findings by default (a finding past that limit is left out, with its proof test) |
+| First page | The result in one or two sentences; a notice when checks read less than half of a main type of code (at least 10% of the code files); **Do now**: confirmed critical findings, and critical or high ones about credentials others may read; confirmed findings, questions to review, fixes, and code files opened by a check; findings by severity; a 0-5 score per area; what was audited, and that no person reviewed it |
+| 1. What to do first | The first fixes (5 by default): why each matters, the fix, where, usual effort and a suggested date |
+| 2. All fixes and open questions | Every confirmed fix (`F-01`, `F-02`, ...) and every question for a person to confirm or dismiss (`R-01`, ...), never counted as confirmed. Findings are grouped per check, rule and title: each vulnerable package is one fix, 30 locations of one problem are one fix. Fixes with a finding on the same line name each other |
+| 3. What was and was not checked | Files by type with how many a check read; the limits of the run: network access, checks that did not run and why, parts a check could not analyse, run notes; the checks behind each area; what to hand to a person who tests the running system |
+| 4. Details and evidence | Per fix or question: message, evidence and location of the first three findings and of every later one with a proof test, the others on one line each; published weaknesses of a package as a table; why it matters and the fix, when the rule gives them; for a confirmed fix, when it is done; the rule, tool and classifications (their list versions are in section 5). At most 200 findings by default; the report counts those it leaves out |
+| 5. Known risks | One row per item of each registered list (OWASP LLM Top 10 2025 and OWASP Agentic Top 10 2026 by default): findings with their references, no finding, nothing to check, not fully analysed, or not covered by the checks that ran; other classifications (CWE, OWASP Top 10) with counts |
+| 6. Method, scores and tools | How severity, order, dates and scores come about; assessor adjustments with their reasons; rules that inform no area; the measured accuracy of the published [demo benchmark](demo/benchmark.md), labelled as measured on the demo, not on the target; every check with its outcome (passed, found issues, nothing to check, skipped, error), files, counts, tools and message; run id and times |
+
+There is no overall score: one number would hide what was not checked.
 
 Code snippets are never copied into a report (a snippet may hold a secret); they stay in
 `findings.json`. A report never says "secure", "compliant" or "certified": a top score means that no
@@ -47,6 +50,8 @@ Each dimension is scored from the confirmed findings mapped to it:
 - otherwise the maximum (5), capped by the worst confirmed severity (low 4, medium 3, high 2,
   critical 1), and 0 from three critical findings on;
 - findings to review cap it at 4, but never count as confirmed;
+- **too little read** instead of a score when checks opened less than half of the project's code
+  files and nothing was confirmed in the area;
 - **partial** coverage when a check that informs it did not run or could not analyse every file.
 
 Every number above is a profile value. An assessor can replace a score with a reason; the report
@@ -64,12 +69,12 @@ scalars replace. An invalid profile stops the command before any check runs (exi
 |---|---|
 | `dimensions` | List of `{id, title, description}`. Replace the list to add, remove or rename dimensions. |
 | `scoring` | `max_score`; `caps` (worst confirmed severity -> highest score); `floor` (`{severity, count, score}`); `review_cap`. |
-| `severity_weights`, `effort_weights` | Priority of a fix = severity weight x effort weight (effort `S` hours, `M` days, `L` weeks). |
+| `severity_weights`, `effort_weights` | Order of the fixes that share a bucket: severity weight x effort weight (effort `S` hours, `M` days, `L` weeks). With the shipped values the severity decides, then the shorter work. |
 | `default_effort` | Effort of a rule that nothing describes. |
 | `limits` | `top_fixes`, `review_items`, `locations_per_fix`, `appendix_findings`. |
-| `roadmap` | Ordered rules `{bucket, status?, severity?, effort?}`; a fix lands in the first rule whose given conditions all match. The last rule must have no conditions, so nothing drops out. |
+| `roadmap` | Ordered rules `{bucket, status?, severity?, effort?, credential?}`; a fix gets the bucket, its suggested date, of the first rule whose given conditions all match. Fixes are listed in the order of the buckets. The last rule must have no conditions, so nothing drops out. |
 | `taxonomies` | Lists for the risk register: shipped ids (`owasp-llm-top10-2025`, `owasp-agentic-top10-2026`) or taxonomy files relative to the profile. |
-| `rules` | Extra rule mappings `{check?, match, dimension?, effort?, coverage_gap?}`; they win over what checks declare. Without `check`, an entry classifies findings but claims no coverage. |
+| `rules` | Extra rule mappings `{check?, match, dimension?, effort?, coverage_gap?, credential?, why?}`; they win over what checks declare, whose `credential` and `why` stay unless the entry sets them. Without `check`, an entry classifies findings but claims no coverage. |
 | `templates` | A directory, relative to the profile, whose `report.md.j2` / `report.html.j2` replace the shipped ones. |
 
 Example: a privacy dimension fed by a vendor check, a harsher high cap, and an internal list:
@@ -118,15 +123,20 @@ class MyCheck(Check):
 my.check:
   rules:
     - {match: my-check-unreadable, coverage_gap: true}
-    - {match: my-rule-*, dimension: security, effort: S}
+    - match: my-rule-*
+      dimension: security
+      effort: S
+      why: Anyone who can read the project could use the key, if it still works.
   covers:
     - {taxonomy: OWASP LLM Top 10, version: "2025", ids: [LLM02:2025]}
 ```
 
 `match` is a rule id, a prefix ending in `*`, or `*`; the first matching entry wins, so exact ids go
-first. Both are recorded on the check's result in `findings.json` (`rules`, `covers`), so a report
-can be rendered again later. A finding whose rule nothing describes is listed as not scored, never
-dropped. Claim a taxonomy item in `covers` only when the check always tests it.
+first. `why` says in a sentence or two, for a reader who does not write code, what can go wrong and under
+which condition; `credential: true` marks a rule that reports a credential others may read, whose
+serious confirmed findings are due first. Rules and covers are recorded on the check's result
+in `findings.json` (`rules`, `covers`), so a report can be rendered again later. A finding whose
+rule nothing describes is listed as not scored, never dropped. Claim a taxonomy item in `covers` only when the check always tests it.
 
 A check that sets `reports_inputs = True` calls `ctx.note_input(path)` (a POSIX path relative to
 the target) for each file it finds it applies to, where it makes that decision rather than for every
@@ -170,7 +180,7 @@ Every `{{ value }}` is escaped by the environment for the output format (Markdow
 links, raw HTML, table pipes and block markers at the start of a value; HTML: element content and
 quoted attributes), so values from the target cannot change the document. `raw("...")` marks trusted
 literal markup. A macro's output is a plain string whose values are already escaped inside, so wrap
-the call in `raw(...)` (see `score_text` in the shipped HTML template). Filters that return markup
+the call in `raw(...)` (see `score_text` in the shipped templates). Filters that return markup
 (`safe`, `e`, `tojson`) and `raw(value)` bypass the escaping: never apply them to target data.
 Bare URLs in text are left as they are, so a Markdown viewer may turn them into links that show
 their full address. A template that does not
@@ -183,6 +193,10 @@ compile stops the command before any check runs; one that fails while rendering 
   maintainability) have few rules today, so they often read "not assessed" or rest on one check.
 - The register says "no finding" only for items a check that ran claims to cover; everything else
   reads "not covered by the checks that ran".
+- Suggested dates and effort are typical for the kind of fix; nothing about the project is known.
+- A run made before Assayly 0.6 recorded no `why` and no `credential`. Rendered again it has the new
+  layout, with the order and dates of the profile recorded with it, or of the shipped one when
+  there is no record.
 - Grouping is per check, rule, status and title; a group carries the fix of its most severe
   finding. Checks that word one problem differently in different places (some Semgrep rules) give
   one fix per wording.

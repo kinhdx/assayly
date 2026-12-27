@@ -50,7 +50,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.4.0",
+          "default": "0.5.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -727,7 +727,7 @@
           "type": "array"
         },
         "type": {
-          "description": "Lower-case suffix such as '.sql', or the file name if none; '(other types)' pools the types past the first 40.",
+          "description": "Lower-case suffix such as '.sql', or the file name if none; '(other types)' pools the types past 40, code last.",
           "title": "Type",
           "type": "string"
         }
@@ -991,6 +991,12 @@
           "title": "Coverage Gap",
           "type": "boolean"
         },
+        "credential": {
+          "default": false,
+          "description": "The rule reports a credential that others may be able to read, so a confirmed finding is dealt with before the rest.",
+          "title": "Credential",
+          "type": "boolean"
+        },
         "dimension": {
           "anyOf": [
             {
@@ -1028,6 +1034,19 @@
           "pattern": "^[^*]+\\*?$|^\\*$",
           "title": "Match",
           "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why a finding matters, in plain words, and under which condition.",
+          "title": "Why"
         }
       },
       "required": [
@@ -1121,7 +1140,7 @@
       "type": "object"
     }
   },
-  "$id": "https://assayly.dev/schemas/0.4.0/report.schema.json",
+  "$id": "https://assayly.dev/schemas/0.5.0/report.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "The document written as ``findings.json``.",
@@ -1170,7 +1189,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.4.0",
+      "default": "0.5.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1186,5 +1205,5 @@
   ],
   "title": "Report",
   "type": "object",
-  "x-assayly-schema-version": "0.4.0"
+  "x-assayly-schema-version": "0.5.0"
 }

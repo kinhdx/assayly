@@ -7,240 +7,335 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Audit report: demo / shop</title>
 <style>
-:root { --fg: #1d1f23; --muted: #5b6270; --bg: #ffffff; --line: #d9dde3; --panel: #f5f7f9;
-  --crit: #9b1c1c; --high: #c2410c; --med: #a16207; --low: #1d4ed8; --info: #4b5563; --ok: #15803d; }
-@media (prefers-color-scheme: dark) {
-  :root { --fg: #e6e8eb; --muted: #a3aab5; --bg: #15171a; --line: #2e333a; --panel: #1d2025;
-    --crit: #f87171; --high: #fb923c; --med: #facc15; --low: #93c5fd; --info: #9ca3af; --ok: #4ade80; }
+:root { color-scheme: light dark; --fg: #191919; --muted: #595e64; --bg: #ffffff; --line: #d9dde2;
+  --link: #1b5fb4; --con: #2370cd; --rev: #84b9f3; --edge: #6b7280; --crit: #9b1c1c; --high: #b93815;
+  --warn: #b45309; }
+@media screen and (prefers-color-scheme: dark) {
+  :root { --fg: #e6e8eb; --muted: #a3aab5; --bg: #15171a; --line: #2e333a; --link: #8ab8f0;
+    --con: #6da9ef; --rev: #2f6fc0; --edge: #8b93a0; --crit: #b42318; --high: #fb923c; --warn: #d97706; }
 }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 1040px; padding: 24px 16px 64px; color: var(--fg); background: var(--bg);
-  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
-h1 { font-size: 1.6rem; margin: 0 0 12px; }
-h2 { font-size: 1.25rem; margin: 36px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-h3 { font-size: 1.05rem; margin: 24px 0 8px; }
-p, li { max-width: 78ch; }
-.muted { color: var(--muted); }
-table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 0.93rem; }
-th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-th { background: var(--panel); font-weight: 600; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0 auto; max-width: 900px; padding: 28px 20px 60px; color: var(--fg); background: var(--bg);
+  font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overflow-wrap: anywhere; }
+p { margin: 0 0 8px; }
+h1 { font-size: 27px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-top: 12px; border-top: 2px solid var(--fg); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h2.small { font-size: 16px; border: 0; padding: 0; margin: 0 0 6px; }
+a { color: var(--link); }
+code { font: 13px Consolas, ui-monospace, monospace; }
+.muted { color: var(--muted); font-size: 13.5px; }
+.verdict { font-size: 20px; line-height: 1.45; margin: 18px 0 14px; max-width: 44em; }
+.notice, .urgent { border: 1px solid var(--warn); border-left-width: 6px; padding: 10px 14px; margin: 0 0 16px; }
+.urgent { border-color: var(--crit); }
+.urgent ul { margin: 0; padding-left: 18px; }
+.urgent p { margin: 0 0 4px; font-weight: 600; }
+.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; margin-right: 5px; }
+.kpi { display: flex; border: 1px solid var(--line); margin: 0 0 24px; }
+.kpi div { flex: 1; padding: 10px 14px; border-left: 1px solid var(--line); }
+.kpi div:first-child { border-left: 0; }
+.kpi div:last-child { flex-grow: 1.3; }
+.kpi strong { display: block; font-size: 25px; line-height: 1.25; }
+.kpi .icon { color: var(--con); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.two > * { min-width: 0; }
+.two h3 { margin-top: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; overflow-wrap: normal; }
+thead th { font-size: 13px; color: var(--muted); font-weight: 400; }
+caption { text-align: left; font-weight: 600; font-size: 16px; padding: 14px 0 6px; }
+.chart th, .chart td { border: 0; padding: 5px 8px 5px 0; }
+.wide { width: 46%; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.keep { white-space: nowrap; }
+.advisory { width: 170px; }
 .table-wrap { overflow-x: auto; }
-code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; }
-.sev { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;
-  border: 1px solid currentColor; }
-.sev-critical { color: var(--crit); } .sev-high { color: var(--high); } .sev-medium { color: var(--med); }
-.sev-low { color: var(--low); } .sev-info { color: var(--info); }
-.review { color: var(--muted); font-style: italic; }
-.score { font-weight: 700; white-space: nowrap; }
-.score-na { color: var(--muted); font-weight: 400; }
-.notice { border-left: 4px solid var(--med); background: var(--panel); padding: 8px 12px; }
-.summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 0 0 8px; }
-.summary dt { color: var(--muted); }
-.summary dd { margin: 0; }
-ol.fixes > li { margin-bottom: 12px; }
-.finding { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
-.finding h3 { margin: 0 0 4px; font-size: 1rem; }
-.finding ul { margin: 4px 0 0; padding-left: 20px; }
-@media print { body { max-width: none; } .finding { break-inside: avoid; } }
+.bar { display: flex; gap: 2px; height: 14px; width: 100%; margin-top: 3px; }
+.bar i { min-width: 3px; }
+.con { background: var(--con); }
+.rev { background: repeating-linear-gradient(45deg, var(--rev) 0 4px, var(--bg) 4px 6px); border: 1px solid var(--con); }
+.unread { border: 1px solid var(--edge); }
+.key i { display: inline-block; width: 14px; height: 11px; margin: 0 4px 0 10px; vertical-align: -1px; }
+.key i:first-child { margin-left: 0; }
+.meter { display: inline-flex; gap: 2px; margin-right: 8px; }
+.meter i { width: 13px; height: 9px; border: 1px solid var(--edge); }
+.meter i.on { background: var(--con); border-color: var(--con); }
+.tag { font-size: 12px; font-weight: 600; border: 1px solid var(--edge); border-radius: 3px; padding: 0 6px; white-space: nowrap; }
+.tag.critical { background: var(--crit); border-color: var(--crit); color: #ffffff; }
+.tag.high { border-color: var(--high); color: var(--high); }
+.first { padding-left: 0; list-style: none; margin: 0 0 12px; }
+.first li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.first p { margin: 0 0 3px; }
+.about th { width: 130px; font-weight: 400; color: var(--muted); }
+.toc { columns: 2; padding-left: 20px; }
+article { padding: 4px 0 10px; border-bottom: 1px solid var(--line); }
+dl { display: grid; grid-template-columns: 120px 1fr; gap: 5px 14px; margin: 0; font-size: 14px; }
+dt { color: var(--muted); }
+dd { margin: 0; min-width: 0; }
+dd p { margin: 0 0 4px; }
+dd table { margin: 0; }
+dd td { padding: 2px 10px 2px 0; font-size: 13px; }
+.id { color: var(--muted); font-size: 12px; }
+@media (max-width: 700px) {
+  .table-wrap table { min-width: 620px; }
+  .two, dl { grid-template-columns: minmax(0, 1fr); }
+  .kpi { flex-wrap: wrap; }
+  .kpi div { flex: 1 0 45%; border-left: 0; }
+  .toc { columns: 1; }
+  .wide { width: 34%; }
+}
+@page { size: A4; margin: 16mm 15mm 18mm;
+  @bottom-left { content: "Assayly audit report"; font: 8pt "Segoe UI", sans-serif; color: #595e64; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt "Segoe UI", sans-serif; color: #595e64; } }
+@media print {
+  body { padding: 0; max-width: none; font-size: 9.5pt; }
+  .muted { font-size: 8.5pt; }
+  .verdict { font-size: 14pt; margin: 10px 0; }
+  .kpi { margin-bottom: 16px; }
+  .kpi strong { font-size: 17pt; }
+  table { font-size: 9pt; }
+  thead th { font-size: 8pt; }
+  .meter { margin-right: 5px; }
+  .meter i { width: 11px; }
+  #first, #details { break-before: page; margin-top: 0; }
+  article.short, tr, li, .kpi, .urgent, .notice { break-inside: avoid; }
+  h2, h3, caption, thead { break-after: avoid; }
+  p, dd { orphans: 3; widows: 3; }
+  .two { gap: 20px; }
+  h3 { margin: 14px 0 6px; }
+  article { padding: 0 0 6px; }
+  dl { gap: 3px 12px; font-size: 9pt; line-height: 1.4; }
+  dl code, dd td { font-size: 8.5pt; }
+  th, td, .chart th, .chart td { padding-top: 4px; padding-bottom: 4px; }
+  .table-wrap { overflow: visible; }
+  .table-wrap table { min-width: 0; }
+  a { color: inherit; text-decoration: none; }
+}
 </style>
 </head>
 <body>
+<main>
 <h1>Audit report: demo / shop</h1>
-<dl class="summary">
-<dt>Run</dt><dd><code>r</code></dd>
-<dt>Target kind</dt><dd>app</dd>
-<dt>Started</dt><dd>2026-12-02T08:00:00+00:00</dd>
-<dt>Finished</dt><dd>2026-12-02T08:00:00+00:00</dd>
-<dt>Assayly</dt><dd>0.0.0</dd>
-<dt>Network allowed</dt><dd>no</dd>
-<dt>Findings</dt><dd>4 (3 confirmed, 1 to review)</dd>
-<dt>Measured accuracy</dt><dd>On the demo project, with network access, Assayly 0.5.0 found 57 of 57 planted defects, with 0 false positives and 0 decoys hit (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>). <span class="muted">This was measured on the demo, not on this target.</span></dd>
-</dl>
-
-<h2 id="scope">Scope and limits</h2>
-<p>This report lists what the checks below found in the target when the run was made. It covers only
-the rules these checks implement, and it is no guarantee that other issues are absent.
-Network access was not allowed for this run: only the target's files were read, and no running
-system or third-party service was contacted.
-Findings marked "to review" have no reproducible evidence yet and are never counted as confirmed.</p>
-<div class="table-wrap"><table>
-<thead><tr><th>Check</th><th>Outcome</th><th>Files checked</th><th>Confirmed</th><th>To review</th><th>Tools</th><th>Note</th></tr></thead>
+<p class="muted">2 December 2026 · automatic check of the project's files</p>
+<p class="verdict">2 confirmed findings, 1 critical. They take 2 fixes.</p>
+<div class="urgent"><p><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.5 12h-13z"/><path d="M8 6.5v3.5"/><path d="M8 11.9v.2"/></svg>Do now</p>
+<ul>
+<li><a href="#F-01">F-01</a> Title of x-secret <span class="tag critical">critical</span> <span class="muted">this week</span></li>
+</ul></div>
+<div class="kpi">
+<div><strong><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2.1 2.1L11 6.2"/></svg>2</strong>confirmed findings</div>
+<div><strong><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M6 6.3a2 2 0 1 1 2.6 2c-.4.2-.6.5-.6 1"/><path d="M8 11.3v.2"/></svg>1</strong>question to review</div>
+<div><strong><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 1.8a3.6 3.6 0 0 0-3.4 4.9L2 11.8 4.2 14l5.1-5.1a3.6 3.6 0 0 0 4.7-4.4l-2.1 2.1-2-.5-.5-2z"/></svg>2</strong>fixes to make</div>
+</div>
+<div class="two">
+<section><h2 class="small">Findings by severity</h2>
+<table class="chart">
+<thead><tr><th scope="col">Severity</th><td></td><th scope="col" class="num">confirmed</th><th scope="col" class="num">to review</th></tr></thead>
 <tbody>
-<tr><td><code>x</code></td><td>found issues</td><td></td><td>3</td><td>1</td><td></td><td></td></tr>
-<tr><td><code>y</code></td><td>skipped</td><td></td><td>0</td><td>0</td><td></td><td></td></tr>
-</tbody></table></div>
-
-<h2 id="scorecard">Scorecard</h2>
-<div class="table-wrap"><table>
-<thead><tr><th>Dimension</th><th>Score</th><th>Confirmed</th><th>To review</th><th>Coverage</th></tr></thead>
+<tr><th scope="row">Critical</th><td class="wide"><span class="bar" aria-hidden="true"><i class="con" style="width:50.0%"></i></span></td><td class="num">1</td><td class="num">0</td></tr>
+<tr><th scope="row">Medium</th><td class="wide"><span class="bar" aria-hidden="true"><i class="con" style="width:50.0%"></i><i class="rev" style="width:50.0%"></i></span></td><td class="num">1</td><td class="num">1</td></tr>
+</tbody></table>
+<p class="key muted"><i class="con"></i>confirmed <i class="rev"></i>to review</p>
+</section>
+<section><h2 class="small">Score by area</h2>
+<table class="chart">
+<thead><tr><th scope="col">Area</th><th scope="col">Score</th><th scope="col" class="num">confirmed</th><th scope="col" class="num">to review</th></tr></thead>
 <tbody>
-<tr>
-<td>Security<br><span class="muted">Secrets, vulnerable or unknown dependencies, unsafe network exposure, injection.</span></td>
-<td><span class="score">1/5</span></td>
-<td>2</td>
-<td>0</td>
-<td>partial: x could not analyse every file</td>
-</tr>
-<tr>
-<td>Permissions<br><span class="muted">Who and what may read, change or run things - data access rules, agent tools.</span></td>
-<td><span class="score score-na">not assessed</span></td>
-<td>0</td>
-<td>0</td>
-<td>no check for this dimension ran</td>
-</tr>
-<tr>
-<td>Cost<br><span class="muted">Scheduled model usage - frequency, model tier, overlapping jobs.</span></td>
-<td><span class="score score-na">not assessed</span></td>
-<td>0</td>
-<td>0</td>
-<td>no check for this dimension ran (y did not run)</td>
-</tr>
-<tr>
-<td>Reliability<br><span class="muted">Rate limits, pinned versions and other guards against unexpected change or load.</span></td>
-<td><span class="score score-na">not assessed</span></td>
-<td>0</td>
-<td>0</td>
-<td>no check for this dimension ran</td>
-</tr>
-<tr>
-<td>Eval coverage<br><span class="muted">Evaluations, datasets and CI runs for the code that calls models.</span></td>
-<td><span class="score">4/5</span></td>
-<td>0</td>
-<td>1</td>
-<td>partial: x could not analyse every file</td>
-</tr>
-<tr>
-<td>Governance<br><span class="muted">Versioned prompts, suppressed alerts and other traceability of decisions.</span></td>
-<td><span class="score score-na">not assessed</span></td>
-<td>0</td>
-<td>0</td>
-<td>no check for this dimension ran</td>
-</tr>
-<tr>
-<td>Maintainability<br><span class="muted">Maintained, current components.</span></td>
-<td><span class="score score-na">not assessed</span></td>
-<td>0</td>
-<td>0</td>
-<td>no check for this dimension ran</td>
-</tr>
-</tbody></table></div>
-<p class="muted">A score is capped by the worst confirmed finding in the dimension:
-critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
-Findings to review cap it at 4. 5/5 means no issue was found by the
-checks that ran; it does not mean that none exists. n/a means those checks found no file they
-apply to.</p>
+<tr><th scope="row">Security</th><td class="keep"><span class="meter" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></span><strong>1/5</strong>*</td><td class="num">2</td><td class="num">0</td></tr>
+<tr><th scope="row">Permissions</th><td class="keep"><span class="muted">not assessed</span></td><td class="num">0</td><td class="num">0</td></tr>
+<tr><th scope="row">Cost</th><td class="keep"><span class="muted">not assessed</span>*</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><th scope="row">Reliability</th><td class="keep"><span class="muted">not assessed</span></td><td class="num">0</td><td class="num">0</td></tr>
+<tr><th scope="row">Eval coverage</th><td class="keep"><span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><strong>4/5</strong>*</td><td class="num">0</td><td class="num">1</td></tr>
+<tr><th scope="row">Governance</th><td class="keep"><span class="muted">not assessed</span></td><td class="num">0</td><td class="num">0</td></tr>
+<tr><th scope="row">Maintainability</th><td class="keep"><span class="muted">not assessed</span></td><td class="num">0</td><td class="num">0</td></tr>
+</tbody></table></section>
+</div>
+<p class="muted">* Partly checked, see section 3. 5/5 means the checks that ran reported nothing in that area; it does not mean that nothing is there. <strong>Confirmed</strong> means the pattern is in the files; nobody tried to exploit it. <strong>To review</strong> means a person must decide whether it is real.</p>
+<table class="about">
+<tr><th scope="row">What was audited</th><td>The files of shop, as they were on 2 December 2026. No running system was tested.</td></tr>
+<tr><th scope="row">AI risk lists</th><td>1 of 20 known risks were looked at (<a href="#risks">section 5</a>).</td></tr>
+<tr><th scope="row">Made with</th><td>Assayly 0.0.0, automatic checks. Not reviewed by a person. Run <code>r</code>.</td></tr>
+</table>
+<nav aria-label="Contents"><ol class="toc">
+<li><a href="#first">What to do first</a></li>
+<li><a href="#all">All fixes and open questions</a></li>
+<li><a href="#checked">What was and was not checked</a></li>
+<li><a href="#details">Details and evidence</a></li>
+<li><a href="#risks">Known risks</a></li>
+<li><a href="#method">Method, scores and tools</a></li>
+</ol></nav>
 
-<h2 id="top-fixes">Top fixes</h2>
-<ol class="fixes">
-<li><strong>Title of x-secret</strong> <span class="sev sev-critical">critical</span> effort S, security<br>
-<span class="muted">Rule <code>x: x-secret</code>. Where: src/app.py:1.</span>
-<br>Fix: Fix x-secret.</li>
-<li><strong>Title of x-cors</strong> <span class="sev sev-medium">medium</span> effort S, security<br>
-<span class="muted">Rule <code>x: x-cors</code>. Where: api/server.py:2.</span>
-<br>Fix: Fix x-cors.</li>
+<h2 id="first">1. What to do first</h2>
+<ol class="first">
+<li><p><a href="#F-01">F-01</a> <strong>Title of x-secret</strong> <span class="tag critical">critical</span></p>
+<p><strong>Fix:</strong> Fix x-secret.</p>
+<p class="muted"><code>src/app.py:1</code> · usually hours of work · suggested: this week</p></li>
+<li><p><a href="#F-02">F-02</a> <strong>Title of x-cors</strong> <span class="tag medium">medium</span></p>
+<p><strong>Fix:</strong> Fix x-cors.</p>
+<p class="muted"><code>api/server.py:2</code> · usually hours of work · suggested: 60 days</p></li>
 </ol>
 
-<h2 id="to-review">To review</h2>
-<p>These need a person to confirm or dismiss them; they are not confirmed findings.</p>
+<h2 id="all">2. All fixes and open questions</h2>
+<div class="table-wrap"><table>
+<caption>Confirmed: fix</caption>
+<thead><tr><th scope="col">Ref</th><th scope="col">What and where</th><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col">Effort</th><th scope="col">Suggested</th></tr></thead>
+<tbody>
+<tr><td class="keep"><a href="#F-01">F-01</a></td><td>Title of x-secret<br><span class="muted"><code>src/app.py:1</code></span></td><td><span class="tag critical">critical</span></td><td class="num">1</td><td class="keep">hours</td><td class="keep">this week</td></tr>
+<tr><td class="keep"><a href="#F-02">F-02</a></td><td>Title of x-cors<br><span class="muted"><code>api/server.py:2</code></span></td><td><span class="tag medium">medium</span></td><td class="num">1</td><td class="keep">hours</td><td class="keep">60 days</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>To review: decide whether it is real</caption>
+<thead><tr><th scope="col">Ref</th><th scope="col">What and where</th><th scope="col">If real</th><th scope="col" class="num">Findings</th><th scope="col">Effort</th><th scope="col">Suggested</th></tr></thead>
+<tbody>
+<tr><td class="keep"><a href="#R-01">R-01</a></td><td>Title of eval-missing<br><span class="muted"><code>src/app.py:3</code></span></td><td><span class="tag medium">medium</span></td><td class="num">1</td><td class="keep">weeks</td><td class="keep">90 days</td></tr>
+</tbody></table></div>
+<p class="muted">These have no reproducible evidence yet and are never counted as confirmed.</p>
+
+<h2 id="checked">3. What was and was not checked</h2>
+<div class="two">
+<section><h3>Files read, by type</h3>
+<p>This run recorded no count of files by type.</p>
+</section>
+<section><h3>Limits</h3>
 <ul>
-<li class="review"><strong>Title of eval-missing</strong> (medium): <code>x: eval-missing</code>. Where: src/app.py:3.</li>
+<li>This report covers only the rules its checks implement, and it is no guarantee that other issues are absent.</li>
+<li>Network access was not allowed: only the files were read, and no running system or third-party service was contacted.</li>
+<li><code>y</code> did not run (skipped)</li>
+<li>Not fully analysed by <code>x</code>: Title of x-gap. <code>broken.py:4</code></li>
+</ul></section>
+</div>
+<div class="table-wrap"><table>
+<caption>Checks behind each area</caption>
+<thead><tr><th scope="col">Area</th><th scope="col">What it covers</th><th scope="col">Checked by</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td>Secrets, vulnerable or unknown dependencies, unsafe network exposure, injection.</td><td>partial: x could not analyse every file; checked by x</td></tr>
+<tr><th scope="row">Permissions</th><td>Who and what may read, change or run things - data access rules, agent tools.</td><td>no check for this area ran</td></tr>
+<tr><th scope="row">Cost</th><td>Scheduled model usage - frequency, model tier, overlapping jobs.</td><td>no check for this area ran (y did not run)</td></tr>
+<tr><th scope="row">Reliability</th><td>Rate limits, pinned versions and other guards against unexpected change or load.</td><td>no check for this area ran</td></tr>
+<tr><th scope="row">Eval coverage</th><td>Evaluations, datasets and CI runs for the code that calls models.</td><td>partial: x could not analyse every file; checked by x</td></tr>
+<tr><th scope="row">Governance</th><td>Versioned prompts, suppressed alerts and other traceability of decisions.</td><td>no check for this area ran</td></tr>
+<tr><th scope="row">Maintainability</th><td>Maintained, current components.</td><td>no check for this area ran</td></tr>
+</tbody></table></div>
+<h3>If you order a manual security test</h3>
+<p>This report does not replace a test of the running system by a person. It can save that person time:</p>
+<ul>
+<li>Try these first: <a href="#F-01">F-01</a>. They concern security or access and would be critical or high.</li>
+<li>Hand over this section too: what was not read or not checked here needs their attention most.</li>
+<li>Give them a copy of the system with test data, an account for each role, and written permission that names the systems they may test.</li>
 </ul>
 
-<h2 id="roadmap">Roadmap</h2>
-<h3>30 days</h3>
-<ul>
-<li>Fix: Title of x-secret <span class="sev sev-critical">critical</span> effort S</li>
-</ul>
-<h3>60 days</h3>
-<ul>
-<li>Fix: Title of x-cors <span class="sev sev-medium">medium</span> effort S</li>
-</ul>
-<h3>90 days</h3>
-<ul>
-<li class="review">Review: Title of eval-missing <span class="sev sev-medium">medium</span> effort L</li>
-</ul>
+<h2 id="details">4. Details and evidence</h2>
+<p class="muted">Code is left out, because it may hold secrets; it is in findings.json, where the small codes identify each finding.</p>
+<article id="F-01" class="short">
+<h3>F-01 Title of x-secret <span class="tag critical">critical</span></h3>
+<dl>
+<dt>Found</dt><dd>
+<p>Message of x-secret. <span class="id">x/1</span>
+<br><span class="muted">Evidence: x-secret matched (<code>src/app.py:1</code>)</span>
+</p>
+</dd>
+<dt>Fix</dt><dd>Fix x-secret.</dd>
+<dt>Done when</dt><dd><code>assayly verify</code> passes <code>proof-1-x.py</code>, and a new run no longer lists it.</dd>
+<dt>Area, source</dt><dd>Security. <code>x: x-secret</code>, assayly 0.0.0 · OWASP LLM Top 10 LLM01:2025</dd>
+</dl>
+</article>
+<article id="F-02" class="short">
+<h3>F-02 Title of x-cors <span class="tag medium">medium</span></h3>
+<dl>
+<dt>Found</dt><dd>
+<p>Message of x-cors. <span class="id">x/2</span>
+<br><span class="muted">Evidence: x-cors matched (<code>api/server.py:2</code>)</span>
+</p>
+</dd>
+<dt>Fix</dt><dd>Fix x-cors.</dd>
+<dt>Done when</dt><dd>A new run no longer lists it.</dd>
+<dt>Area, source</dt><dd>Security. <code>x: x-cors</code>, assayly 0.0.0</dd>
+</dl>
+</article>
+<article id="R-01" class="short">
+<h3>R-01 Title of eval-missing <span class="tag medium">medium</span> <span class="muted">to review</span></h3>
+<dl>
+<dt>Found</dt><dd>
+<p>Message of eval-missing. <span class="id">x/3</span>
+<br><span class="muted">At <code>src/app.py:3</code></span>
+</p>
+</dd>
+<dt>What to do</dt><dd>Fix eval-missing.</dd>
+<dt>Area, source</dt><dd>Eval coverage. <code>x: eval-missing</code>, assayly 0.0.0</dd>
+</dl>
+</article>
 
-<h2 id="risk-register">Risk register</h2>
+<h2 id="risks">5. Known risks</h2>
 <h3>OWASP LLM Top 10 2025</h3>
 <p class="muted">Source: https://genai.owasp.org/llm-top-10/ (read 2026-12-02).</p>
 <div class="table-wrap"><table>
-<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Result</th></tr></thead>
 <tbody>
-<tr><td><code>LLM01:2025</code></td><td>Prompt Injection</td><td>1 confirmed, 0 to review</td></tr>
-<tr><td><code>LLM02:2025</code></td><td>Sensitive Information Disclosure</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM03:2025</code></td><td>Supply Chain</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM04:2025</code></td><td>Data and Model Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM05:2025</code></td><td>Improper Output Handling</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM06:2025</code></td><td>Excessive Agency</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM07:2025</code></td><td>System Prompt Leakage</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM08:2025</code></td><td>Vector and Embedding Weaknesses</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM09:2025</code></td><td>Misinformation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>LLM10:2025</code></td><td>Unbounded Consumption</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM01:2025</td><td>Prompt Injection</td><td>1 confirmed, 0 to review: <a href="#F-01">F-01</a></td></tr>
+<tr><td class="keep">LLM02:2025</td><td>Sensitive Information Disclosure</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM03:2025</td><td>Supply Chain</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM04:2025</td><td>Data and Model Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM05:2025</td><td>Improper Output Handling</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM06:2025</td><td>Excessive Agency</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM07:2025</td><td>System Prompt Leakage</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM08:2025</td><td>Vector and Embedding Weaknesses</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM09:2025</td><td>Misinformation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">LLM10:2025</td><td>Unbounded Consumption</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
 </tbody></table></div>
 <h3>OWASP Agentic Top 10 2026 (2025-12-09)</h3>
 <p class="muted">Source: https://genai.owasp.org/top-10-for-agentic-applications-2026/ (read 2026-12-02).</p>
 <div class="table-wrap"><table>
-<thead><tr><th>ID</th><th>Risk</th><th>Status</th></tr></thead>
+<thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Result</th></tr></thead>
 <tbody>
-<tr><td><code>ASI01</code></td><td>Agent Goal Hijack</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI02</code></td><td>Tool Misuse and Exploitation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI03</code></td><td>Identity and Privilege Abuse</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI04</code></td><td>Agentic Supply Chain Vulnerabilities</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI05</code></td><td>Unexpected Code Execution (RCE)</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI06</code></td><td>Memory &amp; Context Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI07</code></td><td>Insecure Inter-Agent Communication</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI08</code></td><td>Cascading Failures</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI09</code></td><td>Human-Agent Trust Exploitation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
-<tr><td><code>ASI10</code></td><td>Rogue Agents</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI01</td><td>Agent Goal Hijack</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI02</td><td>Tool Misuse and Exploitation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI03</td><td>Identity and Privilege Abuse</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI04</td><td>Agentic Supply Chain Vulnerabilities</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI05</td><td>Unexpected Code Execution (RCE)</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI06</td><td>Memory &amp; Context Poisoning</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI07</td><td>Insecure Inter-Agent Communication</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI08</td><td>Cascading Failures</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI09</td><td>Human-Agent Trust Exploitation</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
+<tr><td class="keep">ASI10</td><td>Rogue Agents</td><td><span class="muted">not covered by the checks that ran</span></td></tr>
 </tbody></table></div>
 
-<h2 id="coverage-gaps">Coverage gaps</h2>
-<p>Parts of the target these checks could not analyse; findings there may be missing.</p>
+<h2 id="method">6. Method, scores and tools</h2>
+<h3>Severity</h3>
+<p>Critical and high findings could expose data, credentials or control of the system, or stop a feature from working. Medium ones weaken a protection or will stop working later. Low ones are good practice. Known weaknesses in dependencies follow the CVSS score of their advisory (critical from 9.0, high from 7.0, medium from 4.0), and are medium when it gives none. Other findings have no CVSS score, because nothing was exploited.</p>
+<h3>Order and suggested dates</h3>
+<p>Dates are suggestions, given by the first of these rules that fits; within one date the more severe comes first, then the shorter work. Effort is typical for this kind of fix; nobody estimated it for this project.</p>
 <ul>
-<li><code>x</code>: Title of x-gap. broken.py:4</li>
+<li>today: critical or high confirmed findings about credentials others may read</li>
+<li>this week: critical confirmed findings</li>
+<li>30 days: high confirmed findings that usually take hours or days</li>
+<li>30 days: critical or high questions to review</li>
+<li>60 days: high or medium confirmed findings</li>
+<li>90 days: everything else</li>
 </ul>
-
-<h2 id="evidence">Evidence appendix</h2>
-<p class="muted">Code snippets are left out of this report; they are in findings.json. Findings of one rule are grouped: the first few are shown in full, the others on one line each (their evidence is in findings.json).</p>
-<section class="finding">
-<h3><code>x: x-secret</code> Title of x-secret</h3>
-<div><span class="sev sev-critical">critical</span> confirmed · assayly 0.0.0 · OWASP LLM Top 10 2025 LLM01:2025</div>
-<ul>
-<li><code>x/1</code>: Message of x-secret.
-<ul>
-<li>Evidence: x-secret matched (<code>src/app.py:1</code>)</li>
-<li>Proof test: <code>proof-1-x.py</code> (fails before the fix, as it should)</li>
-</ul></li>
-</ul>
-</section>
-<section class="finding">
-<h3><code>x: x-cors</code> Title of x-cors</h3>
-<div><span class="sev sev-medium">medium</span> confirmed · assayly 0.0.0</div>
-<ul>
-<li><code>x/2</code>: Message of x-cors.
-<ul>
-<li>Evidence: x-cors matched (<code>api/server.py:2</code>)</li>
-</ul></li>
-</ul>
-</section>
-<section class="finding">
-<h3><code>x: x-gap</code> Title of x-gap</h3>
-<div><span class="sev sev-info">info</span> confirmed · assayly 0.0.0</div>
-<ul>
-<li><code>x/4</code>: Message of x-gap.
-<ul>
-<li>Evidence: x-gap matched (<code>broken.py:4</code>)</li>
-</ul></li>
-</ul>
-</section>
-<section class="finding review">
-<h3><code>x: eval-missing</code> Title of eval-missing</h3>
-<div><span class="sev sev-medium">medium</span> to review · assayly 0.0.0</div>
-<ul>
-<li><code>x/3</code>: Message of eval-missing.
-<ul>
-</ul></li>
-</ul>
-</section>
+<h3>Scores</h3>
+<p>Each area starts at 5. The worst confirmed finding caps it:
+critical 1, high 2, medium 3, low 4; 3 or more critical findings give 0.
+Questions to review cap it at 4. n/a means the checks for that area found no file they apply to. There is no overall score, because one number would hide what was not checked.</p>
+<h3>Measured accuracy</h3>
+<p>On its public demo project, with network access, Assayly 0.5.0 found 57 of 57 planted defects, with 0 false positives and 0 decoys hit. This was measured on the demo, not on this target; Assayly's authors planted those defects, so expect other results on other projects (<code>https://github.com/kinhdx/assayly/blob/main/docs/demo/benchmark.md</code>).</p>
+<h3>Checks and tools</h3>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col" class="num">Files</th><th scope="col" class="num">Confirmed</th><th scope="col" class="num">To review</th><th scope="col">Tools and notes</th></tr></thead>
+<tbody>
+<tr><td><code>x</code></td><td class="keep">found issues</td><td class="num"></td><td class="num">3</td><td class="num">1</td><td></td></tr>
+<tr><td><code>y</code></td><td class="keep">skipped</td><td class="num"></td><td class="num">0</td><td class="num">0</td><td></td></tr>
+</tbody></table></div>
+<h3>This run</h3>
+<table class="about">
+<tr><th scope="row">Run</th><td><code>r</code></td></tr>
+<tr><th scope="row">Target kind</th><td>app</td></tr>
+<tr><th scope="row">Started</th><td>2026-12-02T08:00:00+00:00</td></tr>
+<tr><th scope="row">Finished</th><td>2026-12-02T08:00:00+00:00</td></tr>
+<tr><th scope="row">Network allowed</th><td>no</td></tr>
+</table>
+</main>
 </body>
 </html>

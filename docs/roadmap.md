@@ -95,7 +95,8 @@ Done when:
 |---|---|---|
 | G1 | `app.test-isolation` reads JavaScript and TypeScript tests | done |
 | G2 | Precision measured on public projects not used to write the rules | done |
-| G3 | Release 0.6.0: a planted test and a decoy in the demo, benchmark refreshed | open |
+| G3 | Reports: one page to decide on, then every fix with why it matters; order by date and severity; A4 print | done |
+| G4 | Release 0.6.0: a planted test and a decoy in the demo, benchmark refreshed | open |
 
 ## Rules for findings
 - Severity requires evidence; unconfirmed items are reported as "needs review", never as confirmed.

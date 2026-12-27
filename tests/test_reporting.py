@@ -296,7 +296,9 @@ def test_coverage_names_apart_the_checks_that_had_nothing_to_check() -> None:
     report = _report([_ran("x", 0), _ran("y", 3)], [])
     row = _score(report)
     assert (row.checked, row.no_input, row.nothing_to_check) == (("y",), ("x",), False)
-    assert "| Security | 5/5 | 0 | 0 | y; nothing to check: x |" in _render(report)
+    text = _render(report)
+    assert "| Security | 5/5 | 0 | 0 |" in text
+    assert re.search(r"^\| Security \| [^|]+ \| y; nothing to check: x \|$", text, re.M)
 
 
 def test_a_check_with_findings_is_never_nothing_to_check() -> None:
@@ -352,8 +354,8 @@ def test_the_scores_say_when_much_of_the_code_was_not_read(
 
     assert [t.type for t in build_view(report, load_profile()).unread_code] == named
     for reporter in (MarkdownReporter(), HtmlReporter()):
-        scores = _render(report, reporter).split("Scorecard")[-1]
-        assert ("Much of the code was not read." in scores) is bool(named)
+        scores = _render(report, reporter).split("What to do first")[0]
+        assert ("of the code was not read." in scores) is bool(named)
         assert ("apart from the scan of all files by app.gitleaks" in scores) is bool(named)
         plain = scores.replace("<code>", "").replace("</code>", "")
         assert all(f"{t} {types[t][1]} of {types[t][0]}" in plain for t in named)
@@ -385,10 +387,8 @@ def test_the_register_names_a_check_that_did_not_run_next_to_one_with_nothing_to
 
 def test_a_run_from_an_older_assayly_renders_as_before() -> None:
     md = _render(_report([_check("x", CheckOutcome.PASSED, [SEC])], []))
-    assert "n/a" not in md.split("## Scorecard")[1].split("## Top fixes")[0].replace(
-        "n/a means", ""
-    )
-    assert "| x | passed |  | 0 | 0 |" in md and "Files in the target by type" not in md
+    assert "n/a" not in md.replace("n/a means", "")
+    assert "| x | passed |  | 0 | 0 |" in md and "| Type | Files |" not in md
 
 
 @pytest.mark.parametrize(
@@ -442,13 +442,18 @@ def test_findings_of_one_rule_are_one_fix_ranked_by_severity_and_effort() -> Non
         _finding("x", "later", Severity.LOW, n=42, confirmed=False),
     ]
     view = build_view(_report([_check("x", rules=rules)], findings), load_profile())
-    assert [g.rule_id for g in view.top_fixes] == ["quick", "dep", "big"]
-    dep = view.top_fixes[1]
+    assert [(g.ref, g.rule_id) for g in view.top_fixes] == [
+        ("F-01", "big"),
+        ("F-02", "quick"),
+        ("F-03", "dep"),
+    ]
+    dep = view.top_fixes[2]
     assert (dep.count, len(dep.locations), dep.more_locations) == (30, 5, 25)
-    assert [g.rule_id for g in view.review] == ["later"]
+    assert [(g.ref, g.rule_id) for g in view.review] == [("R-01", "later")]
     assert view.unscored[0].rule_id == "later"
     buckets = dict(view.roadmap)
-    assert [g.rule_id for g in buckets["30 days"]] == ["quick", "dep", "big"]
+    assert [g.rule_id for g in buckets["this week"]] == ["big"]
+    assert [g.rule_id for g in buckets["30 days"]] == ["quick", "dep"]
     assert [g.rule_id for g in buckets["90 days"]] == ["later"]
 
 
@@ -456,7 +461,7 @@ def test_top_fixes_hold_only_confirmed_findings_and_respect_the_limit() -> None:
     findings = [_finding("x", f"x-{i}", Severity.MEDIUM, n=i) for i in range(1, 16)]
     findings.append(_finding("x", "x-review", Severity.CRITICAL, n=99, confirmed=False))
     view = build_view(_report([_check("x", rules=[SEC])], findings), load_profile())
-    assert len(view.top_fixes) == 10 and view.confirmed_fix_count == 15
+    assert len(view.top_fixes) == 5 and view.confirmed_fix_count == len(view.fixes) == 15
     assert all(g.status is FindingStatus.CONFIRMED for g in view.top_fixes)
 
 
@@ -538,8 +543,8 @@ def test_report_states_scope_and_never_claims_more_than_the_checks_show() -> Non
     for report in (_sample(), _report([], [])):
         text = _render(report)
         assert not BANNED.search(text), BANNED.search(text)
-        assert "## Scope and limits" in text and "no guarantee that other issues are absent" in text
-    assert "it does not mean that none exists" in _render(_sample())
+        assert "no guarantee that other issues are absent" in text
+        assert "it does not mean that nothing is there" in text
     assert "not assessed" in _render(_report([], []))
 
 
@@ -559,7 +564,7 @@ def test_hostile_values_cannot_change_the_markdown_structure() -> None:
     for line in text.splitlines():
         if line.startswith("|"):  # every table row keeps its own cell count
             cells = re.split(r"(?<!\\)\|", line)
-            assert len(cells) in (3 + 1, 4 + 1, 5 + 1, 6 + 1, 7 + 1, 8 + 1), line
+            assert len(cells) in (3 + 1, 4 + 1, 5 + 1, 6 + 1, 7 + 1, 8 + 1, 9 + 1), line
 
 
 @pytest.mark.parametrize(
@@ -579,16 +584,16 @@ def test_appendix_is_capped_with_a_note(tmp_path: Path) -> None:
         _report([_check("x", rules=[SEC])], findings),
         MarkdownReporter(profile=load_profile(profile_file)),
     )
-    assert "### x: x-a: Title of x-a (2 findings)" in text
-    assert text.count("\n- x/") == 2 and "3 more findings are in findings.json." in text
+    assert "### F-01 Title of x-a (low)" in text
+    assert text.count("\n- x/") == 2 and "- 3 more findings in findings.json." in text
 
 
 @pytest.mark.parametrize(
     ("left_out", "review", "types", "appendix"),
     [
         (0, None, None, None),
-        (1, "and 1 more group in the", "1 more type", "1 more finding is in findings.json."),
-        (2, "and 2 more groups in the", "2 more types", "2 more findings are in findings.json."),
+        (1, "1 more question is in findings.json.", "1 more type", "1 more finding is in"),
+        (2, "2 more questions are in findings.json.", "2 more types", "2 more findings are in"),
     ],
 )
 def test_what_a_report_leaves_out_is_counted_in_words_that_agree(
@@ -607,9 +612,9 @@ def test_what_a_report_leaves_out_is_counted_in_words_that_agree(
         text = _render(report, reporter)
         for expected in (review, types, appendix):
             assert expected is None or expected in text
-        assert (" more group" in text) == (" more type" in text) == bool(left_out)
+        assert (" more question" in text) == (" more type" in text) == bool(left_out)
         assert (" more finding" in text) == bool(left_out)
-        assert f"by type ({shown} file{'' if shown == 1 else 's'};" in text
+        assert f"{shown} file{'' if shown == 1 else 's'} in all" in text
 
 
 def test_the_appendix_groups_a_rule_and_shows_proved_findings_in_full() -> None:
@@ -628,7 +633,7 @@ def test_the_appendix_groups_a_rule_and_shows_proved_findings_in_full() -> None:
     assert [b[:2] for b in group.brief] == [("x/4", "src/app.py:4"), ("x/5", "src/app.py:5")]
     for reporter in (MarkdownReporter(), HtmlReporter()):
         text = _render(report, reporter)
-        assert "(6 findings)" in text and "proof-6.py" in text
+        assert "Message of x-a." in text and "proof-6.py" in text
 
 
 def test_findings_not_shown_in_full_keep_the_message_that_tells_them_apart() -> None:
@@ -733,7 +738,7 @@ def test_view_and_render_stay_fast_on_a_large_run() -> None:
     start = time.perf_counter()
     text = _render(report, reporter)
     assert time.perf_counter() - start < 10
-    assert "19800 more findings are in findings.json." in text
+    assert "19,800 more findings are in findings.json." in text
 
 
 MARKERS = {
@@ -766,7 +771,7 @@ def test_values_never_start_a_line_in_the_shipped_template() -> None:
     finding = _finding("x", "x-a", Severity.HIGH, title="1. notes")
     finding = finding.model_copy(update={"message": "- -"})
     rendered = _render(_report([_check("x", rules=[SEC])], [finding]))
-    assert "- x/1: \\- -" in rendered and "**1\\. notes**" in rendered
+    assert "- x/1: \\- -" in rendered and "**F-01 1\\. notes**" in rendered
 
 
 def test_a_profile_override_moves_coverage_with_the_rule(tmp_path: Path) -> None:
@@ -852,7 +857,7 @@ def test_reports_render_remediation_code_spans() -> None:
     finding = _finding("x", "x-a").model_copy(update={"remediation": "Remove `trust`."})
     report = _report([_check("x", rules=[SEC])], [finding])
     assert "Fix: Remove `trust`." in _render(report)
-    assert "Fix: Remove <code>trust</code>." in _html(report)
+    assert "<strong>Fix:</strong> Remove <code>trust</code>." in _html(report)
 
 
 def test_each_finding_counts_at_its_own_severity() -> None:
@@ -907,7 +912,9 @@ def test_html_report_matches_the_golden_file() -> None:
 def test_html_report_loads_nothing_and_claims_nothing() -> None:
     for report in (_sample(), _report([], [])):
         text = _html(report)
-        assert not re.search(r"(?i)<script|<link|<img|<iframe|\bsrc=|\bhref=|url\(|@import", text)
+        assert not re.search(
+            r"(?i)<script|<link|<img|<iframe|\bsrc=|\bhref=\"(?!#)|url\(|@import", text
+        )
         assert "default-src 'none'" in text
         assert not BANNED.search(text), BANNED.search(text)
         assert "KEY" not in text  # no snippets
@@ -945,7 +952,7 @@ def test_assessor_overrides_lead_the_scorecard_and_keep_the_computed_score(
     assert (rows["security"].score, rows["security"].final) == (1, 3)
     assert (rows["governance"].score, rows["governance"].final) == (None, 2)
     md = MarkdownReporter(overrides=overrides).render(report).decode("utf-8")
-    assert "| Security | 3/5 (assessor; computed 1/5) |" in md
+    assert "| Security | 3/5 (assessor; computed 1/5)" in md
     assert "- Governance: 2/5 instead of not assessed. No change approval \\<for\\> prompts." in md
     html = HtmlReporter(overrides=overrides).render(report).decode("utf-8")
     assert "assessor; computed 1/5" in html and "No change approval &lt;for&gt; prompts." in html
@@ -1127,3 +1134,270 @@ def test_ownership_problems_are_found(damage: str) -> None:
     else:
         report = report.model_copy(update={"findings": [good, good]})
     assert ownership_problem(report)
+
+
+# Order, references and the first page
+
+
+def _with_code(report: Report, files: int, read: int) -> Report:
+    types = [FileTypeCount(type=".py", files=files, read=read)]
+    coverage = Coverage(files=files, file_types=types, read_all_types=[])
+    return report.model_copy(update={"run": report.run.model_copy(update={"coverage": coverage})})
+
+
+CREDENTIAL = RuleInfo(match="x-key", dimension="security", effort="M", credential=True, why="Why.")
+
+
+def test_credentials_come_first_then_the_most_severe_and_serious_questions_do_not_wait() -> None:
+    findings = [
+        _finding("x", "x-quick", Severity.HIGH, n=1),
+        _finding("x", "x-worst", Severity.CRITICAL, n=2),
+        _finding("x", "x-key", Severity.HIGH, n=3),
+        _finding("x", "x-key", Severity.MEDIUM, n=4, title="A password of a local service"),
+        _finding("x", "x-maybe", Severity.HIGH, n=5, confirmed=False),
+        _finding("x", "x-minor", Severity.LOW, n=6, confirmed=False),
+    ]
+    view = build_view(_report([_check("x", rules=[CREDENTIAL, SEC])], findings), load_profile())
+
+    assert [(g.ref, g.rule_id, g.bucket) for g in (*view.fixes, *view.review)] == [
+        ("F-01", "x-key", "today"),
+        ("F-02", "x-worst", "this week"),
+        ("F-03", "x-quick", "30 days"),
+        ("F-04", "x-key", "60 days"),
+        ("R-01", "x-maybe", "30 days"),
+        ("R-02", "x-minor", "90 days"),
+    ]
+    assert [g.ref for g in view.do_now] == ["F-01", "F-02"]
+    assert [g.ref for g in view.urgent_review] == ["R-01"]
+    assert [g.ref for g in view.manual_test] == ["R-01", "F-01", "F-02", "F-03"]
+
+
+def test_findings_on_one_line_name_each_other() -> None:
+    findings = [
+        _finding("x", "x-a", n=7),
+        _finding("x", "x-b", n=8).model_copy(
+            update={"locations": [Location(path="src/app.py", start_line=7)]}
+        ),
+        _finding("x", "x-c", n=9),
+        # Two findings on whole files say nothing about each other.
+        _finding("x", "x-d", n=10).model_copy(update={"locations": [Location(path="a.py")]}),
+        _finding("x", "x-e", n=11).model_copy(update={"locations": [Location(path="a.py")]}),
+    ]
+    report = _report([_check("x", rules=[SEC])], findings)
+    fixes = build_view(report, load_profile()).fixes
+
+    assert [g.same_place for g in fixes] == [("F-02",), ("F-01",), (), (), ()]
+    assert "(same place as F-02)" in _render(report)
+    assert 'same place as <a href="#F-02">F-02</a>' in _html(report)
+
+
+def test_every_link_of_the_html_report_leads_somewhere() -> None:
+    findings = [_finding("x", f"x-{i:03}", Severity.LOW, n=i) for i in range(1, 260)]
+    for report in (_sample(), _report([], []), _report([_check("x", rules=[SEC])], findings)):
+        text = _html(report)
+        targets = re.findall(r'\bid="([^"]+)"', text)
+        assert len(targets) == len(set(targets))
+        assert set(re.findall(r'href="#([^"]+)"', text)) <= set(targets)
+
+
+@pytest.mark.parametrize(
+    ("severities", "review", "expected"),
+    [
+        ([], 0, "The checks that ran reported no findings."),
+        ([], 2, "No confirmed finding, but 2 questions for a person to review."),
+        ([Severity.LOW], 0, "1 confirmed finding, none critical or high. It takes 1 fix."),
+        (
+            [Severity.CRITICAL, Severity.HIGH, Severity.LOW],
+            1,
+            "3 confirmed findings, 1 critical and 1 high. They take 3 fixes.",
+        ),
+    ],
+)
+def test_the_verdict_sums_up_the_run(
+    severities: list[Severity], review: int, expected: str
+) -> None:
+    findings = [_finding("x", f"x-{i}", s, n=i) for i, s in enumerate(severities, 1)]
+    findings += [_finding("x", f"x-r{i}", n=50 + i, confirmed=False) for i in range(review)]
+    findings.append(_finding("x", "x-gap", Severity.INFO, n=90))  # a gap is not a finding to fix
+    report = _report([_check("x", rules=[GAP, SEC])], findings)
+
+    assert build_view(report, load_profile()).verdict == expected
+    little = build_view(_with_code(report, 1500, 20), load_profile()).verdict
+    assert little == (
+        "This run says little about the project: its checks opened 20 of 1,500 code files. "
+        + expected
+    )
+
+
+def test_a_run_without_checks_says_nothing_about_the_project() -> None:
+    report = _report([_check("x", CheckOutcome.SKIPPED, [SEC])], [])
+    assert build_view(report, load_profile()).verdict.startswith("No check ran")
+
+
+@pytest.mark.parametrize(("read", "withheld"), [(49, True), (50, False)])
+def test_a_score_is_withheld_when_most_code_was_not_read(read: int, withheld: bool) -> None:
+    clean = _with_code(_report([_ran("x", 1)], []), 100, read)
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        assert ("too little read" in _render(clean, reporter)) is withheld
+    # A confirmed finding is a result all the same.
+    found = _with_code(_report([_ran("x", 1, 1)], [_finding("x", "x-a")]), 100, read)
+    assert "| Security | 2/5 |" in _render(found)
+
+
+def test_a_gap_in_coverage_is_a_limit_and_not_a_finding_to_fix() -> None:
+    view = build_view(_sample(), load_profile())
+
+    assert (view.confirmed_count, view.gap_findings, view.appendix_omitted) == (2, 1, 0)
+    assert "Not fully analysed by x: Title of x-gap. broken.py:4" in _render(_sample())
+
+
+def test_published_weaknesses_of_a_package_are_a_table_highest_score_first() -> None:
+    from assayly.reporting.view import Advisory
+
+    def weakness(n: int, message: str) -> Finding:
+        finding = _finding("app.osv", "vulnerable-dependency", n=n, title="Vulnerable p 1.0")
+        return finding.model_copy(update={"message": f"p 1.0 (npm) is affected by {message}"})
+
+    findings = [
+        weakness(1, "GHSA-1, no CVSS score published; rated medium."),
+        weakness(2, "GHSA-2 (also CVE-2, CVE-3), CVSS 9.8. Bad things. Very bad."),
+    ]
+    report = _report([_check("app.osv")], findings)
+    [group] = build_view(report, load_profile()).evidence
+    assert group.advisories == (
+        Advisory("app.osv/2", "GHSA-2", "CVE-2, CVE-3", "9.8", "Bad things. Very bad."),
+        Advisory("app.osv/1", "GHSA-1", "", "", ""),
+    )
+    assert "- app.osv/1: GHSA-1, no score." in _render(report)
+    # A message that reads differently is shown as it is, and none is lost.
+    odd = _report([_check("app.osv")], [*findings, weakness(3, "something else")])
+    assert build_view(odd, load_profile()).evidence[0].advisories == ()
+    assert "affected by something else" in _render(odd)
+
+
+def test_every_shipped_rule_says_why_it_matters_without_claiming_too_much() -> None:
+    for check in discover_checks().checks.values():
+        for rule in check.report_rules:
+            where = f"{check.id}: {rule.match}"
+            assert (rule.why is None) is rule.coverage_gap, where
+            if rule.why:
+                assert not BANNED.search(rule.why) and "`" not in rule.why, where
+                assert rule.why.endswith(".") and len(rule.why) < 200, where
+
+
+def test_a_profile_that_maps_a_rule_elsewhere_keeps_why_it_matters(tmp_path: Path) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    report = _report([_check("x", rules=[CREDENTIAL])], [_finding("x", "x-key")])
+    for entry, expected in (
+        ("", ("Why.", True)),
+        (", why: Ours., credential: false", ("Ours.", False)),
+    ):
+        profile_file.write_text(
+            f"rules: [{{match: x-key, dimension: governance, effort: S{entry}}}]\n", "utf-8"
+        )
+        [fix] = build_view(report, load_profile(profile_file)).fixes
+        assert (fix.dimension, fix.why, fix.credential) == ("governance", *expected)
+
+
+def test_a_tool_that_prints_its_own_name_is_named_once() -> None:
+    from assayly.reporting.render import tool_label
+
+    assert tool_label(ToolInfo(name="osv-scanner", version="osv-scanner version: 2.8.1")) == (
+        "osv-scanner 2.8.1"
+    )
+    assert tool_label(ToolInfo(name="semgrep", version="1.190.0")) == "semgrep 1.190.0"
+
+
+def test_a_scale_too_long_to_draw_is_written_only(tmp_path: Path) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text("scoring: {max_score: 100, review_cap: 80}\n", encoding="utf-8")
+    report = _report([_ran("x", 1)], [])
+    text = _html(report, HtmlReporter(profile=load_profile(profile_file)))
+    assert "100/100" in text and 'class="meter"' not in text
+
+
+def test_the_method_says_how_the_profile_orders_fixes(tmp_path: Path) -> None:
+    """A run keeps the profile it was made with, so the text must fit weights other than ours."""
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text(
+        "severity_weights: {critical: 100, high: 50, medium: 20, low: 5, info: 0}\n", "utf-8"
+    )
+    findings = [_finding("x", "x-worst", Severity.CRITICAL), _finding("x", "x-big", n=2)]
+    report = _report([_check("x", rules=[SEC])], findings)
+    for reporter in (MarkdownReporter, HtmlReporter):
+        assert "the more severe comes first" in _render(report, reporter())
+        text = _render(report, reporter(profile=load_profile(profile_file)))
+        assert "the more severe comes first" not in text and "weighed together" in text
+
+
+def test_what_the_profile_hides_is_still_counted(tmp_path: Path) -> None:
+    profile_file = tmp_path / "profile.yaml"
+    profile_file.write_text(
+        "limits: {top_fixes: 0, review_items: 0, locations_per_fix: 0, appendix_findings: 0}\n",
+        "utf-8",
+    )
+    findings = [_finding("x", f"x-{i}", n=i, confirmed=False) for i in (1, 2)]
+    report = _report([_check("x", rules=[SEC])], [*findings, _finding("x", "x-a", n=3)])
+    for reporter in (MarkdownReporter, HtmlReporter):
+        text = _render(report, reporter(profile=load_profile(profile_file)))
+        assert "Nothing to review" not in text and "No findings" not in text
+        assert "nothing to fix" not in text and "No top fixes selected" in text
+        assert "3 findings are in findings.json." in text
+        assert "2 questions are in findings.json." in text
+        assert "1 place" in text
+
+
+def test_a_question_without_a_location_says_so() -> None:
+    finding = _finding("x", "x-a", confirmed=False).model_copy(update={"locations": []})
+    report = _report([_check("x", rules=[SEC])], [finding])
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        assert "no file named" in _render(report, reporter)
+
+
+def test_both_reports_say_why_a_finding_matters() -> None:
+    findings = [_finding("x", "x-key"), _finding("x", "x-key", n=2, confirmed=False)]
+    report = _report([_check("x", rules=[CREDENTIAL])], findings)
+    md, html = _render(report), _html(report)
+    assert "   Why.\n   Fix:" in md and md.count("- Why it matters: Why.") == 2
+    assert html.count("<dt>Why it matters</dt><dd>Why.</dd>") == 2
+
+
+def test_a_recorded_profile_renders_the_same_report_again(tmp_path: Path) -> None:
+    from assayly.reporting import ProfileRecorder, load_profile_record
+
+    (tmp_path / "p.yaml").write_text(
+        "rules: [{match: x-key, dimension: governance, effort: S}]\n", "utf-8"
+    )
+    profile = load_profile(tmp_path / "p.yaml")
+    report = _report([_check("x", rules=[CREDENTIAL])], [_finding("x", "x-key", Severity.HIGH)])
+    record = tmp_path / "report-profile.json"
+    record.write_bytes(ProfileRecorder(profile).render(report))
+
+    again = load_profile_record(record)
+    assert [g.bucket for g in build_view(report, again).fixes] == ["today"]
+    assert _render(report, MarkdownReporter(profile=again)) == _render(
+        report, MarkdownReporter(profile=profile)
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "said"),
+    [
+        (CheckOutcome.PASSED, "files and test prompts to a running system"),
+        (CheckOutcome.FAILED, "files and test prompts to a running system"),
+        (CheckOutcome.ERROR, "files; test prompts may have reached a running system"),
+        (CheckOutcome.SKIPPED, ""),
+    ],
+)
+def test_the_report_says_when_a_running_system_was_tested(outcome: CheckOutcome, said: str) -> None:
+    report = _report([_check("ai.promptfoo", outcome, [SEC]), _check("x", rules=[SEC])], [])
+    report = report.model_copy(
+        update={"run": report.run.model_copy(update={"allow_network": bool(said)})}
+    )
+    for reporter in (MarkdownReporter(), HtmlReporter()):
+        text = " ".join(_render(report, reporter).split())
+        assert said in text and ("test prompts to a running" in text) is ("and test" in said)
+        assert ("the running system gave way to a test prompt" in text) is bool(said)
+        assert ("nobody tried to exploit it." in text) is (not said)
+        assert ("because nothing was exploited" in text) is (not said)
+        assert ("no running system" in text) is (not said)

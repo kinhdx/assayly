@@ -15,6 +15,22 @@ versioning: [SemVer](https://semver.org/).
   on ARM, where a C compiler is needed.
 
 ### Changed
+- `report.html` and `report.md` have a new layout. The first page gives the result in a sentence, what
+  to do now, the findings by severity and the score per area, drawn as bars in HTML. After it: the
+  first fixes, every fix and question with a reference (`F-01`, `R-01`), what was and was not checked,
+  details with "why it matters" and "done when", the risk register, and the method. The HTML report
+  prints on A4 with page numbers. A custom template still gets the fields it used;
+  `view.evidence` now has one entry per fix or question, up to `limits.appendix_findings` findings,
+  without coverage gaps.
+- Fixes are ordered by suggested date and severity: confirmed credentials others may read first
+  (today), then critical ones (this week). Critical or high findings for review are due in 30 days
+  instead of 90. Before, short work could put a critical fix behind a high one. In a report profile:
+  new `credential` condition in `roadmap`, new weights, 5 `top_fixes` and 100 `review_items`.
+- A score reads "too little read" when checks opened less than half of the project's code files and
+  nothing was confirmed in the area; before, it could read 5/5.
+- `findings.json` schema 0.5.0: a check's rules may carry `why` (why a finding matters, in plain words)
+  and `credential` (additive: reports of 0.4.0 still validate against it). Every shipped rule has a
+  `why`.
 - Vendor data read again on 2026-12-25. Model prices: new Claude Opus 5.6, Claude Sonnet 5.6,
   GPT-6.3 Astra and Gemini Helium; `gpt-5.6-sol` costs more. Model lifecycle: `gpt-4o`,
   `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` are now reported without a date in the name too

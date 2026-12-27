@@ -2,20 +2,38 @@
 #   rules:  match (rule id, or a prefix ending in '*'), dimension (a report profile dimension id,
 #           or null for findings that inform no dimension), effort (S hours, M days, L weeks),
 #           coverage_gap (true when the rule reports that part of the target was not analysed).
+#           credential (true when the rule reports a credential others may read: replace it first),
+#           why (one or two plain sentences for a reader who does not write code: what can go
+#           wrong, with the condition under which it does; never that it has happened).
 #           The first matching entry wins, so exact ids go before prefixes.
 #   covers: taxonomy items the check looks for, so a report can tell "no finding" from "not looked".
 # Read by assayly.checks.declared_rules; a report profile can override any entry.
 
 app.gitleaks:
   rules:
-    - {match: secret/suppressed-by-target, dimension: governance, effort: S}
-    - {match: secret/*, dimension: security, effort: M}
+    - match: secret/suppressed-by-target
+      dimension: governance
+      effort: S
+      why: >-
+        A real credential may be hidden from this and every later scan.
+    - match: secret/*
+      dimension: security
+      effort: M
+      credential: true
+      why: >-
+        If the value is a real credential that still works, everyone who can read the
+        project or its history can use it.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-798]}
 
 app.osv:
   rules:
-    - {match: vulnerable-dependency, dimension: security, effort: M}
+    - match: vulnerable-dependency
+      dimension: security
+      effort: M
+      why: >-
+        The weakness is public, so attackers know it too. Whether this project uses the
+        affected function was not checked.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-1395]}
 
@@ -23,71 +41,231 @@ app.deps-exist:
   rules:
     - {match: manifest-not-readable, coverage_gap: true}
     - {match: folder-not-readable, coverage_gap: true}
-    - {match: dependency-not-in-registry, dimension: security, effort: S}
+    - match: dependency-not-in-registry
+      dimension: security
+      effort: S
+      why: >-
+        If the name is free, anyone can register it, and the next install would then run
+        their code.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-1357]}
 
 app.supabase-rls:
   rules:
-    - {match: supabase-table-without-rls, dimension: permissions, effort: M}
-    - {match: supabase-policy-allows-all-rows, dimension: permissions, effort: M}
+    - match: supabase-table-without-rls
+      dimension: permissions
+      effort: M
+      why: >-
+        Unless row security was switched on outside the migrations, anyone with the public
+        key could read or change the rows.
+    - match: supabase-policy-allows-all-rows
+      dimension: permissions
+      effort: M
+      why: >-
+        If the table holds data of single users or customers, the roles this policy covers
+        can reach all of it.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-862, CWE-863]}
 
 app.semgrep:
   rules:
     - {match: semgrep-files-not-analysed, coverage_gap: true}
-    - {match: client-exposed-secret, dimension: security, effort: M}
-    - {match: client-exposed-token, dimension: security, effort: M}
-    - {match: service-role-key-in-client-code, dimension: security, effort: M}
-    - {match: cors-*, dimension: security, effort: S}
-    - {match: missing-security-headers, dimension: security, effort: S}
-    - {match: missing-csrf-protection, dimension: security, effort: M}
-    - {match: sql-built-from-strings, dimension: security, effort: M}
-    - {match: missing-authorization, dimension: permissions, effort: M}
-    - {match: missing-rate-limit, dimension: reliability, effort: M}
-    - {match: llm-*, dimension: reliability, effort: S}
+    - match: client-exposed-secret
+      dimension: security
+      effort: M
+      credential: true
+      why: >-
+        If the value is a real key, every visitor can read it in the browser and use it.
+    - match: client-exposed-token
+      dimension: security
+      effort: M
+      credential: true
+      why: >-
+        Every visitor can read this value in the browser. That is fine for a key made to be
+        public, and not for any other.
+    - match: service-role-key-in-client-code
+      dimension: security
+      effort: M
+      why: >-
+        This key skips every access rule of the database. If it reaches the browser, any
+        visitor can read and change all data.
+    - match: cors-wildcard-origin
+      dimension: security
+      effort: S
+      why: >-
+        Any website can read the answers of this service. That is fine for public data, and
+        not for an internal service.
+    - match: cors-credentials-any-origin
+      dimension: security
+      effort: S
+      why: >-
+        If the browser sends the session cookie to this service from other sites, any
+        website a signed-in user visits could read that user's data.
+    - match: cors-*
+      dimension: security
+      effort: S
+      why: >-
+        Which websites may read this service's answers cannot be told from the code, so it
+        may be more than intended.
+    - match: missing-security-headers
+      dimension: security
+      effort: S
+      why: >-
+        Browsers have protections, against being shown inside another site for example, that
+        stay off until the server asks for them.
+    - match: missing-csrf-protection
+      dimension: security
+      effort: M
+      why: >-
+        If the browser sends the session cookie from other sites, a page a signed-in user
+        visits could submit changes in that user's name.
+    - match: sql-built-from-strings
+      dimension: security
+      effort: M
+      why: >-
+        If any part of the text comes from a user, that user could read or change data they
+        should not reach.
+    - match: missing-authorization
+      dimension: permissions
+      effort: M
+      why: >-
+        If nothing else checks who is calling, anyone who finds the address can change data.
+    - match: missing-rate-limit
+      dimension: reliability
+      effort: M
+      why: >-
+        If nothing in front of the application limits attempts, someone can try passwords or
+        codes as fast as the server answers.
+    - match: llm-timeout-disabled
+      dimension: reliability
+      effort: S
+      why: >-
+        A stalled call holds its request open and can use up the server's capacity.
+    - match: llm-call-default-timeout
+      dimension: reliability
+      effort: S
+      why: >-
+        A slow answer can keep a user, and a place on the server, waiting for many minutes.
+    - match: llm-*
+      dimension: reliability
+      effort: S
+      why: >-
+        A short problem at the provider reaches users as an error, unless the code tries
+        again itself.
 
 app.ci-workflows:
   rules:
     - {match: ci-workflow-unreadable, coverage_gap: true}
-    - {match: ci-action-unpinned, dimension: security, effort: S}
-    - {match: ci-secret-to-unpinned-action, dimension: security, effort: S}
-    - {match: ci-untrusted-checkout, dimension: security, effort: M}
-    - {match: ci-permissions-write-all, dimension: permissions, effort: S}
-    - {match: ci-permissions-default, dimension: permissions, effort: S}
-    - {match: ci-job-no-timeout, dimension: reliability, effort: S}
+    - match: ci-action-unpinned
+      dimension: security
+      effort: S
+      why: >-
+        The code this step runs can change without a change in this repository.
+    - match: ci-secret-to-unpinned-action
+      dimension: security
+      effort: S
+      why: >-
+        If the action's tag is moved to other code, that code receives the secrets.
+    - match: ci-untrusted-checkout
+      dimension: security
+      effort: M
+      why: >-
+        If a later step installs, builds or runs the checked-out code, someone outside the
+        project could run code with the repository's rights.
+    - match: ci-permissions-write-all
+      dimension: permissions
+      effort: S
+      why: >-
+        A compromised step could change code, releases and issues.
+    - match: ci-permissions-default
+      dimension: permissions
+      effort: S
+      why: >-
+        If the repository's setting is the permissive one, a compromised step could change
+        code, releases and issues.
+    - match: ci-job-no-timeout
+      dimension: reliability
+      effort: S
+      why: >-
+        A stuck job runs, and may be billed, for hours.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-829, CWE-250, CWE-400]}
 
 app.gitlab-ci:
   rules:
     - {match: gitlab-ci-unreadable, coverage_gap: true}
-    - {match: gitlab-include-unpinned, dimension: security, effort: S}
-    - {match: gitlab-include-remote-unverified, dimension: security, effort: S}
-    - {match: gitlab-image-not-pinned, dimension: security, effort: S}
-    - {match: gitlab-variable-credential, dimension: security, effort: S}
-    - {match: gitlab-job-no-timeout, dimension: reliability, effort: S}
+    - match: gitlab-include-unpinned
+      dimension: security
+      effort: S
+      why: >-
+        A change in the other project changes this pipeline without review.
+    - match: gitlab-include-remote-unverified
+      dimension: security
+      effort: S
+      why: >-
+        Whoever controls that address can change what this pipeline runs, without a change
+        in this repository.
+    - match: gitlab-image-not-pinned
+      dimension: security
+      effort: S
+      why: >-
+        The image can be replaced under the same name, and the job then runs whatever it
+        contains.
+    - match: gitlab-variable-credential
+      dimension: security
+      effort: S
+      credential: true
+      why: >-
+        If the value opens a real system, everyone who can read the repository can use it.
+    - match: gitlab-job-no-timeout
+      dimension: reliability
+      effort: S
+      why: >-
+        A stuck job can hold a runner until the project's own limit ends it.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-829, CWE-494, CWE-798, CWE-400]}
 
 app.config-credentials:
   rules:
     - {match: config-file-unreadable, coverage_gap: true}
-    - {match: config-literal-credential, dimension: security, effort: S}
+    - match: config-literal-credential
+      dimension: security
+      effort: S
+      credential: true
+      why: >-
+        If the value opens a shared or live system, everyone who can read the file can use
+        it.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-798]}
 
 app.project-hygiene:
   rules:
     - {match: project-files-unreadable, coverage_gap: true}
-    - {match: runtime-end-of-life, dimension: maintainability, effort: M}
-    - {match: manifest-without-lockfile, dimension: reliability, effort: S}
-    - {match: no-test-suite, dimension: maintainability, effort: L}
+    - match: runtime-end-of-life
+      dimension: maintainability
+      effort: M
+      why: >-
+        New weaknesses in this version no longer get fixes.
+    - match: manifest-without-lockfile
+      dimension: reliability
+      effort: S
+      why: >-
+        Two installs can get different versions, so a problem can appear without any change
+        in the project.
+    - match: no-test-suite
+      dimension: maintainability
+      effort: L
+      why: >-
+        A change that breaks something is noticed only when someone runs into it.
   covers:
     - {taxonomy: CWE, version: "5.0", ids: [CWE-1104, CWE-1357]}
 
 app.test-isolation:
   rules:
     - {match: test-files-unreadable, coverage_gap: true}
-    - {match: destructive-test-on-shared-settings, dimension: reliability, effort: S}
+    - match: destructive-test-on-shared-settings
+      dimension: reliability
+      effort: S
+      why: >-
+        If someone runs this test while the settings point at a shared or live database, its
+        data is deleted.
