@@ -5,7 +5,7 @@
 # A stage of its own, so that Dependabot (which reads FROM lines) updates it.
 FROM ghcr.io/astral-sh/uv:0.14@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
@@ -15,7 +15,7 @@ RUN uv build --wheel --out-dir /dist --build-constraint build-requirements.txt -
 # The versions in uv.lock, with their hashes: an image built again gets the same dependencies.
 RUN uv export --frozen --no-dev --no-emit-project --output-file /dist/requirements.txt >/dev/null
 
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS runtime
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 # pip (and ensurepip, which holds a copy) is not needed to run audits, and has advisories.
 RUN useradd --create-home --uid 10001 assayly
 COPY --from=build /dist /tmp/dist
@@ -34,7 +34,7 @@ RUN sh /ci/gitleaks/install.sh /usr/local/bin/gitleaks
 COPY ci/osv-scanner /ci/osv-scanner
 RUN sh /ci/osv-scanner/install.sh /usr/local/bin/osv-scanner
 
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS semgrep
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS semgrep
 COPY ci/analyser-versions.sh /tmp/analyser-versions.sh
 COPY ci/semgrep/requirements.txt /tmp/semgrep-requirements.txt
 # Semgrep gets its own virtualenv, so its dependencies cannot change Assayly's. --no-deps: the
